@@ -1,7 +1,7 @@
-//! New weapons, projectiles and what they do.
+//! New weapons, projectiles and what they do, and new stratagems and the entities they call in.
 //!
-//! Each is a type that implements a trait: [`WeaponDef`], [`ProjectileDef`], [`DamageDef`], [`ExplosionDef`], [`BeamDef`]
-//! or [`ArcDef`]. It is a copy of something of the game's, and the trait's constants say what is different. One that is left
+//! Each is a type that implements a trait: [`WeaponDef`], [`ProjectileDef`], [`DamageDef`], [`ExplosionDef`], [`BeamDef`],
+//! [`ArcDef`], [`EntityDef`], [`StratagemDef`] or [`HeadingDef`]. It is a copy of something of the game's, and the trait's constants say what is different. One that is left
 //! out is `None`, which keeps the base's.
 //!
 //! ```
@@ -59,10 +59,57 @@
 //! }
 //! ```
 //!
+//! # Stratagems and entities
+//!
+//! A stratagem calls in an entity, which is anything the game can spawn. Both say what they are with a [`kind`]. There is a
+//! trait with the settings of each kind, which builds on the one with the settings that all have. So a sentry has an
+//! [`EntityDef`] and a [`SentryDef`]:
+//!
+//! ```
+//! use hellforge::content::{Direction::*, *};
+//! use hellforge::id::{ItemId, ProjectileId, SentryId, StratagemId};
+//! use hellforge::vanilla::{item, projectile, sentry, stratagem};
+//! use hellforge::register;
+//!
+//! struct Round;
+//! impl ProjectileDef for Round {
+//!     const BASE: ProjectileId = projectile::MG206_HEAVY_MACHINE_GUN;
+//! }
+//!
+//! struct HeavySentry;
+//! impl EntityDef for HeavySentry {
+//!     type Kind = kind::Sentry;
+//!     const BASE: SentryId = sentry::AMG43_MACHINE_GUN;
+//!     const DESIGNATION: Option<&'static str> = Some("A/MG-101");
+//! }
+//! impl SentryDef for HeavySentry {
+//!     const PROJECTILE: Option<Use<ProjectileId>> = Some(own(&Round));
+//!     const FIRE_RATE: Option<f32> = Some(400.0);
+//! }
+//!
+//! struct CallHeavySentry;
+//! #[register]
+//! impl StratagemDef for CallHeavySentry {
+//!     type Kind = kind::Sentry;
+//!     const NAME: &'static str = "heavy_sentry";
+//!     const BASE: StratagemId = stratagem::AMG43_MACHINE_GUN_SENTRY;
+//!     const TITLE: Option<&'static str> = Some("Heavy Sentry");
+//!     const CODE: Option<&'static [Direction]> = Some(&[Down, Up, Right, Right, Right, Left]);
+//!     const LOADS_ITEM: Option<ItemId> = Some(item::MG206_HEAVY_MACHINE_GUN); // it has the round
+//! }
+//! impl SentryStratagemDef for CallHeavySentry {
+//!     const SENTRY: Use<SentryId> = own(&HeavySentry);
+//! }
+//! # fn main() {}
+//! ```
+//!
+//! What has no kind of its own yet is of [`kind::Any`]. Such an entity sets the fields of its components in
+//! [`EntityDef::FIELDS`] or [`EntityDef::tune`], and such a stratagem has a [`PAYLOAD`](StratagemDef::PAYLOAD).
+//!
 //! # Values from the init function
 //!
-//! What HellForge gets is a [`Weapon`], [`Projectile`], [`Damage`], [`Explosion`], [`Beam`] or [`Arc`]. These have a method
-//! for each of the constants, and every definition has them by itself. So does a builder, for values that are worked out in
+//! What HellForge gets is a [`Weapon`], [`Projectile`], [`Entity`], [`Stratagem`] and so on: the trait's name without `Def`.
+//! These have a method for each of the constants, and every definition has them by itself. So does a builder, for values that are worked out in
 //! the init function, such as from a settings file. HellForge takes new content in init only.
 //!
 //! ```
@@ -92,8 +139,9 @@
 //!
 //! # Changing it further
 //!
-//! The settings of the other kinds are all that HellForge has names for. A weapon has more: its magazine, its rates of fire
-//! and the rest are [fields](crate::fields) of its entity. Set them in [`WeaponDef::tune`], or after [`Mod::add`].
+//! A weapon or an entity has more than its settings: its magazine, its rates of fire and the rest are
+//! [fields](crate::fields) of its components. Set them in [`WeaponDef::tune`] or [`EntityDef::tune`], or after
+//! [`Mod::add`]. The settings of the other kinds are all that HellForge has names for.
 //!
 //! # What HellForge says later
 //!
@@ -104,6 +152,7 @@
 //! In co-op, every player needs the same mod.
 
 use std::any::{Any, TypeId};
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fmt;
 use std::sync::{Mutex, PoisonError};
@@ -112,16 +161,23 @@ use crate::id::*;
 use crate::{Context, Error, Init, Mod};
 
 mod add;
+mod family;
 mod kinds;
 mod resource;
+mod values;
 
+pub use family::{EntityKind, EntityKindOf, EntityView, StratagemKind, StratagemKindOf, StratagemView, kind};
 pub use kinds::{
-    Arc, ArcBuilder, ArcDef, Beam, BeamBuilder, BeamDef, Damage, DamageBuilder, DamageDef, Explosion, ExplosionBuilder,
-    ExplosionDef, Projectile, ProjectileBuilder, ProjectileDef, Weapon, WeaponBuilder, WeaponDef,
+    Arc, ArcBuilder, ArcDef, Beam, BeamBuilder, BeamDef, Damage, DamageBuilder, DamageDef, Entity, EntityBuilder,
+    EntityBuilderOf, EntityDef, Explosion, ExplosionBuilder, ExplosionDef, Heading, HeadingBuilder, HeadingDef,
+    Projectile, ProjectileBuilder, ProjectileDef, Sentry, SentryBuilder, SentryDef, SentryStratagem,
+    SentryStratagemBuilder, SentryStratagemDef, Stratagem, StratagemBuilder, StratagemBuilderOf, StratagemDef, Weapon,
+    WeaponBuilder, WeaponDef,
 };
 pub use resource::{Icon, Material, Other, Particles, Resource, SoundBank, Texture, Unit};
+pub use values::{Beacon, Category, Direction, EditorEntity, Mount, Package, Payload, Traits, Uses};
 
-/// Which damage type, projectile, explosion, beam or arc something uses.
+/// Which damage type, projectile, entity or other content something uses.
 ///
 /// [`vanilla`] makes it from one of the game's, [`own`] from one of the mod's, and `into()` from any id.
 #[derive(Clone, Copy)]
@@ -130,7 +186,7 @@ pub struct Use<Id: 'static>(Used<Id>);
 #[derive(Clone, Copy)]
 enum Used<Id: 'static> {
     Id(Id),
-    Own(&'static (dyn Content<Id> + Sync)),
+    Own(&'static dyn Definition<Id>),
 }
 
 /// Uses one of the game's.
@@ -147,7 +203,7 @@ impl<Id: Copy> Use<Id> {
     fn id(self, hf: &Mod<Init>) -> Result<Id, Error> {
         match self.0 {
             Used::Id(id) => Ok(id),
-            Used::Own(content) => content.add_to(hf),
+            Used::Own(definition) => definition.define(hf),
         }
     }
 }
@@ -162,7 +218,7 @@ impl<Id: fmt::Debug> fmt::Debug for Use<Id> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match &self.0 {
             Used::Id(id) => f.debug_tuple("Use").field(id).finish(),
-            Used::Own(content) => f.debug_tuple("Use").field(&format_args!("{}", content.content_type())).finish(),
+            Used::Own(definition) => f.debug_tuple("Use").field(&format_args!("{}", definition.type_name())).finish(),
         }
     }
 }
@@ -214,46 +270,53 @@ impl<T: WeaponDef> WeaponIds for T {}
 /// `dyn Weapon`. `Id` is what HellForge calls it.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is not content that can be added",
-    label = "implement `WeaponDef`, `ProjectileDef`, `DamageDef`, `ExplosionDef`, `BeamDef` or `ArcDef` for it"
+    label = "implement a definition for it, such as `WeaponDef`, `EntityDef` or `StratagemDef`"
 )]
 pub trait Content<Id> {
     #[doc(hidden)]
     fn add_to(&self, hf: &Mod<Init>) -> Result<Id, Error>;
-    #[doc(hidden)]
-    fn content_type(&self) -> &'static str;
 }
 
-/// A type with a [`WeaponDef`], [`ProjectileDef`], [`DamageDef`], [`ExplosionDef`], [`BeamDef`] or [`ArcDef`]. It is added
-/// once.
+/// A type with a definition, such as a [`WeaponDef`], [`EntityDef`] or [`StratagemDef`]. It is added once.
+///
+/// `Id` is what [`own`] can use it as. A [`SentryDef`] is one of a [`SentryId`], and also of a [`ResourceId`], as every
+/// entity is.
 #[diagnostic::on_unimplemented(
-    message = "`{Self}` is not a definition of new content",
-    label = "implement `WeaponDef`, `ProjectileDef`, `DamageDef`, `ExplosionDef`, `BeamDef` or `ArcDef` for it"
+    message = "`{Self}` is not a definition of new content that has a `{Id}`",
+    label = "implement the definition for it, such as `ProjectileDef` for a `ProjectileId`"
 )]
-pub trait Definition<Id>: Content<Id> + Sync + 'static {}
+pub trait Definition<Id>: Sync + 'static {
+    /// Adds it, when it has not been yet.
+    #[doc(hidden)]
+    fn define(&self, hf: &Mod<Init>) -> Result<Id, Error>;
+    #[doc(hidden)]
+    fn type_name(&self) -> &'static str {
+        std::any::type_name::<Self>()
+    }
+}
 
 /// Makes what has a kind's trait content.
 macro_rules! kinds {
     ($($trait:ident $def:ident $add:ident($Id:ty);)*) => {$(
         impl<T: $trait + ?Sized> Content<$Id> for T {
             fn add_to(&self, hf: &Mod<Init>) -> Result<$Id, Error> {
-                let definition = self.definition();
-                if let Some(id) = definition.and_then(|definition| added(hf, definition)) {
+                let Some(definition) = self.definition() else { return add::$add(hf, self) };
+                if let Some(id) = added(hf, definition) {
                     return Ok(id);
                 }
+                let key = key(hf, definition, TypeId::of::<$Id>());
+                let _adding = Adding::start(key, self.type_name())?;
                 let id = add::$add(hf, self)?;
-                if let Some(definition) = definition {
-                    let mut added = ADDED.lock().unwrap_or_else(PoisonError::into_inner);
-                    added.get_or_insert_default().insert(key(hf, definition, TypeId::of::<$Id>()), Box::new(id));
-                }
+                ADDED.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert_default().insert(key, Box::new(id));
                 Ok(id)
-            }
-
-            fn content_type(&self) -> &'static str {
-                self.type_name()
             }
         }
 
-        impl<T: $def> Definition<$Id> for T {}
+        impl<T: $def> Definition<$Id> for T {
+            fn define(&self, hf: &Mod<Init>) -> Result<$Id, Error> {
+                self.add_to(hf)
+            }
+        }
     )*};
 }
 kinds! {
@@ -263,6 +326,15 @@ kinds! {
     Explosion ExplosionDef explosion(ExplosionId);
     Beam BeamDef beam(BeamId);
     Arc ArcDef arc(ArcId);
+    Entity EntityDef entity(ResourceId);
+    Stratagem StratagemDef stratagem(StratagemId);
+    Heading HeadingDef heading(HeadingId);
+}
+
+impl<T: SentryDef> Definition<SentryId> for T {
+    fn define(&self, hf: &Mod<Init>) -> Result<SentryId, Error> {
+        Content::<ResourceId>::add_to(self, hf).map(|id| SentryId(id.0))
+    }
 }
 
 /// The mod, the type of a definition, and which of its kinds. A process has one mod for each copy of this crate, but for
@@ -281,6 +353,33 @@ fn added<Id: Copy + 'static>(hf: &Mod<impl Context>, definition: TypeId) -> Opti
     added.as_ref()?.get(&key(hf, definition, TypeId::of::<Id>()))?.downcast_ref().copied()
 }
 
+/// A definition that is being added, until this is dropped.
+struct Adding;
+
+thread_local! {
+    /// The definitions that are being added, each for the one before it.
+    static ADDING: RefCell<Vec<Key>> = const { RefCell::new(Vec::new()) };
+}
+
+impl Adding {
+    /// An entity can carry one that carries it. Adding those would not end.
+    fn start(key: Key, name: &str) -> Result<Self, Error> {
+        ADDING.with_borrow_mut(|adding| {
+            if adding.contains(&key) {
+                return Err(Error::Invalid { content: name.to_owned(), reason: "it uses itself" });
+            }
+            adding.push(key);
+            Ok(Self)
+        })
+    }
+}
+
+impl Drop for Adding {
+    fn drop(&mut self) {
+        ADDING.with_borrow_mut(Vec::pop);
+    }
+}
+
 /// For `#[register]`.
 #[doc(hidden)]
 pub fn register<Id>(hf: &Mod<Init>, content: &impl Content<Id>) -> Result<(), Error> {
@@ -291,7 +390,7 @@ pub fn register<Id>(hf: &Mod<Init>, content: &impl Content<Id>) -> Result<(), Er
 ///
 /// See [`content`](crate::content).
 impl Mod<Init> {
-    /// Adds a weapon, projectile, damage type, explosion, beam or arc, and returns its id.
+    /// Adds a weapon, an entity, a stratagem or other content, and returns its id.
     ///
     /// It takes a type with a definition, such as `hf.add(&Rifle)`, a builder, or anything else that is a
     /// [`Weapon`](crate::content::Weapon) or one of the other kinds. A definition is added once, with what it uses: after
@@ -307,12 +406,34 @@ impl Mod<Init> {
     pub fn add<Id>(&self, content: &(impl Content<Id> + ?Sized)) -> Result<Id, Error> {
         content.add_to(self)
     }
+
+    /// Makes an entity fire this projectile: its gun, and every round of its magazine.
+    ///
+    /// It is for the [`tune`](EntityDef::tune) of an entity of [`kind::Any`]. A [sentry](SentryDef) has a setting for it,
+    /// and so does a [weapon](WeaponDef). Needs mod SDK 6.
+    ///
+    /// ```
+    /// # use hellforge::{content::*, id::*, vanilla::*, Error, Init, Mod};
+    /// struct Turret;
+    /// impl EntityDef for Turret {
+    ///     type Kind = kind::Any;
+    ///     const BASE: ResourceId = entity::PELICAN_TURRET;
+    ///
+    ///     fn tune(hf: &Mod<Init>, entity: ResourceId) -> Result<(), Error> {
+    ///         hf.set_projectile(entity, projectile::LAS58_TALON)
+    ///     }
+    /// }
+    /// ```
+    pub fn set_projectile(&self, entity: ResourceId, projectile: impl Into<Use<ProjectileId>>) -> Result<(), Error> {
+        let projectile = projectile.into().id(self)?;
+        add::set_projectile(self, entity, projectile)
+    }
 }
 
 /// # Content
 impl<C: Context> Mod<C> {
     /// The id of a definition that was [added](Mod::add), or `None` when it was not: `hf.id_of(&Bolt)`.
-    pub fn id_of<Id: Copy + 'static, T: Definition<Id>>(&self, _: &T) -> Option<Id> {
+    pub fn id_of<Id: Copy + 'static, T: Content<Id> + Definition<Id>>(&self, _: &T) -> Option<Id> {
         added(self, TypeId::of::<T>())
     }
 }

@@ -35,10 +35,19 @@ ids! {
     NetworkId(u32), "{}";
     /// What an entity is, such as [`HF_ENTITY_PELICAN_GUNSHIP`](sys::HF_ENTITY_PELICAN_GUNSHIP).
     ResourceId(u64), "{:016x}";
+    /// A sentry that fires projectiles from a magazine: one of [`vanilla::sentry`](crate::vanilla::sentry), or a mod's.
+    ///
+    /// It is the [`ResourceId`] of what is known to be one. HellForge has no list of them, so another of the game's can be
+    /// tried with `SentryId(entity::....0)`.
+    SentryId(u64), "{:016x}";
+    /// A tag of an entity, such as [`HF_TAG_NO_KILL_CREDIT`](sys::HF_TAG_NO_KILL_CREDIT).
+    TagId(u64), "{:016x}";
     /// A player, for as long as they are in the session.
     PeerId(u64), "{:016x}";
     /// A type of stratagem: one of `sys::HF_STRATAGEM_...`, or a mod's.
     StratagemId(u32), "{}";
+    /// A heading in the stratagem selection screen, for the session it was added in.
+    HeadingId(u32), "{}";
     /// A type of explosion: one of `sys::HF_EXPLOSION_...`, or a mod's.
     ExplosionId(u32), "{}";
     /// A type of projectile: one of `sys::HF_PROJECTILE_...`, or a mod's.
@@ -83,6 +92,12 @@ impl NetworkId {
 impl ResourceId {
     pub(crate) fn new(id: u64) -> Option<Self> {
         (id != 0).then_some(Self(id))
+    }
+}
+
+impl From<SentryId> for ResourceId {
+    fn from(id: SentryId) -> Self {
+        Self(id.0)
     }
 }
 

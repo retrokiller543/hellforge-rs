@@ -90,8 +90,8 @@ pub fn on(arguments: TokenStream, item: TokenStream) -> TokenStream {
     on::expand(arguments.into(), item.into()).unwrap_or_else(syn::Error::into_compile_error).into()
 }
 
-/// Adds a new weapon to the game, or a projectile, damage type, explosion, beam or arc: put it on the `impl` of its
-/// definition, for a type that is a unit struct.
+/// Adds a new weapon or stratagem to the game, or other content such as a projectile or an entity: put it on the `impl` of
+/// its definition, for a type that is a unit struct.
 ///
 /// ```
 /// use hellforge::content::{Resource, Unit, WeaponDef};

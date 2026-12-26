@@ -3,26 +3,41 @@
 use std::any::{TypeId, type_name};
 use std::borrow::Cow;
 
-use super::add::{Fields, NAME, SetFields, check_name_of, check_scale, check_size, check_status, check_text};
-use super::{Particles, Resource, Unit, Use};
-use crate::fields::{ArcSettings, ExplosionSettings, ProjectileSettings};
+use super::add::{
+    Fields, NAME, SetFields, check_code, check_cooldown, check_editor, check_gun, check_health, check_magazine,
+    check_model, check_mounts, check_name_of, check_payload, check_scale, check_size, check_spread, check_status,
+    check_text, check_title,
+};
+use super::family::*;
+use super::resource::{UNIT_NAME, check_name};
+use super::values::*;
+use super::{Icon, Particles, Resource, Unit, Use};
+use crate::fields::{ArcSettings, ExplosionSettings, ProjectileSettings, Settings, settings};
 use crate::id::*;
 use crate::{Context, Error, Init, Mod};
 
 /// Writes a kind's traits and builder.
 ///
-/// A setting is `CONSTANT method: Type`. `required` has no default, and the others are an `Option` in both traits. `text`
-/// is borrowed by the traits and owned by the builder. `uses` is other content, by its id. `fields` are written to the new
-/// row, which has this type of id, and the rest goes to HellForge's own `add_...` function.
+/// A setting is `CONSTANT method: Type`. `required` has no default, nor does the text of an `identity`, and the others are an `Option` in both traits. `text`
+/// is borrowed by the traits and owned by the builder. `uses` is other content, by its id. `lists` have any number of
+/// values. `fields` are written to the new row, which has this type of id, and the rest goes to HellForge's own `add_...`
+/// function. With `kinds`, a definition says its `Kind`, which has the type of the base and can have settings of its own:
+/// [`kind_of!`] makes those.
 macro_rules! content {
     (
         $(#[$trait_doc:meta])* trait $trait:ident;
         $(#[$def_doc:meta])* def $def:ident;
-        $(#[$builder_doc:meta])* builder $builder:ident($($new:ident: $New:ty),*);
+        $(#[$builder_doc:meta])* builder $builder:ident $(($($new:ident: $New:ty),*))?;
+        $(kinds $K:ident: $Kind:ident, $KindOf:ident, $View:ident {
+            $(#[$kind_doc:meta])* kind;
+            $(#[$base_doc:meta])* $BASE:ident $base:ident: $Base:ty
+        })?
         $(name { $(#[$name_doc:meta])* $NAME:ident $name:ident })?
+        $(identity { $(#[$identity_doc:meta])* $IDENTITY:ident $identity:ident })*
         required { $($(#[$required_doc:meta])* $REQUIRED:ident $required:ident: $Required:ty;)* }
         text { $($(#[$text_doc:meta])* $TEXT:ident $text:ident;)* }
         uses { $($(#[$uses_doc:meta])* $USES:ident $uses:ident: $Uses:ty;)* }
+        $(lists { $($(#[$list_doc:meta])* $LIST:ident $list:ident: $List:ty;)* })?
         settings { $($(#[$setting_doc:meta])* $SETTING:ident $setting:ident: $Setting:ty;)* }
         fields $(($Row:ty))? { $($(#[$field_doc:meta])* $FIELD:ident $field:ident: $Field:ty = $record:expr;)* }
         $($(#[$tune_doc:meta])* tune($id:ident: $Id:ty);)?
@@ -30,10 +45,19 @@ macro_rules! content {
     ) => {
         $(#[$trait_doc])*
         pub trait $trait {
+            $(
+                $(#[$base_doc])*
+                fn $base(&self) -> $Base;
+
+                /// What it is more precisely, with the settings of that kind.
+                fn kind(&self) -> $View<'_> { $View::Any }
+            )?
             $($(#[$required_doc])* fn $required(&self) -> $Required;)*
             $($(#[$name_doc])* fn $name(&self) -> Option<&str> { None })?
+            $($(#[$identity_doc])* fn $identity(&self) -> &str;)*
             $($(#[$text_doc])* fn $text(&self) -> Option<&str> { None })*
             $($(#[$uses_doc])* fn $uses(&self) -> Option<Use<$Uses>> { None })*
+            $($($(#[$list_doc])* fn $list(&self) -> Option<&[$List]> { None })*)?
             $($(#[$setting_doc])* fn $setting(&self) -> Option<$Setting> { None })*
             $($(#[$field_doc])* fn $field(&self) -> Option<$Field> { None })*
 
@@ -53,11 +77,19 @@ macro_rules! content {
         }
 
         $(#[$def_doc])*
-        pub trait $def: Sync + 'static {
+        pub trait $def: Sync + Sized + 'static {
+            $(
+                $(#[$kind_doc])*
+                type Kind: $KindOf<Self>;
+                $(#[$base_doc])*
+                const $BASE: <Self::Kind as $Kind>::Base;
+            )?
             $($(#[$required_doc])* const $REQUIRED: $Required;)*
             $($(#[$name_doc])* const $NAME: Option<&'static str> = None;)?
+            $($(#[$identity_doc])* const $IDENTITY: &'static str;)*
             $($(#[$text_doc])* const $TEXT: Option<&'static str> = None;)*
             $($(#[$uses_doc])* const $USES: Option<Use<$Uses>> = None;)*
+            $($($(#[$list_doc])* const $LIST: Option<&'static [$List]> = None;)*)?
             $($(#[$setting_doc])* const $SETTING: Option<$Setting> = None;)*
             $($(#[$field_doc])* const $FIELD: Option<$Field> = None;)*
 
@@ -69,10 +101,18 @@ macro_rules! content {
         }
 
         impl<$T: $def> $trait for $T {
+            $(
+                #[inline(always)]
+                fn $base(&self) -> $Base { $T::$BASE.into() }
+                #[inline(always)]
+                fn kind(&self) -> $View<'_> { <$T::Kind as $KindOf<$T>>::of(self) }
+            )?
             $(#[inline(always)] fn $required(&self) -> $Required { $T::$REQUIRED })*
             $(#[inline(always)] fn $name(&self) -> Option<&str> { $T::$NAME })?
+            $(#[inline(always)] fn $identity(&self) -> &str { $T::$IDENTITY })*
             $(#[inline(always)] fn $text(&self) -> Option<&str> { $T::$TEXT })*
             $(#[inline(always)] fn $uses(&self) -> Option<Use<$Uses>> { $T::$USES })*
+            $($(#[inline(always)] fn $list(&self) -> Option<&[$List]> { $T::$LIST })*)?
             $(#[inline(always)] fn $setting(&self) -> Option<$Setting> { $T::$SETTING })*
             $(#[inline(always)] fn $field(&self) -> Option<$Field> { $T::$FIELD })*
 
@@ -91,23 +131,34 @@ macro_rules! content {
         $(#[$builder_doc])*
         #[derive(Debug, Clone)]
         #[must_use = "it does nothing until `Mod::add` gets it"]
-        pub struct $builder {
+        pub struct $builder $(<$K: $Kind>)? {
+            $($base: $Base, more: $K::More,)?
             $($required: $Required,)*
             $($name: Cow<'static, str>,)?
+            $($identity: Cow<'static, str>,)*
             $($text: Option<Cow<'static, str>>,)*
             $($uses: Option<Use<$Uses>>,)*
+            $($($list: Option<Vec<$List>>,)*)?
             $($setting: Option<$Setting>,)*
             $($field: Option<$Field>,)*
         }
 
-        impl $builder {
-            /// With all it must have. The rest is the base's until it is set.
-            pub fn new($($name: impl Into<Cow<'static, str>>,)? $($new: $New),*) -> Self {
+        impl $(<$K: $Kind>)? $builder $(<$K>)? {
+            /// With all it must have.
+            fn start(
+                $($name: Cow<'static, str>,)?
+                $($identity: Cow<'static, str>,)*
+                $($base: $K::Base, more: $K::More,)?
+                $($required: $Required,)*
+            ) -> Self {
                 Self {
-                    $($name: $name.into(),)?
+                    $($name,)?
+                    $($identity,)*
+                    $($base: $base.into(), more,)?
                     $($required,)*
                     $($text: None,)*
                     $($uses: None,)*
+                    $($($list: None,)*)?
                     $($setting: None,)*
                     $($field: None,)*
                 }
@@ -121,6 +172,10 @@ macro_rules! content {
                 self.$uses = Some($uses.into());
                 self
             })*
+            $($($(#[$list_doc])* pub fn $list(mut self, $list: impl Into<Vec<$List>>) -> Self {
+                self.$list = Some($list.into());
+                self
+            })*)?
             $($(#[$setting_doc])* pub fn $setting(mut self, $setting: $Setting) -> Self {
                 self.$setting = Some($setting);
                 self
@@ -131,16 +186,32 @@ macro_rules! content {
             })*
         }
 
-        impl $trait for $builder {
+        impl $(<$K: $Kind>)? $trait for $builder $(<$K>)? {
+            $(
+                fn $base(&self) -> $Base { self.$base }
+                fn kind(&self) -> $View<'_> { $K::of_builder(self) }
+            )?
             $(fn $required(&self) -> $Required { self.$required })*
             $(fn $name(&self) -> Option<&str> { Some(&self.$name) })?
+            $(fn $identity(&self) -> &str { &self.$identity })*
             $(fn $text(&self) -> Option<&str> { self.$text.as_deref() })*
             $(fn $uses(&self) -> Option<Use<$Uses>> { self.$uses })*
+            $($(fn $list(&self) -> Option<&[$List]> { self.$list.as_deref() })*)?
             $(fn $setting(&self) -> Option<$Setting> { self.$setting })*
             $(fn $field(&self) -> Option<$Field> { self.$field })*
         }
 
+        content!(@new $builder [$($name)? $($identity)*] $(($($new: $New),*))?);
         content!(@fields $trait $(($Row))? { $($field = $record;)* });
+    };
+    (@new $builder:ident [$($name:ident)*]) => {};
+    (@new $builder:ident [$($name:ident)*] ($($new:ident: $New:ty),*)) => {
+        impl $builder {
+            /// With all it must have. The rest is the base's until it is set.
+            pub fn new($($name: impl Into<Cow<'static, str>>,)* $($new: $New),*) -> Self {
+                Self::start($($name.into(),)* $($new),*)
+            }
+        }
     };
     (@fields $trait:ident {}) => {};
     (@fields $trait:ident ($Row:ty) { $($field:ident = $record:expr;)* }) => {
@@ -500,4 +571,490 @@ content! {
         MAX_SPLIT max_split: u32 = ArcSettings::MAX_SPLIT;
     }
     check(T) { check_name_of(T::NAME, NAME); }
+}
+
+/// Writes the two traits and the builder of a kind of content that extends those of its family, which [`content!`] made
+/// with `kinds`. The settings are written as there.
+macro_rules! kind_of {
+    (
+        $trait:ident $def:ident $builder_of:ident<$Kind:ident, $KindOf:ident, $View:ident>;
+        kind $kind:ident($base:ident: $Base:ty);
+        $(#[$kind_trait_doc:meta])* trait $kind_trait:ident;
+        $(#[$kind_def_doc:meta])* def $kind_def:ident;
+        $(#[$builder_doc:meta])* builder $builder:ident;
+        more $more:ident;
+        required { $($(#[$required_doc:meta])* $REQUIRED:ident $required:ident: $Required:ty;)* }
+        uses { $($(#[$uses_doc:meta])* $USES:ident $uses:ident: $Uses:ty;)* }
+        settings { $($(#[$setting_doc:meta])* $SETTING:ident $setting:ident: $Setting:ty;)* }
+        check($T:ident) { $($check:expr;)* }
+    ) => {
+        $(#[$kind_trait_doc])*
+        pub trait $kind_trait: $trait {
+            $($(#[$required_doc])* fn $required(&self) -> $Required;)*
+            $($(#[$uses_doc])* fn $uses(&self) -> Option<Use<$Uses>> { None })*
+            $($(#[$setting_doc])* fn $setting(&self) -> Option<$Setting> { None })*
+        }
+
+        $(#[$kind_def_doc])*
+        pub trait $kind_def: $def<Kind = kind::$kind> {
+            $($(#[$required_doc])* const $REQUIRED: $Required;)*
+            $($(#[$uses_doc])* const $USES: Option<Use<$Uses>> = None;)*
+            $($(#[$setting_doc])* const $SETTING: Option<$Setting> = None;)*
+        }
+
+        impl<$T: $kind_def> $kind_trait for $T {
+            $(#[inline(always)] fn $required(&self) -> $Required { $T::$REQUIRED })*
+            $(#[inline(always)] fn $uses(&self) -> Option<Use<$Uses>> { $T::$USES })*
+            $(#[inline(always)] fn $setting(&self) -> Option<$Setting> { $T::$SETTING })*
+        }
+
+        impl<$T: $kind_def> $KindOf<$T> for kind::$kind {
+            fn of(content: &$T) -> $View<'_> {
+                // What HellForge would refuse, or what is set twice, fails the build.
+                const { $(if let Err(reason) = $check { panic!("{}", reason) })* }
+                $View::$kind(content)
+            }
+        }
+
+        #[doc(hidden)]
+        #[derive(Debug, Clone)]
+        pub struct $more {
+            $($required: $Required,)*
+            $($uses: Option<Use<$Uses>>,)*
+            $($setting: Option<$Setting>,)*
+        }
+
+        impl $Kind for kind::$kind {
+            type Base = $Base;
+            type More = $more;
+
+            fn of_builder(builder: &$builder_of<Self>) -> $View<'_> {
+                $View::$kind(builder)
+            }
+        }
+
+        $(#[$builder_doc])*
+        pub type $builder = $builder_of<kind::$kind>;
+
+        impl $builder_of<kind::$kind> {
+            /// With all it must have. The rest is the base's until it is set.
+            pub fn new(name: impl Into<Cow<'static, str>>, $base: $Base, $($required: impl Into<$Required>),*) -> Self {
+                let more = $more {
+                    $($required: $required.into(),)*
+                    $($uses: None,)*
+                    $($setting: None,)*
+                };
+                Self::start(name.into(), $base, more)
+            }
+
+            $($(#[$uses_doc])* pub fn $uses(mut self, $uses: impl Into<Use<$Uses>>) -> Self {
+                self.more.$uses = Some($uses.into());
+                self
+            })*
+            $($(#[$setting_doc])* pub fn $setting(mut self, $setting: $Setting) -> Self {
+                self.more.$setting = Some($setting);
+                self
+            })*
+        }
+
+        impl $kind_trait for $builder_of<kind::$kind> {
+            $(fn $required(&self) -> $Required { self.more.$required })*
+            $(fn $uses(&self) -> Option<Use<$Uses>> { self.more.$uses })*
+            $(fn $setting(&self) -> Option<$Setting> { self.more.$setting })*
+        }
+    };
+}
+
+content! {
+    /// Something the game can spawn, as HellForge gets it.
+    ///
+    /// A type with an [`EntityDef`] has it, and so does [`EntityBuilder`]. Implement it yourself for a type whose values are
+    /// only known in the init function. A type has one of the two traits, not both.
+    trait Entity;
+    /// Something the game can spawn, such as a sentry, a Pelican or a turret, with settings that are known when the mod is
+    /// built.
+    ///
+    /// These are the settings that every entity has. [`Kind`](Self::Kind) says what it is more precisely, and that kind's
+    /// trait has more, such as [`SentryDef`]. The type then implements both. For anything else it is
+    /// [`kind::Any`](super::kind::Any).
+    ///
+    /// Without the kind's trait it does not compile:
+    ///
+    /// ```compile_fail,E0277
+    /// # use hellforge::{content::{EntityDef, kind}, id::SentryId, vanilla::sentry};
+    /// struct Heavy;
+    /// impl EntityDef for Heavy {
+    ///     type Kind = kind::Sentry; // and no `impl SentryDef for Heavy`
+    ///     const BASE: SentryId = sentry::AMG43_MACHINE_GUN;
+    /// }
+    /// ```
+    ///
+    /// Needs mod SDK 4, or what its settings need. [`Mod::set`] in [`tune`](Self::tune) needs 6.
+    def EntityDef;
+    /// An [`Entity`] whose settings are worked out in the init function, of the kind `K`: see [`EntityBuilder`] and
+    /// [`SentryBuilder`].
+    builder EntityBuilderOf;
+    kinds K: EntityKind, EntityKindOf, EntityView {
+        /// What it is, such as [`kind::Sentry`](super::kind::Sentry).
+        kind;
+        /// The one it copies, such as [`entity::PELICAN_TRANSPORT`](crate::vanilla::entity::PELICAN_TRANSPORT). Its kind can
+        /// have a type of its own for it.
+        BASE base: ResourceId
+    }
+    name {
+        /// Its name for HellForge, after the mod's id, which its id is made from. Without one it is the name of the type.
+        NAME name
+    }
+    required {}
+    text {
+        /// The name players see. Needs mod SDK 7.
+        TITLE title;
+        /// What stands before the title, such as `A/MG-101`. The game also puts it before the title of a stratagem that calls
+        /// this in. Needs mod SDK 7.
+        DESIGNATION designation;
+        /// Its description. Needs mod SDK 7.
+        DESCRIPTION description;
+    }
+    uses {}
+    lists {
+        /// The entities that it carries. Needs mod SDK 6.
+        MOUNTS mounts: Mount;
+        /// The tags it has besides its base's. Needs mod SDK 6.
+        ADD_TAGS add_tags: TagId;
+        /// The tags of its base that it does not have. Needs mod SDK 6.
+        REMOVE_TAGS remove_tags: TagId;
+        /// Any of its fields, by component: `&[&settings::Health { health: Some(900), ..settings::Health::BASE }]`. They are set
+        /// after the other settings, so they win over those. Needs mod SDK 6.
+        FIELDS fields: &'static dyn Settings<ResourceId>;
+    }
+    settings {
+        /// Its model, which the mod's data provides.
+        UNIT unit: Resource<Unit>;
+        /// Another of the game's entities whose model it takes, with all that belongs to the model. It cannot have a
+        /// [`UNIT`](EntityDef::UNIT) too.
+        MODEL_FROM model_from: ResourceId;
+        /// Whether it shares no records with its base. Otherwise a change to the base, such as by a stats mod, also changes
+        /// this one where it has no record of its own. Setting a field in the init function gives it one, for at most 8
+        /// components. The running game cannot, so an entity that a `Mod<Game>` changes needs this. Needs mod SDK 7.
+        OWN_RECORDS own_records: bool;
+    }
+    fields {}
+    /// Changes more of it, with [`Mod::set`] and the [fields](crate::fields) of its components. It runs last, after all the
+    /// settings. An entity can have at most 8 components changed, those of its settings included, unless it has records of
+    /// its own.
+    tune(entity: ResourceId);
+    check(T) {
+        check_name_of(T::NAME, UNIT_NAME);
+        check_title(T::TITLE);
+        check_model(T::UNIT.is_some(), T::MODEL_FROM.is_some());
+        check_mounts(T::MOUNTS);
+    }
+}
+
+/// An [`Entity`] whose settings are worked out in the init function: `EntityBuilder::new(name, base)`.
+pub type EntityBuilder = EntityBuilderOf<kind::Any>;
+
+impl EntityBuilderOf<kind::Any> {
+    /// With all it must have. The rest is the base's until it is set.
+    pub fn new(name: impl Into<Cow<'static, str>>, base: ResourceId) -> Self {
+        Self::start(name.into(), base, ())
+    }
+}
+
+kind_of! {
+    Entity EntityDef EntityBuilderOf<EntityKind, EntityKindOf, EntityView>;
+    kind Sentry(base: SentryId);
+    /// A sentry that fires projectiles from a magazine, as HellForge gets it.
+    ///
+    /// A type with a [`SentryDef`] has it, and so does [`SentryBuilder`]. A type that implements it itself also needs
+    /// [`Entity`] with a [`kind`](Entity::kind) that returns `EntityView::Sentry(self)`: without that, it is added as any
+    /// entity, and these settings are not used.
+    trait Sentry;
+    /// The settings that a sentry has besides those of every [`EntityDef`].
+    ///
+    /// ```
+    /// use hellforge::content::{EntityDef, SentryDef, kind};
+    /// use hellforge::fields::settings;
+    /// use hellforge::id::SentryId;
+    /// use hellforge::vanilla::sentry;
+    ///
+    /// struct Heavy;
+    ///
+    /// impl EntityDef for Heavy {
+    ///     type Kind = kind::Sentry;
+    ///     const BASE: SentryId = sentry::AMG43_MACHINE_GUN;
+    ///     const TITLE: Option<&'static str> = Some("Heavy Sentry");
+    /// }
+    ///
+    /// impl SentryDef for Heavy {
+    ///     const FIRE_RATE: Option<f32> = Some(400.0);
+    ///     const MAGAZINE: Option<u32> = Some(300);
+    ///     const TURRET: Option<settings::Turret> =
+    ///         Some(settings::Turret { yaw_speed: Some(60.0), ..settings::Turret::BASE });
+    /// }
+    /// ```
+    ///
+    /// The settings with a type of [`fields::settings`](crate::fields::settings) are all the fields of one component. The
+    /// others are the usual ones by themselves. One that is set in both does not build:
+    ///
+    /// ```compile_fail,E0080
+    /// # use hellforge::{Init, Mod, content::{EntityDef, SentryDef, kind}, fields::settings, id::SentryId, vanilla::sentry};
+    /// # struct Heavy;
+    /// # impl EntityDef for Heavy { type Kind = kind::Sentry; const BASE: SentryId = sentry::AMG43_MACHINE_GUN; }
+    /// impl SentryDef for Heavy {
+    ///     const MAGAZINE: Option<u32> = Some(300);
+    ///     const MAGAZINE_FIELDS: Option<settings::WeaponMagazine> =
+    ///         Some(settings::WeaponMagazine { capacity: Some(200), ..settings::WeaponMagazine::BASE });
+    /// }
+    /// # fn example(hf: &Mod<Init>) { let _ = hf.add(&Heavy); }
+    /// # fn main() { example as fn(&Mod<Init>); }
+    /// ```
+    ///
+    /// Needs mod SDK 6. The fields say which of them HellForge has not confirmed.
+    def SentryDef;
+    /// A [`Sentry`] whose settings are worked out in the init function: `SentryBuilder::new(name, base)`.
+    builder SentryBuilder;
+    more SentrySettings;
+    required {}
+    uses {
+        /// What it fires.
+        PROJECTILE projectile: ProjectileId;
+    }
+    settings {
+        /// How many rounds a minute it fires.
+        FIRE_RATE fire_rate: f32;
+        /// How many rounds it has: 1 to 2047.
+        MAGAZINE magazine: u32;
+        /// How far its shots spread, in thousandths of a radian from side to side and from top to bottom.
+        SPREAD spread: f32;
+        /// Its health, in a field that HellForge has not confirmed.
+        HEALTH health: i32;
+        /// More about its gun.
+        GUN gun: settings::ProjectileWeapon;
+        /// More about its magazine.
+        MAGAZINE_FIELDS magazine_fields: settings::WeaponMagazine;
+        /// More about how it handles.
+        HANDLING handling: settings::WeaponData;
+        /// More about its health and armour.
+        HEALTH_FIELDS health_fields: settings::Health;
+        /// How it turns.
+        TURRET turret: settings::Turret;
+    }
+    check(T) {
+        check_gun(T::PROJECTILE.is_some(), T::FIRE_RATE.is_some(), T::GUN);
+        check_magazine(T::PROJECTILE.is_some(), T::MAGAZINE, T::MAGAZINE_FIELDS);
+        check_spread(T::SPREAD.is_some(), T::HANDLING);
+        check_health(T::HEALTH.is_some(), T::HEALTH_FIELDS);
+    }
+}
+
+content! {
+    /// A stratagem, as HellForge gets it.
+    ///
+    /// A type with a [`StratagemDef`] has it, and so does [`StratagemBuilder`]. Implement it yourself for a type whose values
+    /// are only known in the init function. A type has one of the two traits, not both.
+    trait Stratagem;
+    /// A stratagem that players pick in the loadout, with settings that are known when the mod is built.
+    ///
+    /// These are the settings that every stratagem has. [`Kind`](Self::Kind) says what it calls in, and that kind's trait
+    /// has more, such as [`SentryStratagemDef`]. The type then implements both. With [`kind::Any`](super::kind::Any) it calls
+    /// in its [`PAYLOAD`](Self::PAYLOAD), or what its base does.
+    ///
+    /// ```
+    /// use hellforge::content::{Direction::*, *};
+    /// use hellforge::id::StratagemId;
+    /// use hellforge::register;
+    /// use hellforge::vanilla::{entity, stratagem};
+    ///
+    /// struct Gatling;
+    ///
+    /// #[register]
+    /// impl StratagemDef for Gatling {
+    ///     type Kind = kind::Any;
+    ///     const NAME: &'static str = "gatling";
+    ///     const BASE: StratagemId = stratagem::AG16_GATLING_SENTRY;
+    ///     const PAYLOAD: Option<Payload> = Some(Payload::hellpod(vanilla(entity::GATLING_SENTRY)));
+    ///     const CODE: Option<&'static [Direction]> = Some(&[Down, Up, Right, Up, Left]);
+    ///     const COOLDOWN: Option<f32> = Some(60.0);
+    /// }
+    /// # fn main() {}
+    /// ```
+    ///
+    /// Needs mod SDK 4, or what its settings need. In co-op, every player needs the same mod.
+    def StratagemDef;
+    /// A [`Stratagem`] whose settings are worked out in the init function, of the kind `K`: see [`StratagemBuilder`] and
+    /// [`SentryStratagemBuilder`].
+    builder StratagemBuilderOf;
+    kinds K: StratagemKind, StratagemKindOf, StratagemView {
+        /// What it calls in, such as [`kind::Sentry`](super::kind::Sentry).
+        kind;
+        /// The one it copies, such as
+        /// [`stratagem::AMG43_MACHINE_GUN_SENTRY`](crate::vanilla::stratagem::AMG43_MACHINE_GUN_SENTRY).
+        BASE base: StratagemId
+    }
+    identity {
+        /// Its name for HellForge, after the mod's id. Saved loadouts find the stratagem by it, so do not change it: players
+        /// do not see it.
+        NAME name
+    }
+    required {}
+    text {
+        /// The name players see. The game puts the designation of what it calls in before it.
+        TITLE title;
+        /// Its description.
+        DESCRIPTION description;
+    }
+    uses {
+        /// The heading it is under in the selection screen. Needs mod SDK 8.
+        HEADING heading: HeadingId;
+    }
+    lists {
+        /// What players enter to call it: 1 to 9 directions. No other stratagem's code should be the same or start with it, and
+        /// it should not start with another's. HellForge does not check that. Of two in one mod, the mod's log says so.
+        CODE code: Direction;
+        /// The mod's entities that stand in for the game's on its page in the in-game editor, at most 8. Without these it is
+        /// each entity of the payload, for the one it copies. Needs mod SDK 7.
+        EDITOR_ENTITIES editor_entities: EditorEntity;
+    }
+    settings {
+        /// What it calls in. A stratagem of a kind such as [`kind::Sentry`](super::kind::Sentry) has it from there, and cannot
+        /// set it.
+        PAYLOAD payload: Payload;
+        /// Its icon, which the mod's data must have: the game crashes without it.
+        ICON icon: Resource<Icon>;
+        /// The seconds between two calls: above 0, at most 3600.
+        COOLDOWN cooldown: f32;
+        /// How often it can be called in a mission.
+        USES uses: Uses;
+        /// Its colour, and its section where it has no [`HEADING`](StratagemDef::HEADING).
+        CATEGORY category: Category;
+        /// The colour of its beacon.
+        BEACON beacon: Beacon;
+        /// What it is.
+        TRAITS traits: Traits;
+        /// A weapon or other item of the game's whose resources the mission loads, such as the one whose projectile it fires.
+        LOADS_ITEM loads_item: ItemId;
+        /// The package that the mission loads for it, in place of its payload's or its base's.
+        PACKAGE package: Package;
+        /// Its place under its [`HEADING`](StratagemDef::HEADING), the lowest first. Without one it is 0. Needs mod SDK 8.
+        ORDER order: i32;
+        /// Another of the game's stratagems whose page it has in the in-game editor. Needs mod SDK 7.
+        EDITOR_PAGE editor_page: StratagemId;
+    }
+    fields {}
+    check(T) {
+        check_name(T::NAME, UNIT_NAME);
+        check_title(T::TITLE);
+        check_code(T::CODE);
+        check_cooldown(T::COOLDOWN);
+        check_editor(T::EDITOR_ENTITIES);
+    }
+}
+
+/// A [`Stratagem`] whose settings are worked out in the init function: `StratagemBuilder::new(name, base)`.
+pub type StratagemBuilder = StratagemBuilderOf<kind::Any>;
+
+impl StratagemBuilderOf<kind::Any> {
+    /// With all it must have. The rest is the base's until it is set.
+    pub fn new(name: impl Into<Cow<'static, str>>, base: StratagemId) -> Self {
+        Self::start(name.into(), base, ())
+    }
+}
+
+kind_of! {
+    Stratagem StratagemDef StratagemBuilderOf<StratagemKind, StratagemKindOf, StratagemView>;
+    kind Sentry(base: StratagemId);
+    /// A stratagem that calls in a sentry, as HellForge gets it.
+    ///
+    /// A type with a [`SentryStratagemDef`] has it, and so does [`SentryStratagemBuilder`]. A type that implements it itself
+    /// also needs [`Stratagem`] with a [`kind`](Stratagem::kind) that returns `StratagemView::Sentry(self)`: without that, it
+    /// is added as any stratagem, and calls in what its base does.
+    trait SentryStratagem;
+    /// The settings that a stratagem for a sentry has besides those of every [`StratagemDef`].
+    ///
+    /// ```
+    /// # use hellforge::content::{EntityDef, SentryDef};
+    /// use hellforge::content::{SentryStratagemDef, StratagemDef, Use, kind, own};
+    /// use hellforge::id::{SentryId, StratagemId};
+    /// use hellforge::register;
+    /// use hellforge::vanilla::stratagem;
+    ///
+    /// # struct Heavy;
+    /// # impl EntityDef for Heavy { type Kind = kind::Sentry; const BASE: SentryId = hellforge::vanilla::sentry::AG16_GATLING; }
+    /// # impl SentryDef for Heavy {}
+    /// struct CallHeavy;
+    ///
+    /// #[register]
+    /// impl StratagemDef for CallHeavy {
+    ///     type Kind = kind::Sentry;
+    ///     const NAME: &'static str = "heavy_sentry";
+    ///     const BASE: StratagemId = stratagem::AMG43_MACHINE_GUN_SENTRY;
+    /// }
+    ///
+    /// impl SentryStratagemDef for CallHeavy {
+    ///     const SENTRY: Use<SentryId> = own(&Heavy); // with an `impl SentryDef for Heavy`
+    /// }
+    /// # fn main() {}
+    /// ```
+    ///
+    /// Its sentry comes in a hellpod. Without [`TRAITS`](StratagemDef::TRAITS), it has those of a sentry in a hellpod.
+    def SentryStratagemDef;
+    /// A [`SentryStratagem`] whose settings are worked out in the init function:
+    /// `SentryStratagemBuilder::new(name, base, sentry)`.
+    builder SentryStratagemBuilder;
+    more SentryStratagemSettings;
+    required {
+        /// The sentry it calls in.
+        SENTRY sentry: Use<SentryId>;
+    }
+    uses {}
+    settings {}
+    check(T) { check_payload(T::PAYLOAD.is_some()); }
+}
+
+content! {
+    /// A heading in the stratagem selection screen, as HellForge gets it.
+    ///
+    /// A type with a [`HeadingDef`] has it, and so does [`HeadingBuilder`]. Implement it yourself for a type whose values are
+    /// only known in the init function. A type has one of the two traits, not both.
+    trait Heading;
+    /// A heading in the stratagem selection screen, which stratagems use as their [`HEADING`](StratagemDef::HEADING).
+    ///
+    /// It changes where a stratagem is, and not its colour. One that has no stratagems does not show.
+    ///
+    /// ```
+    /// use hellforge::content::HeadingDef;
+    ///
+    /// struct Experimental;
+    /// impl HeadingDef for Experimental {
+    ///     const NAME: &'static str = "experimental";
+    ///     const TITLE: &'static str = "Experimental";
+    /// }
+    /// ```
+    ///
+    /// Needs mod SDK 8.
+    def HeadingDef;
+    /// A [`Heading`] whose settings are worked out in the init function: `HeadingBuilder::new(name, title)`.
+    builder HeadingBuilder();
+    identity {
+        /// Its name for HellForge, after the mod's id. With the name of another mod's heading, as in `their.mod:heading`, and the
+        /// same title and order, stratagems of both mods are under one.
+        NAME name
+    }
+    identity {
+        /// The heading players see.
+        TITLE title
+    }
+    required {}
+    text {}
+    uses {}
+    settings {
+        /// Its place after the game's own sections, the lowest first. Without one it is 0.
+        ORDER order: i32;
+    }
+    fields {}
+    check(T) {
+        check_name(T::NAME, UNIT_NAME);
+        check_title(Some(T::TITLE));
+    }
 }

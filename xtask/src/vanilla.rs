@@ -10,7 +10,7 @@ pub fn path() -> PathBuf {
 }
 
 /// A module for each kind: its name, the constants' prefix, the type in `hellforge::id`, and what it is.
-const KINDS: [(&str, &str, &str, &str); 8] = [
+const KINDS: [(&str, &str, &str, &str); 10] = [
     ("item", "HF_ITEM_", "ItemId", "Weapons and other items of a loadout"),
     ("entity", "HF_ENTITY_", "ResourceId", "What entities are"),
     ("projectile", "HF_PROJECTILE_", "ProjectileId", "Projectiles"),
@@ -18,8 +18,15 @@ const KINDS: [(&str, &str, &str, &str); 8] = [
     ("explosion", "HF_EXPLOSION_", "ExplosionId", "Explosions"),
     ("beam", "HF_WEAPON_BEAM_", "BeamId", "Beams of weapons"),
     ("arc", "HF_ARC_", "ArcId", "Arcs"),
+    ("stratagem", "HF_STRATAGEM_", "StratagemId", "Stratagems"),
+    ("tag", "HF_TAG_", "TagId", "Tags of entities"),
     ("status", "HF_STATUS_", "StatusId", "Status effects"),
 ];
+
+/// The sentries that HellForge's own mods and mappings show to have a gun and a magazine: the constants' names here and in
+/// the SDK.
+const SENTRIES: [(&str, &str); 2] =
+    [("AMG43_MACHINE_GUN", "HF_ENTITY_AMG43_MACHINE_GUN_SENTRY"), ("AG16_GATLING", "HF_ENTITY_GATLING_SENTRY")];
 
 /// Reads lines of the headers such as `#define HF_ITEM_LAS16_SICKLE 0x6AF4EC48u /* LAS-16 Sickle */`.
 pub fn generate(headers: &[&str]) -> Result<String> {
@@ -52,5 +59,13 @@ pub fn generate(headers: &[&str]) -> Result<String> {
         ensure!(count > 0, "the headers have no {prefix}...");
         out.push_str("}\n");
     }
+    out.push_str(
+        "\n/// Sentries that fire projectiles from a magazine.\npub mod sentry {\n    use crate::{id::SentryId, sys};\n\n",
+    );
+    for (name, constant) in SENTRIES {
+        writeln!(out, "    #[doc = \"[`{constant}`](sys::{constant})\"]")?;
+        writeln!(out, "    pub const {name}: SentryId = SentryId(sys::{constant});")?;
+    }
+    out.push_str("}\n");
     Ok(out)
 }

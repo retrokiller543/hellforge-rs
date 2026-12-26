@@ -1,7 +1,7 @@
 # hellforge-rs
 
 Rust bindings for the [HellForge](https://github.com/SkyeShade/HellForge) mod SDK. Early days: a mod can load, write to
-its log, react to the game's events, change the game's data, and add weapons, projectiles and damage types.
+its log, react to the game's events, change the game's data, and add weapons, projectiles, damage types, stratagems and entities.
 
 ```rust
 use hellforge::event::Kill;
@@ -52,6 +52,39 @@ impl WeaponDef for Rifle {
 `examples/talon-liberator` is the whole of it, and the docs of `hellforge::content` have the rest: explosions, beams and arcs,
 damage types without a base, and builders for values that are only known when the mod loads.
 
+## New stratagems
+
+A stratagem calls in an entity. `Kind` says what they are, and the trait of that kind has the settings that only it has:
+
+```rust
+struct HeavySentry;
+
+impl EntityDef for HeavySentry {
+    type Kind = kind::Sentry;
+    const BASE: SentryId = sentry::AMG43_MACHINE_GUN;
+}
+
+impl SentryDef for HeavySentry {
+    const FIRE_RATE: Option<f32> = Some(400.0);
+    const MAGAZINE: Option<u32> = Some(300);
+}
+
+struct CallHeavySentry;
+
+#[register]
+impl StratagemDef for CallHeavySentry {
+    type Kind = kind::Sentry;
+    const NAME: &'static str = "heavy_sentry";
+    const BASE: StratagemId = stratagem::AMG43_MACHINE_GUN_SENTRY;
+}
+
+impl SentryStratagemDef for CallHeavySentry {
+    const SENTRY: Use<SentryId> = own(&HeavySentry);
+}
+```
+
+`examples/heavy-sentry` is the whole of it. Entities and stratagems of any other kind have `type Kind = kind::Any;`.
+
 ## What is where
 
 | Path | What |
@@ -63,6 +96,7 @@ damage types without a base, and builders for values that are only known when th
 | `examples/event-log` | writes the game's events to its log |
 | `examples/game-data` | changes a weapon's magazine and rate of fire |
 | `examples/talon-liberator` | adds a weapon with its own projectile and damage type |
+| `examples/heavy-sentry` | adds a sentry with its own projectile, and the stratagem that calls it in |
 | `tests/library` | a library crate with a listener, for the tests |
 | `tests/loader` | loads a mod through HellForge's real mod loader and plays it a short mission, without the game |
 

@@ -6,10 +6,10 @@ use std::fmt::Display;
 use std::mem::MaybeUninit;
 
 use hellforge::content::*;
-use hellforge::fields::WeaponMagazine;
+use hellforge::fields::{Health, WeaponMagazine, settings};
 use hellforge::id::*;
 use hellforge::sys::{self, HfApi, HfEvent, HfField, HfMod, HfValue};
-use hellforge::vanilla::{beam, damage, explosion, item, projectile, status};
+use hellforge::vanilla::{beam, damage, entity, explosion, item, projectile, sentry, status, stratagem, tag};
 use hellforge::{__private::run, Error, Init, Mod, Result, register};
 
 thread_local! {
@@ -25,6 +25,14 @@ fn text(at: *const c_char) -> String {
     }
     // SAFETY: the crate passes C strings.
     unsafe { CStr::from_ptr(at) }.to_str().unwrap().to_owned()
+}
+
+/// # Safety
+///
+/// `at` is null or has this many.
+unsafe fn list(at: *const u64, count: u32) -> Vec<u64> {
+    // SAFETY: the caller's promise.
+    if at.is_null() { Vec::new() } else { unsafe { std::slice::from_raw_parts(at, count as usize) }.to_vec() }
 }
 
 /// Writes the call down: the id of what it added, or 0 when the test refuses it. Ids count up from 1001.
@@ -66,6 +74,41 @@ adds! {
         text(it.unit), it.base, text(it.designation), text(it.name), text(it.description), it.projectile, it.sound_from,
         it.own_all, it.beam, it.arc, it.spray_damage
     );
+    add_stratagem_category(HfStratagemCategory) |it| format!("{} {} at {}", text(it.name), text(it.title), it.sort_order);
+    add_stratagem(HfStratagem) |it| format!(
+        "{} of {} text {}|{} code {} icon {} cooldown {} uses {} payload {:x?} package {:x} item {:x} category {} beam {} \
+         flags {:x} editor {} heading {} at {}",
+        text(it.name), it.base, text(it.title), text(it.description), text(it.code), text(it.icon), it.cooldown, it.uses,
+        // SAFETY: the crate passes as many as it says.
+        unsafe { list(it.payload, it.payload_count) },
+        it.package, it.loads_item, it.category, it.beam, it.flags, it.editor_like, it.selection_category,
+        it.selection_order
+    );
+}
+
+unsafe extern "C" fn add_entity(_: *mut HfMod, definition: *const sys::HfEntity) -> u64 {
+    // SAFETY: the crate passes one.
+    let it = unsafe { &*definition };
+    assert_eq!(it.size as usize, size_of::<sys::HfEntity>());
+    let text = |at| text(at);
+    let [title, designation, description] = [it.title, it.designation, it.description].map(text);
+    let what = format!(
+        "{} of {:x} unit {} model {:x} own {} text {designation}|{title}|{description}",
+        text(it.name),
+        it.base,
+        text(it.unit),
+        it.model_from,
+        it.own_all
+    );
+    add("add_entity", what).into()
+}
+unsafe extern "C" fn set_tag(_: *mut HfMod, entity: u64, tag: u64, present: c_int) -> c_int {
+    CALLS.with_borrow_mut(|calls| calls.push(format!("tag {entity} {tag:x} {present}")));
+    0
+}
+unsafe extern "C" fn mount(_: *mut HfMod, entity: u64, slot: u32, carried: u64) -> c_int {
+    CALLS.with_borrow_mut(|calls| calls.push(format!("mount {entity} {slot} {carried}")));
+    c_int::from(REFUSED.get() == "mount")
 }
 
 unsafe extern "C" fn set_field(_: *mut HfMod, id: u64, field: *const HfField, value: *const HfValue) -> c_int {
@@ -116,6 +159,11 @@ fn load_with(version: u32, init: impl FnOnce(&Mod<Init>) -> Result) -> c_int {
         (*table).add_beam = Some(add_beam);
         (*table).add_arc = Some(add_arc);
         (*table).add_weapon = Some(add_weapon);
+        (*table).add_entity = Some(add_entity);
+        (*table).set_tag = Some(set_tag);
+        (*table).mount = Some(mount);
+        (*table).add_stratagem = Some(add_stratagem);
+        (*table).add_stratagem_category = Some(add_stratagem_category);
         run(table, module, init)
     }
 }
@@ -431,4 +479,311 @@ fn an_older_hellforge_is_an_error_before_anything_is_added() {
         Err("done".into())
     });
     assert_eq!(CALLS.take().len(), 1);
+}
+
+struct Heavy;
+
+impl EntityDef for Heavy {
+    type Kind = kind::Sentry;
+    const BASE: SentryId = SentryId(0xa);
+    const TITLE: Option<&'static str> = Some("Heavy Sentry");
+    const DESIGNATION: Option<&'static str> = Some("A/MG-101");
+    const FIELDS: Option<&'static [&'static dyn hellforge::fields::Settings<ResourceId>]> =
+        Some(&[&settings::Health { constitution: Some(3), ..settings::Health::BASE }]);
+
+    fn tune(hf: &Mod<Init>, entity: ResourceId) -> Result<(), Error> {
+        hf.set(entity, Health::HEALTH, 900)
+    }
+}
+
+impl SentryDef for Heavy {
+    const PROJECTILE: Option<Use<ProjectileId>> = Some(own(&Bolt));
+    const FIRE_RATE: Option<f32> = Some(400.0);
+    const MAGAZINE: Option<u32> = Some(300);
+    const SPREAD: Option<f32> = Some(5.0);
+    const GUN: Option<settings::ProjectileWeapon> =
+        Some(settings::ProjectileWeapon { fire_rate: [Some(200.0), None, None], ..settings::ProjectileWeapon::BASE });
+}
+
+struct CallHeavy;
+
+impl StratagemDef for CallHeavy {
+    type Kind = kind::Sentry;
+    const NAME: &'static str = "heavy";
+    const BASE: StratagemId = StratagemId(121);
+    const CODE: Option<&'static [Direction]> =
+        Some(&[Direction::Down, Direction::Up, Direction::Right, Direction::Left]);
+}
+
+impl SentryStratagemDef for CallHeavy {
+    const SENTRY: Use<SentryId> = own(&Heavy);
+}
+
+const HELLPOD: &str = "73f8498bffdcf415";
+
+#[test]
+fn a_stratagem_brings_its_sentry_with_all_its_settings() {
+    let calls = in_init(|hf| {
+        let call = hf.add(&CallHeavy).unwrap();
+        assert_eq!(hf.id_of(&CallHeavy), Some(call));
+        // As any entity, it is the same one.
+        assert_eq!(hf.id_of(&Heavy), Some(ResourceId(1003)));
+        assert_eq!(hf.add(&Heavy), Ok(ResourceId(1003)));
+    });
+    let magazine = |offset: usize, value: u32| format!("set 1003 WeaponMagazineComponentData +{offset} = {value}");
+    let gun = |offset: usize, value: u32| format!("set 1003 ProjectileWeaponComponentData +{offset} = {value}");
+    let mut expected =
+        vec!["add_entity: Heavy of a unit - model 0 own 0 text A/MG-101|Heavy Sentry|-".to_owned(), gun(0, 1002)];
+    // Every round of the magazine, and the first.
+    expected.extend((0..33).map(|round| magazine(4 + 4 * round, 1002)));
+    expected.extend([
+        gun(8, 400),
+        magazine(136, 300),
+        "set 1003 WeaponDataComponentData +84 = 5".to_owned(),
+        "set 1003 WeaponDataComponentData +88 = 5".to_owned(),
+        gun(4, 200),
+        // The fields of any component, and `tune` last.
+        "set 1003 HealthComponentData +24 = 3".to_owned(),
+        "set 1003 HealthComponentData +0 = 900".to_owned(),
+        format!(
+            "add_stratagem: heavy of 121 text -|- code DURL icon - cooldown 0 uses 0 payload [3eb, {HELLPOD}] package 0 \
+             item 0 category 0 beam 0 flags 102 editor 0 heading 0 at 0"
+        ),
+    ]);
+    // After the damage and the projectile.
+    assert_eq!(calls[4..], expected);
+}
+
+#[test]
+fn an_entity_of_any_kind_carries_others() {
+    struct Turret;
+    impl EntityDef for Turret {
+        type Kind = kind::Any;
+        const BASE: ResourceId = entity::PELICAN_TURRET;
+        const REMOVE_TAGS: Option<&'static [TagId]> = Some(&[tag::NO_KILL_CREDIT]);
+    }
+    struct Pelican;
+    impl EntityDef for Pelican {
+        type Kind = kind::Any;
+        const BASE: ResourceId = entity::PELICAN_TRANSPORT;
+        const NAME: Option<&'static str> = Some("bird");
+        const MODEL_FROM: Option<ResourceId> = Some(entity::PELICAN_GUNSHIP);
+        const MOUNTS: Option<&'static [Mount]> = Some(&[Mount::new(0, own(&Turret)), Mount::new(1, own(&Heavy))]);
+    }
+    let calls = in_init(|hf| {
+        hf.add(&Pelican).unwrap();
+        hf.set_projectile(ResourceId(5), own(&Bolt)).unwrap();
+    });
+    let calls: Vec<_> = calls.iter().filter(|call| !call.starts_with("set ")).collect();
+    assert_eq!(calls[1], &format!("tag 1001 {:x} 0", tag::NO_KILL_CREDIT.0));
+    let (base, model) = (entity::PELICAN_TRANSPORT.0, entity::PELICAN_GUNSHIP.0);
+    assert_eq!(
+        calls[5..],
+        [
+            &format!("add_entity: bird of {base:x} unit - model {model:x} own 0 text -|-|-"),
+            "mount 1005 0 1001",
+            "mount 1005 1 1004"
+        ]
+    );
+}
+
+#[test]
+fn an_entity_that_carries_itself_is_an_error() {
+    struct Outer;
+    impl EntityDef for Outer {
+        type Kind = kind::Any;
+        const BASE: ResourceId = ResourceId(1);
+        const MOUNTS: Option<&'static [Mount]> = Some(&[Mount::new(0, own(&Inner))]);
+    }
+    struct Inner;
+    impl EntityDef for Inner {
+        type Kind = kind::Any;
+        const BASE: ResourceId = ResourceId(1);
+        const MOUNTS: Option<&'static [Mount]> = Some(&[Mount::new(0, own(&Outer))]);
+    }
+    let calls = in_init(|hf| {
+        for _ in 0..2 {
+            let error = hf.add(&Outer).unwrap_err();
+            assert!(matches!(error, Error::Invalid { reason: "it uses itself", .. }), "{error}");
+        }
+    });
+    assert_eq!(calls, [""; 0]);
+}
+
+#[test]
+fn stratagems_pass_every_setting() {
+    struct Experimental;
+    impl HeadingDef for Experimental {
+        const NAME: &'static str = "experimental";
+        const TITLE: &'static str = "Experimental";
+        const ORDER: Option<i32> = Some(-2);
+    }
+    let calls = in_init(|hf| {
+        let pelican = EntityBuilder::new("pelican", entity::PELICAN_TRANSPORT).unit(Resource::new("a/pelican"));
+        let pelican = hf.add(&pelican).unwrap();
+        let mut call = StratagemBuilder::new("call", stratagem::EXO45_PATRIOT)
+            .title("Bird")
+            .description("It flies.")
+            .heading(own(&Experimental))
+            .order(4)
+            .code([Direction::Left])
+            .payload(Payload::pelican(pelican.into()))
+            .icon(Resource::new("a/icon"))
+            .cooldown(9.5)
+            .uses(Uses::Unlimited)
+            .category(Category::Supply)
+            .beacon(Beacon::Blue)
+            .traits(Traits::VEHICLE | Traits::CARGO)
+            .loads_item(ItemId(0xb))
+            .package(Package::None)
+            .editor_page(StratagemId(7))
+            .editor_entities([EditorEntity::new(pelican.into(), entity::PELICAN_TRANSPORT)]);
+        hf.add(&call).unwrap();
+        call = StratagemBuilder::new("other", StratagemId(1)).uses(Uses::times(3)).package(Package::Id(0xf));
+        for payload in [
+            Payload::direct(ResourceId(5).into()),
+            Payload::hellpod(ResourceId(5).into()),
+            Payload::pelican_with(ResourceId(6).into(), ResourceId(5).into()),
+        ] {
+            call = call.payload(payload);
+            hf.add(&call).unwrap();
+        }
+    });
+    assert_eq!(calls[1], "add_stratagem_category: experimental Experimental at -2");
+    assert_eq!(
+        calls[2],
+        format!(
+            "add_stratagem: call of {} text Bird|It flies. code L icon a/icon cooldown 9.5 uses -1 payload [0, 3e9] package \
+             ffffffffffffffff item b category 3 beam 2 flags 220 editor 7 heading 1002 at 4",
+            stratagem::EXO45_PATRIOT.0
+        )
+    );
+    for (call, payload) in calls[3..].iter().zip(["[5]", &format!("[5, {HELLPOD}]"), "[5, 6]"]) {
+        assert!(call.contains(&format!("uses 3 payload {payload} package f ")), "{call}");
+    }
+}
+
+#[test]
+fn builders_and_the_mods_own_types_can_be_sentries() {
+    /// Implemented by hand, with the kind.
+    struct Scaled(f32);
+    impl Entity for Scaled {
+        fn base(&self) -> ResourceId {
+            sentry::AG16_GATLING.into()
+        }
+        fn kind(&self) -> EntityView<'_> {
+            EntityView::Sentry(self)
+        }
+    }
+    impl Sentry for Scaled {
+        fn fire_rate(&self) -> Option<f32> {
+            Some(100.0 * self.0)
+        }
+    }
+    let calls = in_init(|hf| {
+        let built = SentryBuilder::new("built", sentry::AG16_GATLING).own_records(true).fire_rate(100.0).health(5);
+        let entities: [Box<dyn Entity>; 3] = [Box::new(Scaled(3.0)), Box::new(built), Box::new(Heavy)];
+        for entity in &entities[..2] {
+            hf.add(&**entity).unwrap();
+        }
+        assert!(matches!(entities[2].kind(), EntityView::Sentry(heavy) if heavy.magazine() == Some(300)));
+        let call = SentryStratagemBuilder::new("call", StratagemId(121), SentryId(1002)).traits(Traits::GAS);
+        hf.add(&call).unwrap();
+    });
+    assert!(calls[0].starts_with("add_entity: Scaled of "), "{calls:?}");
+    assert_eq!(calls[1], "set 1001 ProjectileWeaponComponentData +8 = 300");
+    assert!(calls[2].contains(" own 1 "), "{calls:?}");
+    assert_eq!(calls[3..5], ["set 1002 ProjectileWeaponComponentData +8 = 100", "set 1002 HealthComponentData +0 = 5"]);
+    assert!(calls[5].contains(&format!("payload [3ea, {HELLPOD}]")) && calls[5].contains("flags 400 "), "{calls:?}");
+}
+
+#[test]
+fn stratagems_and_entities_that_hellforge_would_change_are_errors() {
+    let calls = in_init(|hf| {
+        let reason = |error| match error {
+            Error::Invalid { reason, .. } => reason,
+            error => panic!("{error}"),
+        };
+        let entity = |builder: EntityBuilder| reason(hf.add(&builder).unwrap_err());
+        let new = || EntityBuilder::new("it", ResourceId(1));
+        assert!(entity(new().title("a".repeat(192))).contains("too long"));
+        assert!(entity(new().unit(Resource::new("a/b")).model_from(ResourceId(2))).contains("not both"));
+        assert!(entity(new().mounts([Mount::new(5, ResourceId(2).into())])).contains("slots 0 to 4"));
+
+        let sentry = |builder: SentryBuilder| reason(hf.add(&builder).unwrap_err());
+        let new = || SentryBuilder::new("it", SentryId(1));
+        for rounds in [0, 2048] {
+            assert!(sentry(new().magazine(rounds)).contains("1 to 2047"));
+        }
+        let mut gun = settings::ProjectileWeapon::BASE;
+        gun.fire_rate[1] = Some(1.0);
+        assert!(sentry(new().fire_rate(1.0).gun(gun)).starts_with("the fire rate is set twice"));
+        let mut magazine = settings::WeaponMagazine::BASE;
+        magazine.pattern[31] = Some(1);
+        let twice = sentry(new().projectile(ProjectileId(1)).magazine_fields(magazine));
+        assert!(twice.starts_with("the projectile is set twice"));
+        let handling = settings::WeaponData { vertical_spread: Some(1.0), ..settings::WeaponData::BASE };
+        assert!(sentry(new().spread(1.0).handling(handling)).starts_with("the spread is set twice"));
+        let health = settings::Health { health: Some(1), ..settings::Health::BASE };
+        assert!(sentry(new().health(1).health_fields(health)).starts_with("the health is set twice"));
+
+        let call = |builder: StratagemBuilder| reason(hf.add(&builder).unwrap_err());
+        let new = || StratagemBuilder::new("it", StratagemId(1));
+        assert!(call(new().code([])).contains("1 to 9"));
+        assert!(call(new().code([Direction::Up; 10])).contains("1 to 9"));
+        for cooldown in [0.0, 3601.0, f32::NAN] {
+            assert!(call(new().cooldown(cooldown)).contains("at most 3600"));
+        }
+        let page = EditorEntity::new(ResourceId(1).into(), ResourceId(2));
+        assert!(call(new().editor_entities([page; 9])).contains("at most 8"));
+        let payload = Payload::direct(ResourceId(1).into());
+        let sentry = SentryStratagemBuilder::new("it", StratagemId(1), SentryId(1)).payload(payload);
+        assert!(reason(hf.add(&sentry).unwrap_err()).contains("only one of `kind::Any`"));
+        assert_eq!(reason(hf.add(&HeadingBuilder::new("it", "")).unwrap_err()), "the title is empty");
+    });
+    assert_eq!(calls, [""; 0]);
+}
+
+#[test]
+fn codes_that_clash_are_in_the_log() {
+    use Direction::*;
+    LOG.take();
+    in_init(|hf| {
+        for (name, code) in [("one", vec![Up, Down]), ("two", vec![Down, Up]), ("three", vec![Up, Down, Left])] {
+            hf.add(&StratagemBuilder::new(name, StratagemId(1)).code(code)).unwrap();
+        }
+    });
+    assert_eq!(LOG.take(), ["the stratagems \"one\" and \"three\" have codes that clash: UD and UDL"]);
+}
+
+#[test]
+fn an_older_hellforge_is_an_error_before_an_entity_or_stratagem_is_added() {
+    let unsupported = |has, call, needs| Error::Unsupported { call, needs, has };
+    let entity = || EntityBuilder::new("it", ResourceId(1));
+    for (needs, entity) in [
+        (4, entity()),
+        (6, entity().mounts([Mount::new(0, own(&Heavy))])),
+        (7, entity().mounts([Mount::new(0, own(&Heavy))]).title("It")),
+        (7, entity().own_records(true)),
+    ] {
+        load_with(needs - 1, |hf| {
+            assert_eq!(hf.add(&entity).unwrap_err(), unsupported(needs - 1, "add_entity", needs));
+            Err("done".into())
+        });
+    }
+    load_with(5, |hf| {
+        let sentry = SentryBuilder::new("it", SentryId(1)).projectile(own(&Bolt));
+        assert_eq!(hf.add(&sentry).unwrap_err(), unsupported(5, "add_entity", 6));
+        Err("done".into())
+    });
+    let call = || SentryStratagemBuilder::new("it", StratagemId(1), own(&Heavy));
+    for (needs, call) in
+        [(4, call()), (7, call().editor_page(StratagemId(2))), (8, call().order(1).editor_page(StratagemId(2)))]
+    {
+        load_with(needs - 1, |hf| {
+            assert_eq!(hf.add(&call).unwrap_err(), unsupported(needs - 1, "add_stratagem", needs));
+            Err("done".into())
+        });
+    }
+    assert_eq!(CALLS.take(), [""; 0]);
 }
