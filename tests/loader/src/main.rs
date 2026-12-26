@@ -86,6 +86,8 @@ mod windows {
         if result == 0 {
             // SAFETY: the loader has started.
             unsafe { events() };
+            // A game does not quit in the instant of its last event, and a mod writes its log in the background.
+            std::thread::sleep(std::time::Duration::from_millis(200));
         }
         Ok(result)
     }

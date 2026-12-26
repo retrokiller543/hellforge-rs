@@ -4,6 +4,7 @@ use std::fmt::{self, Display};
 use std::mem::offset_of;
 use std::path::PathBuf;
 use std::ptr::NonNull;
+use std::sync::{Mutex, PoisonError};
 
 use hellforge_sys::{HfApi, HfMod};
 
@@ -93,8 +94,8 @@ impl Mod {
 
     /// Writes to the mod's own log, `mod-<id>.log` in the session's log folder.
     ///
-    /// The line is written before this returns, after what the `log` macros queued. In code that runs often, use those
-    /// macros: they do not wait for the disk ([Logging](crate#logging)).
+    /// The line is written before this returns, so it may come before one a `log` macro queued just earlier. In code that
+    /// runs often, use those macros: they do not wait for the disk ([Logging](crate#logging)).
     ///
     /// Each line of the message is a line of the log, which HellForge cuts at about 1,000 bytes.
     ///
@@ -105,8 +106,6 @@ impl Mod {
     /// # }
     /// ```
     pub fn log(&self, message: impl Display) {
-        #[cfg(feature = "log")]
-        crate::logger::flush();
         // SAFETY: the loader's own function and this mod.
         unsafe { write_log(self.log, self.raw.as_ptr(), message) }
     }
@@ -154,13 +153,38 @@ impl fmt::Debug for Mod {
 /// `log` is the loader's log function and `raw` one of its mods. Any thread may call it (HellForge's
 /// docs/modding/hooks.md, "Threads").
 pub(crate) unsafe fn write_log(log: LogFn, raw: *mut HfMod, message: impl Display) {
-    for line in message.to_string().lines() {
+    /// The loader counts on Windows to append each line whole. Wine does not: of two lines written at the same moment,
+    /// one can overwrite the other.
+    static WRITING: Mutex<()> = Mutex::new(());
+
+    // Formatted before the lock: it runs the mod's code.
+    let message = message.to_string();
+    // While the process exits, this is the only thread, and an ended one may have held the lock.
+    let _writing = (!process_is_exiting()).then(|| WRITING.lock().unwrap_or_else(PoisonError::into_inner));
+    for line in message.lines() {
         // C text ends at the first NUL.
         let line = CString::new(line.replace('\0', "\u{FFFD}")).expect("the NULs are replaced");
         // SAFETY: a printf-style function, called with its mod and the one string its format asks for. The message is
         // never the format, so a `%` in it is only text.
         unsafe { log(raw, c"%s".as_ptr(), line.as_ptr()) }
     }
+}
+
+/// Whether the game is quitting by itself, with every other thread already ended.
+#[cfg(windows)]
+pub(crate) fn process_is_exiting() -> bool {
+    #[link(name = "ntdll")]
+    unsafe extern "system" {
+        fn RtlDllShutdownInProgress() -> u8;
+    }
+    // SAFETY: it only reads a flag.
+    unsafe { RtlDllShutdownInProgress() != 0 }
+}
+
+/// For the tests on other systems.
+#[cfg(not(windows))]
+pub(crate) fn process_is_exiting() -> bool {
+    false
 }
 
 /// The loader's UTF-8 text; empty for null.

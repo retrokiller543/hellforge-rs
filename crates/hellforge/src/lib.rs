@@ -23,10 +23,10 @@
 //! from the start of the init function, at [`Info`](log::LevelFilter::Info) and above. Call [`log::set_max_level`] in
 //! init for another level.
 //!
-//! A macro only queues its line, and a background thread writes it, so the game does not wait for the disk. The queue is
-//! written out before an error's macro returns, when init ends, and when the session ends. If the game crashes, the lines
-//! still queued are lost, but never an error. The queue holds 8,192 lines. While it is full new ones are dropped, and the
-//! log says how many.
+//! A macro only queues its line, and a background thread (`tracing-appender`'s) writes it, so the game does not wait for
+//! the disk. When the launcher stops the session, the queue is written out first. Lines still queued when the game
+//! crashes or quits by itself are lost. That is the last few at most, unless the mod logs faster than the disk writes.
+//! [`Mod::log`] writes at once.
 //!
 //! With the `tracing` feature, `tracing`'s macros do the same, with their fields and the spans they are in. `log`'s macros
 //! still work, so a dependency that uses them is heard too, and [`log::set_max_level`] sets the level of both.

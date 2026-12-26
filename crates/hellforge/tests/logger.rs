@@ -5,6 +5,7 @@ use std::ffi::{CStr, c_char};
 use std::mem::MaybeUninit;
 use std::ptr;
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use hellforge::sys::{HfApi, HfMod};
 use hellforge::{__private::run, Mod, Result, log};
@@ -38,14 +39,20 @@ fn load(raw: usize, init: fn(&Mod) -> Result) -> i32 {
     }
 }
 
-fn lines() -> Vec<(usize, String)> {
+/// The next lines, which another thread writes.
+fn lines(count: usize) -> Vec<(usize, String)> {
+    let start = Instant::now();
+    while LOG.lock().unwrap().len() < count {
+        assert!(start.elapsed() < Duration::from_secs(20), "timed out");
+        std::thread::sleep(Duration::from_millis(1));
+    }
     std::mem::take(&mut *LOG.lock().unwrap())
 }
 
 #[test]
 fn the_macros_write_to_the_mods_log() {
     log::error!("before the mod is set up: dropped");
-    assert_eq!(lines(), []);
+    assert_eq!(lines(0), []);
 
     let init = |_: &Mod| -> Result {
         log::info!(target: "a", "100%s");
@@ -55,7 +62,7 @@ fn the_macros_write_to_the_mods_log() {
         Ok(())
     };
     assert_eq!(load(8, init), 0);
-    assert_eq!(lines(), [(8, " INFO a: 100%s".into()), (8, "DEBUG a: two".into()), (8, "lines".into())]);
+    assert_eq!(lines(3), [(8, " INFO a: 100%s".into()), (8, "DEBUG a: two".into()), (8, "lines".into())]);
 
     // After init, from other threads.
     std::thread::scope(|scope| {
@@ -63,7 +70,7 @@ fn the_macros_write_to_the_mods_log() {
             scope.spawn(move || (0..50).for_each(|i| log::warn!(target: "t", "{thread} {i}")));
         }
     });
-    let mut logged = lines();
+    let mut logged = lines(200);
     logged.sort();
     let mut expected: Vec<_> =
         (0..4).flat_map(|thread| (0..50).map(move |i| (8, format!(" WARN t: {thread} {i}")))).collect();
@@ -74,7 +81,7 @@ fn the_macros_write_to_the_mods_log() {
     assert_eq!(load(16, |_| Ok(())), 0);
     log::info!(target: "a", "again");
     log::debug!("the level is the default again");
-    assert_eq!(lines(), [(16, " INFO a: again".into())]);
+    assert_eq!(lines(1), [(16, " INFO a: again".into())]);
 
     #[cfg(feature = "tracing")]
     {
@@ -86,7 +93,7 @@ fn the_macros_write_to_the_mods_log() {
         log::set_max_level(log::LevelFilter::Debug);
         debug!(target: "a", "now heard");
         assert_eq!(
-            lines(),
+            lines(3),
             [
                 (16, " INFO mission{level=9}: a: fired rounds=3".into()),
                 (16, " WARN mission{level=9}: a: from log".into()),
