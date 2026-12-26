@@ -1,5 +1,5 @@
-//! The listeners that `#[on(...)]` marks. Each is an entry of [`LISTENERS`], which the linker puts together from all the
-//! crates in the mod's DLL.
+//! The listeners that `#[on(...)]` marks and the content that `#[register]` marks. Each is an entry of [`LISTENERS`] or
+//! [`CONTENT`], which the linker puts together from all the crates in the mod's DLL.
 
 use std::fmt::Display;
 use std::panic::resume_unwind;
@@ -22,6 +22,22 @@ pub struct Listener {
 /// In no order: it differs between builds.
 #[linkme::distributed_slice]
 pub static LISTENERS: [Listener];
+
+/// A type with `#[register]`.
+pub struct Registered {
+    /// The path of the module it is in.
+    pub module: &'static str,
+    /// The type, as the source has it.
+    pub name: &'static str,
+    /// Where in its file the macro is.
+    pub line: u32,
+    /// Adds it.
+    pub add: fn(&Mod<Init>) -> Result<(), Error>,
+}
+
+/// In no order, as `LISTENERS`.
+#[linkme::distributed_slice]
+pub static CONTENT: [Registered];
 
 /// What a listener returns: nothing or a `Result<(), E>`.
 #[diagnostic::on_unimplemented(
@@ -69,8 +85,14 @@ impl Listener {
     }
 }
 
-/// Registers them all, in an order that is the same in every build. The error says which one failed.
+/// Adds the content and then the listeners, each in an order that is the same in every build: HellForge numbers content as
+/// it comes, and the numbers must agree in co-op. The error says which one failed.
 pub(crate) fn register(hf: &Mod<Init>) -> Result<(), String> {
+    let mut content: Vec<_> = CONTENT.iter().collect();
+    content.sort_unstable_by_key(|content| (content.module, content.line, content.name));
+    for Registered { module, name, line, add } in content {
+        add(hf).map_err(|error| format!("{module}::{name} (line {line}): {error}"))?;
+    }
     let mut listeners: Vec<_> = LISTENERS.iter().collect();
     listeners.sort_unstable_by_key(|listener| (listener.module, listener.line, listener.function));
     for Listener { module, function, line, register } in listeners {

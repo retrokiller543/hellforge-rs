@@ -1,4 +1,4 @@
-//! hellforge-sys and the typed fields of hellforge, generated from the SDK headers.
+//! hellforge-sys, and the typed fields and vanilla ids of hellforge, generated from the SDK headers.
 
 use std::collections::HashSet;
 use std::fs;
@@ -15,6 +15,9 @@ const HEADER: &str = "hellforge_mod.h";
 
 /// The header with the named fields of the game's data.
 const COMPONENTS: &str = "hellforge_components.h";
+
+/// The header with the ids of the game's own content.
+const CONTENT: &str = "hellforge_content.h";
 
 /// Older names for the same API, for mods from before HellForge was renamed.
 const SKIPPED_HEADERS: [&str; 1] = ["bts_mod.h"];
@@ -83,9 +86,14 @@ fn generate() -> Result<String> {
 }
 
 /// The generated files, with what they should hold.
-fn outputs() -> Result<[(PathBuf, String); 2]> {
+fn outputs() -> Result<[(PathBuf, String); 3]> {
     let components = fs::read_to_string(vendor().join(COMPONENTS))?;
-    Ok([(bindings(), generate()?), (crate::fields::path(), crate::fields::generate(&components)?)])
+    let [content, module] = [CONTENT, HEADER].map(|header| fs::read_to_string(vendor().join(header)));
+    Ok([
+        (bindings(), generate()?),
+        (crate::fields::path(), crate::fields::generate(&components)?),
+        (crate::vanilla::path(), crate::vanilla::generate(&[&content?, &module?])?),
+    ])
 }
 
 pub fn write() -> Result<()> {

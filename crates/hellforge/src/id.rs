@@ -1,6 +1,7 @@
 //! The game's ids, a type for each kind, so that one cannot be passed as another.
 //!
-//! The constants of [`sys`] are plain numbers: wrap them, as in `ResourceId(sys::HF_ENTITY_PELICAN_GUNSHIP)`.
+//! [`vanilla`](crate::vanilla) has the game's own, by name. The constants of [`sys`] are plain numbers: wrap them, as in
+//! `StratagemId(sys::HF_STRATAGEM_...)`.
 
 use std::fmt;
 
@@ -42,6 +43,8 @@ ids! {
     ExplosionId(u32), "{}";
     /// A type of projectile: one of `sys::HF_PROJECTILE_...`, or a mod's.
     ProjectileId(u32), "{}";
+    /// An item of a loadout, such as a weapon: one of `sys::HF_ITEM_...`, or a mod's.
+    ItemId(u32), "{:08x}";
     /// A type of damage: one of `sys::HF_DAMAGE_...`, or a mod's.
     DamageId(u32), "{}";
     /// A type of arc: `sys::HF_ARC_...`, or a mod's.

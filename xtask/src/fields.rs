@@ -132,7 +132,7 @@ fn capitalized(text: &str) -> String {
 }
 
 /// The header's plain text, as Markdown.
-fn escape(text: &str) -> String {
+pub fn escape(text: &str) -> String {
     let mut out = String::new();
     for c in text.chars() {
         if "[]<>*_`\\".contains(c) {

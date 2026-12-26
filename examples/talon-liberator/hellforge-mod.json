@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "retrokiller543.talon-liberator",
+  "name": "AR-23T Liberator Talon (Rust)",
+  "version": "0.1.0",
+  "description": "A new weapon in the armory: a blue Liberator that fires the Talon's bolts, with a damage type of its own.",
+  "gameplay": true,
+  "code": { "dll": "talon_liberator.dll", "sdk": 6, "prebuilt": true }
+}

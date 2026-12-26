@@ -31,6 +31,9 @@
 //! same `set` on a `Mod<Init>`, for [what the game loads](Mod#game-data), and on a `Mod<Game>`, for
 //! [what is running](Mod#live-game-data).
 //!
+//! New weapons, projectiles and damage types are types with a trait, such as [`WeaponDef`](content::WeaponDef), which
+//! [`#[register]`](macro@register) adds: see [`content`].
+//!
 //! What can be called depends on when and where the code runs, and the compiler checks it: the init function gets a
 //! `Mod<`[`Init`]`>`, code on the game's own thread a `Mod<`[`Game`]`>`, and listeners of load events a
 //! `Mod<`[`Loader`]`>`. A function that takes any of them is generic over [`Context`]. Code elsewhere reaches the game's
@@ -58,6 +61,7 @@
 //! `examples/hello-world` in the repository is a whole mod.
 #![warn(missing_docs)]
 
+pub mod content;
 mod context;
 mod discover;
 mod entry;
@@ -72,10 +76,12 @@ mod logger;
 mod module;
 mod panics;
 mod queue;
+#[rustfmt::skip]
+pub mod vanilla;
 
 pub use context::{Context, Game, Init, Loader, Session};
 pub use error::Error;
-pub use hellforge_macros::{mod_entry, on};
+pub use hellforge_macros::{mod_entry, on, register};
 pub use init_cell::InitCell;
 pub use module::Mod;
 pub use queue::GameQueue;
@@ -95,6 +101,7 @@ pub type Result<T = (), E = Box<dyn std::error::Error>> = std::result::Result<T,
 pub mod __private {
     pub use linkme;
 
-    pub use crate::discover::{LISTENERS, Listener};
+    pub use crate::content::register;
+    pub use crate::discover::{CONTENT, LISTENERS, Listener, Registered};
     pub use crate::entry::run;
 }

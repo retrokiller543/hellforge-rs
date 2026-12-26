@@ -1,4 +1,4 @@
-//! A mod folder HellForge loads: the manifest and the prebuilt DLL it names.
+//! A mod folder HellForge loads: the manifest, the prebuilt DLL it names, and the data spec if there is one.
 
 use std::fs;
 use std::process::Command;
@@ -32,6 +32,11 @@ pub fn dist(example: &str) -> Result<()> {
     }
     fs::create_dir_all(&folder)?;
     fs::write(folder.join("hellforge-mod.json"), manifest)?;
+    // HellForge builds the mod's models and effects from it.
+    let data = root.join("examples").join(example).join("hellforge-data.json");
+    if data.exists() {
+        fs::copy(data, folder.join("hellforge-data.json"))?;
+    }
     fs::copy(&built, folder.join(&dll)).with_context(|| format!("the build made no {}", built.display()))?;
     println!("{}", folder.display());
     Ok(())

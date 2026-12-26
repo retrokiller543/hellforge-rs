@@ -3,9 +3,10 @@
 use hellforge::event::MissionStart;
 use hellforge::fields::{Field, ProjectileWeapon, WeaponMagazine};
 use hellforge::id::ResourceId;
-use hellforge::{Game, Init, Mod, Result, on, sys, tracing};
+use hellforge::vanilla::entity;
+use hellforge::{Game, Init, Mod, Result, on, tracing};
 
-const LIBERATOR: ResourceId = ResourceId(sys::HF_ENTITY_AR23_LIBERATOR);
+const LIBERATOR: ResourceId = entity::AR23_LIBERATOR;
 
 /// The middle one of its three rates, which is the default.
 const RATE: Field<ProjectileWeapon, f32> = ProjectileWeapon::FIRE_RATE.at(1);
