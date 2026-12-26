@@ -77,6 +77,23 @@ fn the_macros_write_to_the_mods_log() {
     expected.sort();
     assert_eq!(logged, expected);
 
+    // When the game exits, the mod hears of it after its thread's thread-locals are destroyed.
+    struct Last;
+    impl Drop for Last {
+        fn drop(&mut self) {
+            log::info!(target: "a", "last");
+        }
+    }
+    thread_local!(static LAST: Last = const { Last });
+    std::thread::spawn(|| {
+        // The first to be used is the last to be destroyed.
+        LAST.with(|_| ());
+        log::info!(target: "a", "first");
+    })
+    .join()
+    .unwrap();
+    assert_eq!(lines(2), [(8, " INFO a: first".into()), (8, " INFO a: last".into())]);
+
     // The same DLL set up again, as another entry of the loader's.
     assert_eq!(load(16, |_| Ok(())), 0);
     log::info!(target: "a", "again");
@@ -85,8 +102,8 @@ fn the_macros_write_to_the_mods_log() {
 
     #[cfg(feature = "tracing")]
     {
-        use hellforge::tracing::{debug, info, info_span};
-        let _mission = info_span!("mission", level = 9).entered();
+        use hellforge::tracing::{debug, field, info, info_span};
+        let mission = info_span!("mission", level = 9, seed = field::Empty).entered();
         info!(target: "a", rounds = 3, "fired");
         log::warn!(target: "a", "from log");
         debug!(target: "a", "below the default level");
@@ -100,5 +117,8 @@ fn the_macros_write_to_the_mods_log() {
                 (16, "DEBUG mission{level=9}: a: now heard".into()),
             ]
         );
+        mission.record("seed", 7);
+        info_span!("wave").in_scope(|| info!(target: "a", "nested"));
+        assert_eq!(lines(1), [(16, " INFO mission{level=9 seed=7}:wave: a: nested".into())]);
     }
 }
