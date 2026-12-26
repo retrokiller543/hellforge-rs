@@ -2,12 +2,12 @@
 //!
 //! A mod is a `cdylib` crate with one entry point:
 //!
-#![cfg_attr(feature = "log", doc = "```")]
-#![cfg_attr(not(feature = "log"), doc = "```ignore")]
-//! use hellforge::{Mod, Result, log};
+#![cfg_attr(feature = "tracing", doc = "```")]
+#![cfg_attr(not(feature = "tracing"), doc = "```ignore")]
+//! use hellforge::{Mod, Result, tracing};
 //!
 //! fn init(hf: &Mod) -> Result {
-//!     log::info!("Hello from Rust, on game build {}!", hf.game_build());
+//!     tracing::info!("Hello from Rust, on game build {}!", hf.game_build());
 //!     Ok(())
 //! }
 //!
@@ -19,20 +19,19 @@
 //!
 //! # Logging
 //!
-//! The [`log`] macros write to the mod's own log, `mod-<id>.log` in the session's log folder, from any thread. They work
+//! `tracing`'s macros write to the mod's own log, `mod-<id>.log` in the session's log folder, from any thread, with their
+//! fields and the spans they are in. The [`log`] crate's macros do too, so a dependency that uses them is heard. Both work
 //! from the start of the init function, at [`Info`](log::LevelFilter::Info) and above. Call [`log::set_max_level`] in
-//! init for another level.
+//! init for another level, which holds for both.
 //!
 //! A macro only queues its line, and a background thread (`tracing-appender`'s) writes it, so the game does not wait for
 //! the disk. When the launcher stops the session, the queue is written out first. Lines still queued when the game
 //! crashes or quits by itself are lost. That is the last few at most, unless the mod logs faster than the disk writes.
 //! [`Mod::log`] writes at once.
 //!
-//! With the `tracing` feature, `tracing`'s macros do the same, with their fields and the spans they are in. `log`'s macros
-//! still work, so a dependency that uses them is heard too, and [`log::set_max_level`] sets the level of both.
-//!
-//! A mod that installs a logger or subscriber of its own turns these features off (`default-features = false`), since a
-//! program has one of each. That is one for each mod: every DLL has its own.
+//! For a smaller DLL with only the `log` macros, use `default-features = false, features = ["log"]`. A mod that installs a
+//! logger or subscriber of its own uses neither feature, since a program has one of each. That is one for each mod: every
+//! DLL has its own.
 //!
 //! # Building
 //!

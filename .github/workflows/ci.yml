@@ -25,7 +25,8 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
       - run: cargo test --workspace --all-features --locked
-      - run: cargo test --package hellforge --locked
+      - run: cargo clippy --package hellforge --all-targets --no-default-features --features log --locked -- -D warnings
+      - run: cargo test --package hellforge --no-default-features --features log --locked
       - run: cargo clippy --package hellforge --no-default-features --locked -- -D warnings
       - run: cargo test --package hellforge --no-default-features --locked
       - run: cargo xtask generate --check

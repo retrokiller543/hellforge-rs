@@ -94,7 +94,7 @@ impl Mod {
 
     /// Writes to the mod's own log, `mod-<id>.log` in the session's log folder.
     ///
-    /// The line is written before this returns, so it may come before one a `log` macro queued just earlier. In code that
+    /// The line is written before this returns, so it may come before one a logging macro queued just earlier. In code that
     /// runs often, use those macros: they do not wait for the disk ([Logging](crate#logging)).
     ///
     /// Each line of the message is a line of the log, which HellForge cuts at about 1,000 bytes.

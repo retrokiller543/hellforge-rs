@@ -4,12 +4,12 @@ Rust bindings for the [HellForge](https://github.com/SkyeShade/HellForge) mod SD
 its log, and react to the game's events.
 
 ```rust
-use hellforge::{Mod, Result, log};
+use hellforge::{Mod, Result, tracing};
 
 fn init(hf: &Mod) -> Result {
-    log::info!("Hello from Rust!");
-    hf.on_mission_start(|_, _| log::info!("Good luck, Helldiver"))?;
-    hf.on_kill(|_, kill| log::info!("{} was killed", kill.victim))?;
+    tracing::info!("Hello from Rust!");
+    hf.on_mission_start(|_, _| tracing::info!("Good luck, Helldiver"))?;
+    hf.on_kill(|_, kill| tracing::info!("{} was killed", kill.victim))?;
     Ok(())
 }
 
@@ -26,8 +26,8 @@ hellforge::entry!(init);
 | `examples/event-log` | writes the game's events to its log |
 | `tests/loader` | loads a mod through HellForge's real mod loader and plays it a short mission, without the game |
 
-The `log` crate's macros write to the mod's log. With the `tracing` feature, `tracing`'s do too, with their spans and
-fields.
+`tracing`'s macros write to the mod's log, with their spans and fields, and so do the `log` crate's. For a smaller DLL with
+only `log`, use `default-features = false, features = ["log"]`.
 
 ## Try an example
 
