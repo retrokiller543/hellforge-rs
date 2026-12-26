@@ -6,18 +6,30 @@
 #![cfg_attr(not(feature = "tracing"), doc = "```ignore")]
 //! use hellforge::{Init, Mod, Result, tracing};
 //!
+//! #[hellforge::mod_entry]
 //! fn init(hf: &Mod<Init>) -> Result {
 //!     tracing::info!("Hello from Rust, on game build {}!", hf.game_build());
 //!     Ok(())
 //! }
-//!
-//! hellforge::entry!(init);
 //! # fn main() {}
 //! ```
 //!
-//! It reacts to the game with [listeners](Mod#listeners), such as [`Mod::on_kill`], and changes the game's data through
-//! its [named fields](fields), with the same `set` on a `Mod<Init>`, for [what the game loads](Mod#game-data), and
-//! on a `Mod<Game>`, for [what is running](Mod#live-game-data).
+//! It reacts to the game with listeners, functions anywhere in the mod that [`#[on(...)]`](macro@on) marks:
+//!
+//! ```
+//! use hellforge::{Game, Mod, event::Kill, on};
+//!
+//! #[on(kill)]
+//! fn count(hf: &Mod<Game>, kill: &Kill) {
+//!     hf.log(format_args!("{} was killed", kill.victim));
+//! }
+//! # fn main() {}
+//! ```
+//!
+//! [`Mod`](Mod#listeners) lists the events. What listeners share is in a `static`, and an [`InitCell`] is one that the init
+//! function sets. The mod changes the game's data through its [named fields](fields), with the
+//! same `set` on a `Mod<Init>`, for [what the game loads](Mod#game-data), and on a `Mod<Game>`, for
+//! [what is running](Mod#live-game-data).
 //!
 //! What can be called depends on when and where the code runs, and the compiler checks it: the init function gets a
 //! `Mod<`[`Init`]`>`, code on the game's own thread a `Mod<`[`Game`]`>`, and listeners of load events a
@@ -47,11 +59,13 @@
 #![warn(missing_docs)]
 
 mod context;
+mod discover;
 mod entry;
 mod error;
 pub mod event;
 pub mod fields;
 pub mod id;
+mod init_cell;
 mod listen;
 #[cfg(feature = "log")]
 mod logger;
@@ -61,6 +75,8 @@ mod queue;
 
 pub use context::{Context, Game, Init, Loader, Session};
 pub use error::Error;
+pub use hellforge_macros::{mod_entry, on};
+pub use init_cell::InitCell;
 pub use module::Mod;
 pub use queue::GameQueue;
 
@@ -77,5 +93,8 @@ pub type Result<T = (), E = Box<dyn std::error::Error>> = std::result::Result<T,
 
 #[doc(hidden)]
 pub mod __private {
+    pub use linkme;
+
+    pub use crate::discover::{LISTENERS, Listener};
     pub use crate::entry::run;
 }

@@ -233,12 +233,12 @@ pub struct Live<T> {
 ///
 /// const HMG: ResourceId = ResourceId(sys::HF_ENTITY_MG206_HEAVY_MACHINE_GUN);
 ///
+/// #[hellforge::mod_entry]
 /// fn init(hf: &Mod<Init>) -> Result {
 ///     hf.set(HMG, WeaponMagazine::CAPACITY, 200)?;
 ///     hf.set(HMG, ProjectileWeapon::FIRE_RATE.at(1), 900.0)?;
 ///     Ok(())
 /// }
-/// # hellforge::entry!(init);
 /// # fn main() {}
 /// ```
 ///
