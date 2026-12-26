@@ -44,7 +44,10 @@ session. The session's log folder (**Open session logs** on the CONSOLE page) th
  INFO hello_world: Hello from Rust!
 ```
 
-On Windows this uses the MSVC toolchain. Elsewhere it needs MinGW and `rustup target add x86_64-pc-windows-gnu`.
+On Windows this uses the MSVC toolchain. Elsewhere it needs MinGW, Clang, LLD and
+`rustup target add x86_64-pc-windows-gnu`. In a repository of your own, copy that target's settings from
+`.cargo/config.toml`: with Rust 1.101 or later, MinGW's own linker makes a DLL that crashes, unless it is from Binutils
+2.44 or later.
 
 HellForge compiles only C and C++, so a Rust mod ships its DLL and has `"prebuilt": true` in its manifest. The DLL is
 not signed, and Windows 11's Smart App Control can block it.

@@ -131,34 +131,92 @@ mod backend {
 
 #[cfg(feature = "tracing")]
 mod backend {
-    use std::io;
+    use std::fmt::{self, Write};
 
-    use tracing_log::{AsLog, LogTracer};
+    use tracing::span::{Attributes, Id, Record};
+    use tracing::{Event, Subscriber};
+    use tracing_log::{AsLog, LogTracer, NormalizeEvent};
+    use tracing_subscriber::field::RecordFields;
     use tracing_subscriber::filter::dynamic_filter_fn;
-    use tracing_subscriber::layer::{Layer, SubscriberExt};
-    use tracing_subscriber::{fmt, registry};
+    use tracing_subscriber::fmt::format::{DefaultFields, Writer};
+    use tracing_subscriber::fmt::{FormatFields, FormattedFields};
+    use tracing_subscriber::layer::{Context, Layer, SubscriberExt};
+    use tracing_subscriber::registry::{self, LookupSpan};
 
     pub fn install() {
         // `log`'s level is the one level: unlike a subscriber's, it can be changed at any time.
         let level = dynamic_filter_fn(|metadata, _| metadata.level().as_log() <= log::max_level());
-        // HellForge writes the time itself.
-        let lines = fmt::layer().with_writer(|| Lines).with_ansi(false).without_time().with_filter(level);
         // Both fail when they are installed already.
-        let _ = tracing::subscriber::set_global_default(registry().with(lines));
+        let _ = tracing::subscriber::set_global_default(tracing_subscriber::registry().with(Lines.with_filter(level)));
         let _ = LogTracer::init();
     }
 
-    /// The subscriber formats an event whole, then writes it at once.
+    /// Writes events as `tracing_subscriber::fmt` does, without the time, which HellForge writes itself.
+    ///
+    /// `fmt` panics when the game exits: it formats in a thread-local, and Windows has destroyed those by the time the
+    /// mod hears of the session's end.
     struct Lines;
 
-    impl io::Write for Lines {
-        fn write(&mut self, event: &[u8]) -> io::Result<usize> {
-            super::log_message(&String::from_utf8_lossy(event));
-            Ok(event.len())
+    type Fields = FormattedFields<DefaultFields>;
+
+    impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for Lines {
+        fn on_new_span(&self, attributes: &Attributes<'_>, id: &Id, context: Context<'_, S>) {
+            if let Some(span) = context.span(id) {
+                add_fields(&span, attributes);
+            }
         }
 
-        fn flush(&mut self) -> io::Result<()> {
-            Ok(())
+        fn on_record(&self, id: &Id, values: &Record<'_>, context: Context<'_, S>) {
+            if let Some(span) = context.span(id) {
+                add_fields(&span, values);
+            }
         }
+
+        fn on_event(&self, event: &Event<'_>, context: Context<'_, S>) {
+            let mut line = String::new();
+            if format(&mut line, event, &context).is_ok() {
+                super::log_message(&line);
+            }
+        }
+    }
+
+    /// Formats fields once, when their span gets them.
+    fn add_fields<'a, S: LookupSpan<'a>>(span: &registry::SpanRef<'a, S>, new: impl RecordFields) {
+        let mut extensions = span.extensions_mut();
+        if extensions.get_mut::<Fields>().is_none() {
+            extensions.insert(Fields::new(String::new()));
+        }
+        if let Some(fields) = extensions.get_mut::<Fields>() {
+            if !fields.is_empty() {
+                fields.fields.push(' ');
+            }
+            // It fails only when a value's own formatting does.
+            let _ = DefaultFields::new().format_fields(fields.as_writer(), new);
+        }
+    }
+
+    fn format<S: Subscriber + for<'a> LookupSpan<'a>>(
+        line: &mut String,
+        event: &Event<'_>,
+        context: &Context<'_, S>,
+    ) -> fmt::Result {
+        // An event from `log` has its own target in its fields.
+        let normalized = event.normalized_metadata();
+        let metadata = normalized.as_ref().unwrap_or_else(|| event.metadata());
+        write!(line, "{:>5} ", metadata.level())?;
+        if let Some(spans) = context.event_scope(event) {
+            for span in spans.from_root() {
+                line.push_str(span.name());
+                if let Some(fields) = span.extensions().get::<Fields>()
+                    && !fields.is_empty()
+                {
+                    write!(line, "{{{fields}}}")?;
+                }
+                line.push(':');
+            }
+            line.push(' ');
+        }
+        write!(line, "{}: ", metadata.target())?;
+        DefaultFields::new().format_fields(Writer::new(line), event)
     }
 }

@@ -3,8 +3,8 @@
 # plays a short mission to the mod (tests/loader/events.c). The mod's log must then read as in tests/loader/expected.
 # The loader is GPL-3.0, so it is fetched into target/ and never committed.
 #
-# Needs git, Wine, MinGW (x86_64-w64-mingw32-gcc), the x86_64-pc-windows-gnu Rust target, and Zig 0.17.0, HellForge's
-# compiler: on the PATH, or named by ZIG.
+# Needs git, Wine, MinGW (x86_64-w64-mingw32-gcc), Clang, LLD, the x86_64-pc-windows-gnu Rust target, and
+# Zig 0.17.0, HellForge's compiler: on the PATH, or named by ZIG.
 #
 #   scripts/loader-test.sh [example]
 set -euo pipefail
