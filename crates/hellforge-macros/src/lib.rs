@@ -59,7 +59,7 @@ pub fn mod_entry(arguments: TokenStream, item: TokenStream) -> TokenStream {
 ///
 /// **Events** are named as the `on_...` methods of `Mod<Init>`, without the `on_`: `#[on(kill)]` is `Mod::on_kill`. The
 /// function takes what that method's closure takes, and the method's docs say when it is called and on which thread.
-/// `damage_pre` also takes a `priority`, 0 unless given.
+/// `priority = ...` is for the methods that take one, such as `Mod::on_damage_pre`, and those need it.
 ///
 /// ```compile_fail,E0308
 /// use hellforge::{Game, Mod, on};

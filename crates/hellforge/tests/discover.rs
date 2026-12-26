@@ -29,8 +29,8 @@ mod second {
         damage.set_amount(damage.amount * 2);
     }
 
-    #[on(damage_pre)]
-    fn without_a_priority(_: &Mod<Game>, _: &mut DamagePre) {}
+    #[on(damage_pre, priority = 0)]
+    fn runs_after(_: &Mod<Game>, _: &mut DamagePre) {}
 
     #[on(kill)]
     #[cfg(any())]

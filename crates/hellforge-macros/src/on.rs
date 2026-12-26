@@ -4,9 +4,6 @@ use syn::parse::{Parse, ParseStream};
 use syn::spanned::Spanned;
 use syn::{Error, Expr, FnArg, Ident, ItemFn, Result, Token};
 
-/// The one event whose method takes a priority, before the listener.
-const WITH_PRIORITY: &str = "damage_pre";
-
 /// `kill`, or `damage_pre, priority = 10`.
 struct Arguments {
     event: Ident,
@@ -21,9 +18,6 @@ impl Parse for Arguments {
             let option: Ident = input.parse()?;
             if option != "priority" {
                 return Err(Error::new(option.span(), "the only option is `priority = ...`"));
-            }
-            if event != WITH_PRIORITY {
-                return Err(Error::new(option.span(), format!("only `{WITH_PRIORITY}` takes a priority")));
             }
             input.parse::<Token![=]>()?;
             priority = Some(input.parse()?);
@@ -49,12 +43,10 @@ pub fn expand(arguments: TokenStream, item: TokenStream) -> Result<TokenStream> 
         return Err(Error::new_spanned(signature, "a listener takes the mod first, such as `hf: &Mod<Game>`"));
     }
 
-    // An unknown event is then an unknown method, which the compiler reports at the event's name.
+    // The macro knows no events, so that a new method of `Mod<Init>` is one without a change here. An unknown event is an
+    // unknown method, and a priority too many or too few a wrong number of arguments: the compiler reports both.
     let method = format_ident!("on_{}", event, span = event.span());
-    let priority = (event == WITH_PRIORITY).then(|| match priority {
-        Some(priority) => quote!(#priority,),
-        None => quote!(0,),
-    });
+    let priority = priority.map(|priority| quote!(#priority,));
     // Spanned as the function's parameters, so that a type the event does not have is reported there.
     let values: Vec<_> = signature
         .inputs
@@ -98,7 +90,6 @@ mod tests {
             fn listener(hf: &Mod<Game>) {}
         );
         assert_eq!(error(quote!(), listener.clone()), "name the event, such as `#[on(kill)]`");
-        assert_eq!(error(quote!(kill, priority = 1), listener.clone()), "only `damage_pre` takes a priority");
         assert_eq!(error(quote!(damage_pre, order = 1), listener), "the only option is `priority = ...`");
         assert_eq!(
             error(
