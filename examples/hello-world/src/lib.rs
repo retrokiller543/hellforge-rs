@@ -2,10 +2,9 @@
 
 use hellforge::{Init, Mod, Result, tracing};
 
+#[hellforge::mod_entry]
 fn init(hf: &Mod<Init>) -> Result {
     tracing::info!("Hello from Rust!");
     tracing::info!("{} on mod SDK {}, game build {}", hf.id(), hf.sdk_version(), hf.game_build());
     Ok(())
 }
-
-hellforge::entry!(init);

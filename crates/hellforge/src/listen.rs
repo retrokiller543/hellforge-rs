@@ -100,27 +100,27 @@ unsafe extern "C" fn game_event<E: GameEvent, F: Fn(&Mod<Game>, &mut E) + Send +
 
 /// # Listeners
 ///
-/// Register listeners in the init function. HellForge keeps them for the session, and they get the mod each time: those of
-/// game events and updates as a `Mod<Game>`, for what only the game's thread may do, and those of load events as a
-/// `Mod<Loader>`.
+/// Mark a function with [`#[on(...)]`](macro@crate::on) to make it a listener. It calls one of these methods, the one of
+/// the event it names, once the init function is done.
+///
+/// Call the method in the init function yourself when that cannot do: for a listener the mod does not always want, or can
+/// do without on an older HellForge.
 ///
 /// ```
-/// use std::sync::atomic::{AtomicU32, Ordering};
 /// use hellforge::{Init, Mod, Result};
 ///
+/// #[hellforge::mod_entry]
 /// fn init(hf: &Mod<Init>) -> Result {
-///     hf.on_entities_ready(|hf| hf.log("the game's entities are loaded"))?;
-///
-///     let kills = AtomicU32::new(0);
-///     hf.on_kill(move |hf, kill| {
-///         let count = kills.fetch_add(1, Ordering::Relaxed) + 1;
-///         hf.log(format_args!("kill {count}: {}", kill.victim));
-///     })?;
+///     if let Err(error) = hf.on_bughole(|hf, _| hf.log("a bug hole is closed")) {
+///         hf.log(format_args!("bug holes are not counted: {error}"));
+///     }
 ///     Ok(())
 /// }
-/// # hellforge::entry!(init);
 /// # fn main() {}
 /// ```
+///
+/// HellForge keeps listeners for the session, and they get the mod each time: those of game events and updates as a
+/// `Mod<Game>`, for what only the game's thread may do, and those of load events as a `Mod<Loader>`.
 ///
 /// **Threads.** Load events come on HellForge's own thread, and game events and updates on the game's. Both can run at
 /// the same time, and a listener that makes the game do something can be called again before it returns. So listeners

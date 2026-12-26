@@ -1,1 +1,1 @@
- WARN game_data: HellForge refused get_live: there is no such record, or its data is not loaded
+ERROR game_data: fire_faster: HellForge refused get_live: there is no such record, or its data is not loaded

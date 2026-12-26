@@ -10,17 +10,21 @@ type Task = Box<dyn FnOnce(&Mod<Game>) + Send>;
 /// Runs code on the game thread, from any thread. Clones share one queue.
 ///
 /// ```
-/// use hellforge::{Init, Mod, Result};
+/// use hellforge::{GameQueue, Init, InitCell, Loader, Mod, Result, on};
 ///
+/// static QUEUE: InitCell<GameQueue> = InitCell::new();
+///
+/// #[hellforge::mod_entry]
 /// fn init(hf: &Mod<Init>) -> Result {
-///     let queue = hf.game_queue()?;
-///     hf.on_entities_ready(move |_| {
-///         // This is HellForge's thread.
-///         queue.run(|game| game.log(format_args!("{:?}", game.game_state())));
-///     })?;
+///     QUEUE.set(hf, hf.game_queue()?);
 ///     Ok(())
 /// }
-/// # hellforge::entry!(init);
+///
+/// #[on(entities_ready)]
+/// fn ready(_: &Mod<Loader>) {
+///     // This is HellForge's thread.
+///     QUEUE.run(|game| game.log(format_args!("{:?}", game.game_state())));
+/// }
 /// # fn main() {}
 /// ```
 #[derive(Clone, Default)]
