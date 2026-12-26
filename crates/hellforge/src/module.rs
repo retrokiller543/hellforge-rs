@@ -93,7 +93,8 @@ impl Mod {
 
     /// Writes to the mod's own log, `mod-<id>.log` in the session's log folder.
     ///
-    /// The `log` macros write there too, with a level and from any thread ([Logging](crate#logging)).
+    /// The line is written before this returns, after what the `log` macros queued. In code that runs often, use those
+    /// macros: they do not wait for the disk ([Logging](crate#logging)).
     ///
     /// Each line of the message is a line of the log, which HellForge cuts at about 1,000 bytes.
     ///
@@ -104,6 +105,8 @@ impl Mod {
     /// # }
     /// ```
     pub fn log(&self, message: impl Display) {
+        #[cfg(feature = "log")]
+        crate::logger::flush();
         // SAFETY: the loader's own function and this mod.
         unsafe { write_log(self.log, self.raw.as_ptr(), message) }
     }

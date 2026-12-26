@@ -41,6 +41,10 @@ fn keep(callback: Callback, user: *mut c_void) -> bool {
     !REFUSES.get()
 }
 unsafe extern "C" fn on(_: *mut HfMod, event: HfEvent, callback: sys::HfEventCallback, user: *mut c_void) -> c_int {
+    if user.is_null() {
+        // The crate's own, for its log queue (tests/log_queue.rs). A listener always has a `user`.
+        return 0;
+    }
     (!keep(Callback::Load(event, callback), user)).into()
 }
 unsafe extern "C" fn subscribe(

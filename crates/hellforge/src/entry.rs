@@ -55,8 +55,12 @@ pub unsafe fn run<E: Display>(api: *const HfApi, raw: *mut HfMod, init: impl FnO
             NOT_LOADED
         }
     });
-    result.unwrap_or_else(|panic| {
+    let code = result.unwrap_or_else(|panic| {
         hf.log(format_args!("not loaded: panicked: {panic}"));
         NOT_LOADED
-    })
+    });
+    // The game's start is where it is likeliest to crash.
+    #[cfg(feature = "log")]
+    crate::logger::flush();
+    code
 }
