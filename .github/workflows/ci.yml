@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy && rustup default stable
+      - run: sudo apt-get update && sudo apt-get install --yes libclang-18-dev
+      - run: cargo fmt --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+      - run: cargo xtask generate --check
+        env:
+          LIBCLANG_PATH: /usr/lib/llvm-18/lib
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: cargo test --locked --package hellforge-sys --package hellforge
+      - run: cargo build --locked --release --target x86_64-pc-windows-msvc --package hello-world
+
+  loader:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal --target x86_64-pc-windows-gnu && rustup default stable
+      - run: sudo apt-get update && sudo apt-get install --yes gcc-mingw-w64-x86-64 wine64 wine
+      - run: pip download ziglang==0.17.0 --no-deps --dest "$RUNNER_TEMP" && unzip -q "$RUNNER_TEMP"/ziglang-*.whl -d "$RUNNER_TEMP/zig" && chmod +x "$RUNNER_TEMP/zig/ziglang/zig"
+      - run: scripts/loader-test.sh
+        env:
+          ZIG: ${{ runner.temp }}/zig/ziglang/zig

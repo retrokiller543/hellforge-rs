@@ -1,0 +1,20 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "examples/*", "tests/loader", "xtask"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+repository = "https://github.com/retrokiller543/hellforge-rs"
+publish = false
+
+[workspace.dependencies]
+hellforge = { path = "crates/hellforge" }
+hellforge-sys = { path = "crates/hellforge-sys" }
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+undocumented_unsafe_blocks = "deny"
