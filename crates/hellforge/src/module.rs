@@ -7,7 +7,7 @@ use std::ptr::NonNull;
 
 use hellforge_sys::{HfApi, HfMod};
 
-type LogFn = unsafe extern "C" fn(*mut HfMod, *const c_char, ...);
+pub(crate) type LogFn = unsafe extern "C" fn(*mut HfMod, *const c_char, ...);
 type BuildIdFn = unsafe extern "C" fn() -> *const c_char;
 type ModTextFn = unsafe extern "C" fn(*mut HfMod) -> *const c_char;
 
@@ -93,6 +93,8 @@ impl Mod {
 
     /// Writes to the mod's own log, `mod-<id>.log` in the session's log folder.
     ///
+    /// The `log` macros write there too, with a level and from any thread ([Logging](crate#logging)).
+    ///
     /// Each line of the message is a line of the log, which HellForge cuts at about 1,000 bytes.
     ///
     /// ```
@@ -102,13 +104,14 @@ impl Mod {
     /// # }
     /// ```
     pub fn log(&self, message: impl Display) {
-        for line in message.to_string().lines() {
-            // C text ends at the first NUL.
-            let line = CString::new(line.replace('\0', "\u{FFFD}")).expect("the NULs are replaced");
-            // SAFETY: `log` is the loader's printf-style function, called with this mod and the one string its format
-            // asks for, from any thread. The message is never the format, so a `%` in it is only text.
-            unsafe { (self.log)(self.raw.as_ptr(), c"%s".as_ptr(), line.as_ptr()) }
-        }
+        // SAFETY: the loader's own function and this mod.
+        unsafe { write_log(self.log, self.raw.as_ptr(), message) }
+    }
+
+    /// What [`write_log`] takes.
+    #[cfg(feature = "log")]
+    pub(crate) fn log_target(&self) -> (LogFn, *mut HfMod) {
+        (self.log, self.raw.as_ptr())
     }
 
     /// The mod SDK version of the running HellForge.
@@ -138,6 +141,22 @@ impl Mod {
 impl fmt::Debug for Mod {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Mod").field("id", &self.id()).field("sdk_version", &self.sdk_version).finish_non_exhaustive()
+    }
+}
+
+/// Writes each line of the message to a mod's log.
+///
+/// # Safety
+///
+/// `log` is the loader's log function and `raw` one of its mods. Any thread may call it (HellForge's
+/// docs/modding/hooks.md, "Threads").
+pub(crate) unsafe fn write_log(log: LogFn, raw: *mut HfMod, message: impl Display) {
+    for line in message.to_string().lines() {
+        // C text ends at the first NUL.
+        let line = CString::new(line.replace('\0', "\u{FFFD}")).expect("the NULs are replaced");
+        // SAFETY: a printf-style function, called with its mod and the one string its format asks for. The message is
+        // never the format, so a `%` in it is only text.
+        unsafe { log(raw, c"%s".as_ptr(), line.as_ptr()) }
     }
 }
 

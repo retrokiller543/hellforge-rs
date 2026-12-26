@@ -4,12 +4,12 @@ Rust bindings for the [HellForge](https://github.com/SkyeShade/HellForge) mod SD
 its log, and react to the game's events.
 
 ```rust
-use hellforge::{Mod, Result};
+use hellforge::{Mod, Result, log};
 
 fn init(hf: &Mod) -> Result {
-    hf.log("Hello from Rust!");
-    hf.on_mission_start(|hf, _| hf.log("Good luck, Helldiver"))?;
-    hf.on_kill(|hf, kill| hf.log(format_args!("{} was killed", kill.victim)))?;
+    log::info!("Hello from Rust!");
+    hf.on_mission_start(|_, _| log::info!("Good luck, Helldiver"))?;
+    hf.on_kill(|_, kill| log::info!("{} was killed", kill.victim))?;
     Ok(())
 }
 
@@ -26,6 +26,9 @@ hellforge::entry!(init);
 | `examples/event-log` | writes the game's events to its log |
 | `tests/loader` | loads a mod through HellForge's real mod loader and plays it a short mission, without the game |
 
+The `log` crate's macros write to the mod's log. With the `tracing` feature, `tracing`'s do too, with their spans and
+fields.
+
 ## Try an example
 
 ```sh
@@ -37,10 +40,13 @@ session. The session's log folder (**Open session logs** on the CONSOLE page) th
 `mod-retrokiller543.hello-world.log`:
 
 ```text
-Hello from Rust!
+ INFO hello_world: Hello from Rust!
 ```
 
-On Windows this uses the MSVC toolchain. Elsewhere it needs MinGW and `rustup target add x86_64-pc-windows-gnu`.
+On Windows this uses the MSVC toolchain. Elsewhere it needs MinGW, Clang, LLD and
+`rustup target add x86_64-pc-windows-gnu`. In a repository of your own, copy that target's settings from
+`.cargo/config.toml`: with Rust 1.101 or later, MinGW's own linker makes a DLL that crashes, unless it is from Binutils
+2.44 or later.
 
 HellForge compiles only C and C++, so a Rust mod ships its DLL and has `"prebuilt": true` in its manifest. The DLL is
 not signed, and Windows 11's Smart App Control can block it.

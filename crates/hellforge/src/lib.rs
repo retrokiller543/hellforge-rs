@@ -2,11 +2,12 @@
 //!
 //! A mod is a `cdylib` crate with one entry point:
 //!
-//! ```
-//! use hellforge::{Mod, Result};
+#![cfg_attr(feature = "log", doc = "```")]
+#![cfg_attr(not(feature = "log"), doc = "```ignore")]
+//! use hellforge::{Mod, Result, log};
 //!
 //! fn init(hf: &Mod) -> Result {
-//!     hf.log("Hello from Rust!");
+//!     log::info!("Hello from Rust, on game build {}!", hf.game_build());
 //!     Ok(())
 //! }
 //!
@@ -16,6 +17,20 @@
 //!
 //! It reacts to the game with [listeners](Mod#listeners), such as [`Mod::on_kill`].
 //!
+//! # Logging
+//!
+//! The [`log`] macros write to the mod's own log, `mod-<id>.log` in the session's log folder, from any thread. They work
+//! from the start of the init function, at [`Info`](log::LevelFilter::Info) and above. Call [`log::set_max_level`] in
+//! init for another level. Each record is a write to a file, so do not log on every frame.
+//!
+//! With the `tracing` feature, `tracing`'s macros do the same, with their fields and the spans they are in. `log`'s macros
+//! still work, so a dependency that uses them is heard too, and [`log::set_max_level`] sets the level of both.
+//!
+//! A mod that installs a logger or subscriber of its own turns these features off (`default-features = false`), since a
+//! program has one of each. That is one for each mod: every DLL has its own.
+//!
+//! # Building
+//!
 //! HellForge only compiles C and C++ itself, so a Rust mod ships its DLL and says `"prebuilt": true` in its manifest.
 //! `examples/hello-world` in the repository is a whole mod.
 #![warn(missing_docs)]
@@ -23,11 +38,18 @@
 mod entry;
 pub mod event;
 mod listen;
+#[cfg(feature = "log")]
+mod logger;
 mod module;
 mod panics;
 
 pub use listen::ListenError;
 pub use module::Mod;
+
+#[cfg(feature = "log")]
+pub use log;
+#[cfg(feature = "tracing")]
+pub use tracing;
 
 /// The raw bindings, for what this crate does not cover yet.
 pub use hellforge_sys as sys;
