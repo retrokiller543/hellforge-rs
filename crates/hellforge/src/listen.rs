@@ -1,0 +1,343 @@
+//! Registering listeners: the `on_...` methods of [`Mod`], and the C callbacks behind them.
+
+use std::ffi::c_void;
+use std::fmt;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use hellforge_sys::{self as sys, HfEvent, HfEventInfo, HfMod};
+
+use crate::Mod;
+use crate::event::{self, GameEvent};
+use crate::module::api_fn;
+use crate::panics::catch;
+
+/// Why HellForge does not call a listener.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ListenError {
+    /// The running HellForge is older than the event.
+    Unsupported {
+        /// The `Mod` method that failed.
+        listener: &'static str,
+        /// The first mod SDK version with the event.
+        needs: u32,
+        /// The mod SDK version of the running HellForge.
+        has: u32,
+    },
+    /// HellForge refused the listener. The mod's log or `modloader.log` usually says why.
+    Refused {
+        /// The `Mod` method that failed.
+        listener: &'static str,
+    },
+}
+
+impl fmt::Display for ListenError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Unsupported { listener, needs, has } => {
+                write!(f, "{listener} needs mod SDK {needs}, and this HellForge has {has}")
+            }
+            Self::Refused { listener } => write!(f, "HellForge refused {listener}"),
+        }
+    }
+}
+
+impl std::error::Error for ListenError {}
+
+/// What a C callback's `user` points to. HellForge may be inside a callback at any time and has no call to take one
+/// back, so once registered it is never freed.
+struct Listener<F> {
+    hf: Mod,
+    name: &'static str,
+    stopped: AtomicBool,
+    call: F,
+}
+
+impl<F> Listener<F> {
+    /// Registers a listener with `register`, which gets its `user` pointer and says whether HellForge took it.
+    fn register(hf: &Mod, name: &'static str, call: F, register: impl FnOnce(*mut c_void) -> bool) -> Registered {
+        let listener = Self { hf: hf.duplicate(), name, stopped: AtomicBool::new(false), call };
+        let user = Box::into_raw(Box::new(listener));
+        if register(user.cast()) {
+            return Ok(());
+        }
+        // SAFETY: made by `into_raw` above, and HellForge keeps nothing of a listener it refuses.
+        drop(unsafe { Box::from_raw(user) });
+        Err(ListenError::Refused { listener: name })
+    }
+
+    /// Runs the mod's code. After a panic the listener is not called again: its state may be half changed, and many
+    /// events come every frame.
+    fn run<T>(&self, code: impl FnOnce(&Mod, &F) -> T) -> Option<T> {
+        if self.stopped.load(Ordering::Relaxed) {
+            return None;
+        }
+        catch(|| code(&self.hf, &self.call))
+            .inspect_err(|panic| {
+                self.stopped.store(true, Ordering::Relaxed);
+                self.hf.log(format_args!("{} panicked and is off for the rest of the session: {panic}", self.name));
+            })
+            .ok()
+    }
+}
+
+type Registered = Result<(), ListenError>;
+
+/// # Safety
+///
+/// `user` is a registered `Listener<F>`.
+unsafe extern "C" fn load_event<F: Fn(&Mod) + Send + Sync>(_: *mut HfMod, _: HfEvent, user: *mut c_void) {
+    // SAFETY: the caller's promise. A registered listener is never freed, and is only shared.
+    let listener = unsafe { &*user.cast::<Listener<F>>() };
+    listener.run(|hf, call| call(hf));
+}
+
+/// # Safety
+///
+/// `user` is a registered `Listener<F>`.
+unsafe extern "C" fn update<F: Fn(&Mod, f32) + Send + Sync>(_: *mut HfMod, dt: f32, user: *mut c_void) {
+    // SAFETY: as `load_event`.
+    let listener = unsafe { &*user.cast::<Listener<F>>() };
+    listener.run(|hf, call| call(hf, dt));
+}
+
+/// # Safety
+///
+/// `user` is a registered `Listener<F>`, and `info` starts an event of `E`'s kind, which is only used by this thread
+/// during the call.
+unsafe extern "C" fn game_event<E: GameEvent, F: Fn(&Mod, &mut E) + Send + Sync>(
+    _: *mut HfMod,
+    info: *const HfEventInfo,
+    user: *mut c_void,
+) {
+    // SAFETY: as `load_event`.
+    let listener = unsafe { &*user.cast::<Listener<F>>() };
+    // SAFETY: the caller's promise.
+    let raw = unsafe { event::read::<E::Raw>(info) };
+    let changed = listener.run(|hf, call| {
+        let mut event = E::from_raw(&raw);
+        call(hf, &mut event);
+        event
+    });
+    if let Some(event) = changed {
+        // SAFETY: the caller's promise. No reference to the event is held.
+        unsafe { event.write_back(info.cast_mut()) };
+    }
+}
+
+/// # Listeners
+///
+/// Register listeners in the init function. HellForge keeps them for the session, and they get the [`Mod`] each time.
+///
+/// ```
+/// use std::sync::atomic::{AtomicU32, Ordering};
+/// use hellforge::{Mod, Result};
+///
+/// fn init(hf: &Mod) -> Result {
+///     hf.on_entities_ready(|hf| hf.log("the game's entities are loaded"))?;
+///
+///     let kills = AtomicU32::new(0);
+///     hf.on_kill(move |hf, kill| {
+///         let count = kills.fetch_add(1, Ordering::Relaxed) + 1;
+///         hf.log(format_args!("kill {count}: {}", kill.victim));
+///     })?;
+///     Ok(())
+/// }
+/// # hellforge::entry!(init);
+/// # fn main() {}
+/// ```
+///
+/// **Threads.** Load events come on HellForge's own thread, and game events and updates on the game's. Both can run at
+/// the same time, and a listener that makes the game do something can be called again before it returns. So listeners
+/// are `Fn + Send + Sync`, and keep state in atomics or a lock. Do not hold a lock while calling into the game.
+///
+/// **Panics.** A listener that panics is written to the mod's log and not called again in the session.
+///
+/// **Silence.** `Ok` means HellForge took the listener. When the running game's code is not what HellForge expects, an
+/// event never comes, and `modloader.log` says so.
+impl Mod {
+    fn on_load(
+        &self,
+        name: &'static str,
+        needs: u32,
+        event: HfEvent,
+        listener: impl Fn(&Mod) + Send + Sync + 'static,
+    ) -> Registered {
+        fn callback<F: Fn(&Mod) + Send + Sync>(_: &F) -> sys::HfEventCallback {
+            Some(load_event::<F>)
+        }
+        let on = self.require(name, needs, api_fn!(self, on))?;
+        let callback = callback(&listener);
+        // SAFETY: the loader's function, with this mod, and the callback made for this `user`.
+        Listener::register(self, name, listener, |user| unsafe { on(self.raw().as_ptr(), event, callback, user) == 0 })
+    }
+
+    fn on_game<E: GameEvent>(
+        &self,
+        priority: i32,
+        listener: impl Fn(&Mod, &mut E) + Send + Sync + 'static,
+    ) -> Registered {
+        fn callback<E: GameEvent, F: Fn(&Mod, &mut E) + Send + Sync>(_: &F) -> sys::HfListener {
+            Some(game_event::<E, F>)
+        }
+        let subscribe = self.require(E::LISTENER, E::NEEDS, api_fn!(self, subscribe))?;
+        let callback = callback(&listener);
+        // SAFETY: the loader's function, with this mod, and the callback made for this kind and `user`.
+        Listener::register(self, E::LISTENER, listener, |user| unsafe {
+            subscribe(self.raw().as_ptr(), E::KIND, callback, user, priority) != 0
+        })
+    }
+
+    /// The function, when this HellForge has it and is new enough.
+    fn require<T>(&self, listener: &'static str, needs: u32, function: Option<T>) -> Result<T, ListenError> {
+        let has = self.sdk_version();
+        function.filter(|_| has >= needs).ok_or(ListenError::Unsupported { listener, needs, has })
+    }
+
+    /// Calls the listener every game update, on the game thread, with the seconds since the last one. Keep it short: it
+    /// runs every frame.
+    ///
+    /// Needs mod SDK 6.
+    pub fn on_update(&self, listener: impl Fn(&Mod, f32) + Send + Sync + 'static) -> Result<(), ListenError> {
+        fn callback<F: Fn(&Mod, f32) + Send + Sync>(_: &F) -> sys::HfTickCallback {
+            Some(update::<F>)
+        }
+        let name = "on_update";
+        let on_game_thread = self.require(name, 6, api_fn!(self, on_game_thread))?;
+        let callback = callback(&listener);
+        // SAFETY: the loader's function, with this mod, and the callback made for this `user`.
+        Listener::register(self, name, listener, |user| unsafe {
+            on_game_thread(self.raw().as_ptr(), callback, user) != 0
+        })
+    }
+
+    /// Calls the listener when damage is about to apply, on the machine that applies it. It may change the amount or
+    /// cancel the damage.
+    ///
+    /// Listeners of all mods run highest `priority` first, and each sees what the earlier ones left. Use 0 when the
+    /// order does not matter.
+    ///
+    /// Needs mod SDK 11.
+    pub fn on_damage_pre(
+        &self,
+        priority: i32,
+        listener: impl Fn(&Mod, &mut event::DamagePre) + Send + Sync + 'static,
+    ) -> Result<(), ListenError> {
+        self.on_game(priority, listener)
+    }
+}
+
+macro_rules! load_events {
+    ($($(#[$doc:meta])* $name:ident: $event:ident, $needs:literal;)*) => {
+        /// # Load events
+        ///
+        /// The points of the game's start, in no promised order but for [`on_game_loaded`](Mod::on_game_loaded), which
+        /// is first. A listener registered after its event is called at once, inside the registering call.
+        impl Mod {$(
+            $(#[$doc])*
+            pub fn $name(&self, listener: impl Fn(&Mod) + Send + Sync + 'static) -> Result<(), ListenError> {
+                self.on_load(stringify!($name), $needs, sys::$event, listener)
+            }
+        )*}
+    };
+}
+
+load_events! {
+    /// Calls the listener when the game's code is loaded.
+    on_game_loaded: HF_EVENT_GAME_LOADED, 1;
+    /// Calls the listener when the engine's network configuration is loaded.
+    on_network_ready: HF_EVENT_NETWORK_READY, 1;
+    /// Calls the listener when the game's entity data is loaded, with what mods added. It is called again if the game
+    /// reloads that data.
+    on_entities_ready: HF_EVENT_ENTITIES_READY, 1;
+    /// Calls the listener when the game's projectile and damage lists are loaded, with what mods added.
+    ///
+    /// Needs mod SDK 3.
+    on_projectiles_ready: HF_EVENT_PROJECTILES_READY, 3;
+    /// Calls the listener once when the session ends, to save files.
+    ///
+    /// It has 2 seconds. When the game itself quits, its other threads are already gone, and Windows is unloading the
+    /// process: write and close files, but wait for no thread and no lock one could have held. It is not called after a
+    /// crash, so do not leave work that matters for it.
+    ///
+    /// Needs mod SDK 16.
+    on_session_end: HF_EVENT_SESSION_END, 16;
+}
+
+macro_rules! game_events {
+    ($($(#[$doc:meta])* $name:ident: $event:ident;)*) => {
+        /// # Game events
+        ///
+        /// What happens in the game, on the game thread. Each machine of a co-op session raises its own, so each event
+        /// says whose machine hears it. These listeners only observe; [`on_damage_pre`](Mod::on_damage_pre) can change
+        /// what happens.
+        impl Mod {$(
+            $(#[$doc])*
+            pub fn $name(
+                &self,
+                listener: impl Fn(&Mod, &event::$event) + Send + Sync + 'static,
+            ) -> Result<(), ListenError> {
+                self.on_game::<event::$event>(0, move |hf, event| listener(hf, event))
+            }
+        )*}
+    };
+}
+
+game_events! {
+    /// Calls the listener when the game goes from one state to another, such as from the ship to a mission.
+    ///
+    /// Needs mod SDK 7.
+    on_state: StateChange;
+    /// Calls the listener when a mission starts.
+    ///
+    /// Needs mod SDK 7.
+    on_mission_start: MissionStart;
+    /// Calls the listener when a mission ends.
+    ///
+    /// Needs mod SDK 7.
+    on_mission_end: MissionEnd;
+    /// Calls the listener when a player is on the ground, dropped in or reinforced.
+    ///
+    /// Needs mod SDK 7.
+    on_player_spawn: PlayerSpawn;
+    /// Calls the listener when a player died and waits to be reinforced.
+    ///
+    /// Needs mod SDK 7.
+    on_player_down: PlayerDown;
+    /// Calls the listener when damage applies, on the machine that applies it: the target's owner.
+    ///
+    /// Needs mod SDK 7.
+    on_damage: Damage;
+    /// Calls the listener when a stratagem's beacon activates, on the thrower's machine.
+    ///
+    /// Needs mod SDK 7.
+    on_stratagem: Stratagem;
+    /// Calls the listener when something is killed.
+    ///
+    /// Needs mod SDK 7.
+    on_kill: Kill;
+    /// Calls the listener when an entity spawns in this machine's world, also one another machine spawned.
+    ///
+    /// Needs mod SDK 7.
+    on_spawn: Spawn;
+    /// Calls the listener when any player's Helldiver gains health.
+    ///
+    /// Needs mod SDK 11.
+    on_heal: Heal;
+    /// Calls the listener when one of the local player's mission stats grows. HellForge checks 10 times a second.
+    ///
+    /// Needs mod SDK 11.
+    on_stat: StatGrowth;
+    /// Calls the listener when what the local Helldiver holds changes. HellForge checks 10 times a second.
+    ///
+    /// Needs mod SDK 11.
+    on_weapon: WeaponChange;
+    /// Calls the listener when an explosion is requested in this machine's world.
+    ///
+    /// Needs mod SDK 11.
+    on_explosion: Explosion;
+    /// Calls the listener when a bug hole is closed, on every machine.
+    ///
+    /// Needs mod SDK 11.
+    on_bughole: BugholeClosed;
+}

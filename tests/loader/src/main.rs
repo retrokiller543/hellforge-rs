@@ -1,7 +1,10 @@
-//! Loads a built mod through HellForge's real mod loader, without the game: `loader-test <loader.dll> <mod folder>`.
+//! Loads a built mod through HellForge's real mod loader, without the game, and plays a short mission to it:
+//! `loader-test <loader.dll> <mod folder> <session folder>`.
 //!
-//! It stands in for the launcher, which writes a session plan and has the loader read it. It prints the session's logs,
-//! and fails unless the loader says the mod loaded. `scripts/loader-test.sh` builds the loader and runs this.
+//! It stands in for the launcher, which writes a session plan and has the loader read it. It fails unless the loader
+//! says the mod loaded. The session's logs are in the session folder, complete once this has exited: the loader tells
+//! mods of the session's end as the process ends. `scripts/loader-test.sh` builds the loader, runs this and checks the
+//! mod's log.
 
 #[cfg(windows)]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -16,10 +19,9 @@ fn main() {
 
 #[cfg(windows)]
 mod windows {
-    use std::ffi::{OsStr, c_char, c_int, c_void};
+    use std::ffi::{CStr, OsStr, c_char, c_int, c_void};
     use std::os::windows::ffi::OsStrExt;
     use std::path::{Path, absolute};
-    use std::time::{SystemTime, UNIX_EPOCH};
     use std::{env, fs, io, mem};
 
     #[link(name = "kernel32")]
@@ -34,18 +36,14 @@ mod windows {
 
     pub fn main() -> Result<(), Box<dyn std::error::Error>> {
         let arguments: Vec<_> = env::args_os().skip(1).collect();
-        let [loader, folder] = &arguments[..] else {
-            return Err("usage: loader-test <loader.dll> <mod folder>".into());
+        let [loader, folder, session] = &arguments[..] else {
+            return Err("usage: loader-test <loader.dll> <mod folder> <session folder>".into());
         };
-        let (loader, folder) = (absolute(loader)?, absolute(folder)?);
+        let (loader, folder, session) = (absolute(loader)?, absolute(folder)?, absolute(session)?);
         let manifest: serde_json::Value = serde_json::from_slice(&fs::read(folder.join("hellforge-mod.json"))?)?;
         let id = manifest["id"].as_str().ok_or("the manifest has no id")?;
         let dll = folder.join(manifest["code"]["dll"].as_str().ok_or("the manifest names no code.dll")?);
 
-        // A folder of its own: the loader appends to its logs, and an earlier run's would pass for this one's.
-        let started = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
-        let session = env::temp_dir().join(format!("hellforge-loader-test-{started}"));
-        fs::create_dir(&session)?;
         let plan = session.join("modloader-plan.txt");
         fs::write(
             &plan,
@@ -58,32 +56,37 @@ mod windows {
         )?;
 
         let result = start(&loader, &plan)?;
-        let mut loaded = false;
-        for name in ["modloader.log".to_owned(), format!("mod-{id}.log")] {
-            let log = String::from_utf8_lossy(&fs::read(session.join(&name)).unwrap_or_default()).into_owned();
-            println!("--- {name}\n{}", log.trim_end());
-            loaded |= name == "modloader.log" && log.lines().any(|line| line.ends_with(&format!("{id}: loaded")));
-        }
+        let log = String::from_utf8_lossy(&fs::read(session.join("modloader.log"))?).into_owned();
+        let loaded = log.lines().any(|line| line.ends_with(&format!("{id}: loaded")));
         if result != 0 || !loaded {
             return Err(format!("{id} did not load (hellforge_loader_start returned {result})").into());
         }
         Ok(())
     }
 
+    /// Starts the loader with the plan, then plays the mission.
     fn start(loader: &Path, plan: &Path) -> io::Result<c_int> {
         // SAFETY: a NUL-terminated path, to HellForge's loader, which does nothing until it is started.
         let module = unsafe { LoadLibraryW(wide(loader).as_ptr()) };
         if module.is_null() {
             return Err(io::Error::last_os_error());
         }
-        // SAFETY: a loaded module and a NUL-terminated name.
-        let start = unsafe { GetProcAddress(module, c"hellforge_loader_start".as_ptr()) };
-        if start.is_null() {
-            return Err(io::Error::last_os_error());
-        }
+        let function = |name: &CStr| {
+            // SAFETY: a loaded module and a NUL-terminated name.
+            let function = unsafe { GetProcAddress(module, name.as_ptr()) };
+            if function.is_null() { Err(io::Error::last_os_error()) } else { Ok(function) }
+        };
         // SAFETY: `int hellforge_loader_start(const wchar_t* plan)` in HellForge's hellforge_modloader.c.
-        let start: unsafe extern "C" fn(*const u16) -> c_int = unsafe { mem::transmute(start) };
+        let start: unsafe extern "C" fn(*const u16) -> c_int =
+            unsafe { mem::transmute(function(c"hellforge_loader_start")?) };
+        // SAFETY: `void loader_test_events(void)` in events.c.
+        let events: unsafe extern "C" fn() = unsafe { mem::transmute(function(c"loader_test_events")?) };
         // SAFETY: a NUL-terminated path. The mods it names are the ones this test was asked to run.
-        Ok(unsafe { start(wide(plan).as_ptr()) })
+        let result = unsafe { start(wide(plan).as_ptr()) };
+        if result == 0 {
+            // SAFETY: the loader has started.
+            unsafe { events() };
+        }
+        Ok(result)
     }
 }
