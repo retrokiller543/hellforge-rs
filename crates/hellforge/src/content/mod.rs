@@ -1,15 +1,14 @@
 //! New weapons, projectiles and what they do, and new stratagems and the entities they call in.
 //!
 //! Each is a type that implements a trait: [`WeaponDef`], [`ProjectileDef`], [`DamageDef`], [`ExplosionDef`], [`BeamDef`],
-//! [`ArcDef`], [`EntityDef`], [`StratagemDef`] or [`HeadingDef`]. It is a copy of something of the game's, and the trait's constants say what is different. One that is left
-//! out is `None`, which keeps the base's.
+//! [`ArcDef`], [`EntityDef`], [`StratagemDef`] or [`HeadingDef`]. It is a copy of something of the game's, and the trait's
+//! constants say what is different. One that is left out is `None`, which keeps the base's.
 //!
 //! ```
-//! use hellforge::content::{DamageDef, ProjectileDef, Resource, Unit, Use, WeaponDef, own};
-//! use hellforge::fields::WeaponMagazine;
-//! use hellforge::id::{DamageId, ItemId, ProjectileId, ResourceId};
+//! use hellforge::content::{DamageDef, GunDef, ProjectileDef, Resource, Unit, Use, WeaponDef, kind, own};
+//! use hellforge::id::{DamageId, ItemId, ProjectileId};
 //! use hellforge::vanilla::{damage, item, projectile};
-//! use hellforge::{Error, Init, Mod, register};
+//! use hellforge::register;
 //!
 //! struct HeavyBolt;
 //! impl DamageDef for HeavyBolt {
@@ -26,15 +25,15 @@
 //! struct Rifle;
 //! #[register]
 //! impl WeaponDef for Rifle {
+//!     type Kind = kind::Gun;
 //!     const BASE: ItemId = item::AR23_LIBERATOR;
 //!     const UNIT: Resource<Unit> = Resource::new("yourname/your_mod/rifle");
 //!     const NAME: Option<&'static str> = Some("Liberator Talon");
 //!     const DESIGNATION: Option<&'static str> = Some("AR-23T");
 //!     const PROJECTILE: Option<Use<ProjectileId>> = Some(own(&Bolt));
-//!
-//!     fn tune(hf: &Mod<Init>, entity: ResourceId) -> Result<(), Error> {
-//!         hf.set(entity, WeaponMagazine::CAPACITY, 60)
-//!     }
+//! }
+//! impl GunDef for Rifle {
+//!     const MAGAZINE: Option<u32> = Some(60);
 //! }
 //! # fn main() {}
 //! ```
@@ -58,6 +57,23 @@
 //!     const DAMAGE: Option<Use<DamageId>> = Some(own(&Blast)); // an explosion
 //! }
 //! ```
+//!
+//! # Kinds of weapons
+//!
+//! [`WeaponDef`] has the settings that every weapon has. Its [`Kind`](WeaponDef::Kind) says what the weapon is more
+//! precisely, and that [`kind`] has a trait with more, which the type implements too:
+//!
+//! | Kind | Trait | For |
+//! | --- | --- | --- |
+//! | [`kind::Gun`] | [`GunDef`] | projectiles |
+//! | [`kind::Beam`] | [`BeamWeaponDef`] | beams |
+//! | [`kind::Arc`] | [`ArcWeaponDef`] | arcs |
+//! | [`kind::Spray`] | [`SprayWeaponDef`] | flamethrowers and other sprays |
+//! | [`kind::Throwable`] | [`ThrowableDef`] | grenades and what else is thrown |
+//! | [`kind::Melee`] | [`MeleeWeaponDef`] | what strikes |
+//! | [`kind::Any`] | none | any weapon |
+//!
+//! The crate cannot tell what a [`BASE`](WeaponDef::BASE) is. When it lacks what a setting changes, the mod's log says so.
 //!
 //! # Stratagems and entities
 //!
@@ -109,12 +125,11 @@
 //! # Values from the init function
 //!
 //! What HellForge gets is a [`Weapon`], [`Projectile`], [`Entity`], [`Stratagem`] and so on: the trait's name without `Def`.
-//! These have a method for each of the constants, and every definition has them by itself. So does a builder, for values that are worked out in
-//! the init function, such as from a settings file. HellForge takes new content in init only.
+//! These have a method for each of the constants, and every definition has them by itself. So does a builder, for values
+//! that are worked out in the init function, such as from a settings file. HellForge takes new content in init only.
 //!
 //! ```
-//! use hellforge::content::{DamageBuilder, ProjectileBuilder, Resource, WeaponBuilder};
-//! use hellforge::fields::WeaponMagazine;
+//! use hellforge::content::{DamageBuilder, GunBuilder, ProjectileBuilder, Resource};
 //! use hellforge::vanilla::{damage, item, projectile};
 //! use hellforge::{Init, Mod, Result};
 //!
@@ -127,8 +142,8 @@
 //!         let bolt = ProjectileBuilder::new(format!("{name}_bolt"), projectile::LAS58_TALON).damage(damage);
 //!         let bolt = hf.add(&bolt)?;
 //!         let model = Resource::from_string(format!("yourname/your_mod/{name}"))?;
-//!         let weapon = hf.add(&WeaponBuilder::new(item::AR23_LIBERATOR, model).name(name).projectile(bolt))?;
-//!         hf.set(weapon.entity, WeaponMagazine::CAPACITY, 60)?;
+//!         let weapon = hf.add(&GunBuilder::new(item::AR23_LIBERATOR, model).name(name).projectile(bolt).magazine(60))?;
+//!         hf.log(format_args!("added weapon {}", weapon.item));
 //!     }
 //!     Ok(())
 //! }
@@ -140,8 +155,9 @@
 //! # Changing it further
 //!
 //! A weapon or an entity has more than its settings: its magazine, its rates of fire and the rest are
-//! [fields](crate::fields) of its components. Set them in [`WeaponDef::tune`] or [`EntityDef::tune`], or after
-//! [`Mod::add`]. The settings of the other kinds are all that HellForge has names for.
+//! [fields](crate::fields) of its components. Those without a setting of their own go in [`WeaponDef::FIELDS`] or
+//! [`EntityDef::FIELDS`]. For values that are worked out, there is [`WeaponDef::tune`] or [`EntityDef::tune`], or
+//! [`Mod::set`] after [`Mod::add`]. The settings of the other kinds are all that HellForge has names for.
 //!
 //! # What HellForge says later
 //!
@@ -166,13 +182,18 @@ mod kinds;
 mod resource;
 mod values;
 
-pub use family::{EntityKind, EntityKindOf, EntityView, StratagemKind, StratagemKindOf, StratagemView, kind};
+pub use family::{
+    EntityKind, EntityKindOf, EntityView, StratagemKind, StratagemKindOf, StratagemView, WeaponKind, WeaponKindOf,
+    WeaponView, kind,
+};
 pub use kinds::{
-    Arc, ArcBuilder, ArcDef, Beam, BeamBuilder, BeamDef, Damage, DamageBuilder, DamageDef, Entity, EntityBuilder,
-    EntityBuilderOf, EntityDef, Explosion, ExplosionBuilder, ExplosionDef, Heading, HeadingBuilder, HeadingDef,
-    Projectile, ProjectileBuilder, ProjectileDef, Sentry, SentryBuilder, SentryDef, SentryStratagem,
-    SentryStratagemBuilder, SentryStratagemDef, Stratagem, StratagemBuilder, StratagemBuilderOf, StratagemDef, Weapon,
-    WeaponBuilder, WeaponDef,
+    Arc, ArcBuilder, ArcDef, ArcWeapon, ArcWeaponBuilder, ArcWeaponDef, Beam, BeamBuilder, BeamDef, BeamWeapon,
+    BeamWeaponBuilder, BeamWeaponDef, Damage, DamageBuilder, DamageDef, Entity, EntityBuilder, EntityBuilderOf,
+    EntityDef, Explosion, ExplosionBuilder, ExplosionDef, Gun, GunBuilder, GunDef, Heading, HeadingBuilder, HeadingDef,
+    MeleeWeapon, MeleeWeaponBuilder, MeleeWeaponDef, Projectile, ProjectileBuilder, ProjectileDef, Sentry,
+    SentryBuilder, SentryDef, SentryStratagem, SentryStratagemBuilder, SentryStratagemDef, SprayWeapon,
+    SprayWeaponBuilder, SprayWeaponDef, Stratagem, StratagemBuilder, StratagemBuilderOf, StratagemDef, Throwable,
+    ThrowableBuilder, ThrowableDef, Weapon, WeaponBuilder, WeaponBuilderOf, WeaponDef,
 };
 pub use resource::{Icon, Material, Other, Particles, Resource, SoundBank, Texture, Unit};
 pub use values::{Beacon, Category, Direction, EditorEntity, Mount, Package, Payload, Traits, Uses};
@@ -238,11 +259,12 @@ pub struct WeaponId {
 /// ```
 /// use hellforge::content::{WeaponDef, WeaponIds};
 /// use hellforge::event::WeaponChange;
-/// # use hellforge::{content::{Resource, Unit}, id::ItemId, vanilla::item};
+/// # use hellforge::{content::{Resource, Unit, kind}, id::ItemId, vanilla::item};
 /// use hellforge::{Game, Mod, on};
 ///
 /// # struct Rifle;
 /// # impl WeaponDef for Rifle {
+/// #     type Kind = kind::Any;
 /// #     const BASE: ItemId = item::AR23_LIBERATOR;
 /// #     const UNIT: Resource<Unit> = Resource::new("yourname/your_mod/rifle");
 /// # }

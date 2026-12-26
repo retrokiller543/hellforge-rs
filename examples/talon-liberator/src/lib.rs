@@ -3,11 +3,12 @@
 //! It is HellForge's own `talon-liberator` example in Rust, whose `hellforge-data.json` this one's is adapted from
 //! (MIT No Attribution). HellForge builds the model and the effects that the file describes from the player's game.
 
-use hellforge::content::{DamageDef, Particles, ProjectileDef, Resource, Unit, Use, WeaponDef, WeaponIds, own};
-use hellforge::fields::WeaponMagazine;
-use hellforge::id::{DamageId, ItemId, ProjectileId, ResourceId};
+use hellforge::content::{
+    DamageDef, GunDef, Particles, ProjectileDef, Resource, Unit, Use, WeaponDef, WeaponIds, kind, own,
+};
+use hellforge::id::{DamageId, ItemId, ProjectileId};
 use hellforge::vanilla::{item, projectile};
-use hellforge::{Error, Init, Mod, Result, register};
+use hellforge::{Init, Mod, Result, register};
 
 /// The names in `hellforge-data.json`.
 mod data {
@@ -18,6 +19,7 @@ struct LiberatorTalon;
 
 #[register]
 impl WeaponDef for LiberatorTalon {
+    type Kind = kind::Gun;
     const BASE: ItemId = item::AR23_LIBERATOR;
     const UNIT: Resource<Unit> = data::RIFLE;
     const DESIGNATION: Option<&'static str> = Some("AR-23T");
@@ -25,10 +27,10 @@ impl WeaponDef for LiberatorTalon {
     const DESCRIPTION: Option<&'static str> = Some("A Liberator rebuilt around the LAS-58 Talon's bolt.");
     const PROJECTILE: Option<Use<ProjectileId>> = Some(own(&Bolt));
     const SOUNDS: Option<ItemId> = Some(item::LAS16_SICKLE);
+}
 
-    fn tune(hf: &Mod<Init>, entity: ResourceId) -> Result<(), Error> {
-        hf.set(entity, WeaponMagazine::CAPACITY, 60)
-    }
+impl GunDef for LiberatorTalon {
+    const MAGAZINE: Option<u32> = Some(60);
 }
 
 struct Bolt;

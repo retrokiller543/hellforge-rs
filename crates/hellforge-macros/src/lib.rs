@@ -94,7 +94,7 @@ pub fn on(arguments: TokenStream, item: TokenStream) -> TokenStream {
 /// its definition, for a type that is a unit struct.
 ///
 /// ```
-/// use hellforge::content::{Resource, Unit, WeaponDef};
+/// use hellforge::content::{Resource, Unit, WeaponDef, kind};
 /// use hellforge::id::ItemId;
 /// use hellforge::register;
 /// use hellforge::vanilla::item;
@@ -103,6 +103,7 @@ pub fn on(arguments: TokenStream, item: TokenStream) -> TokenStream {
 ///
 /// #[register]
 /// impl WeaponDef for Rifle {
+///     type Kind = kind::Any;
 ///     const BASE: ItemId = item::AR23_LIBERATOR;
 ///     const UNIT: Resource<Unit> = Resource::new("yourname/your_mod/rifle");
 /// }
