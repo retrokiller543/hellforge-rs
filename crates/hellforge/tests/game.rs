@@ -10,7 +10,7 @@ use hellforge::event::GameState;
 use hellforge::fields::{Applies, DamageInfo, Field, ProjectileWeapon, WeaponMagazine};
 use hellforge::id::{DamageId, EntityId, NetworkId, ResourceId};
 use hellforge::sys::{self, HfApi, HfField, HfLiveValue, HfMod, HfSession, HfValue};
-use hellforge::{__private::run, Error, Game, GameQueue, Init, Result, Session};
+use hellforge::{__private::run, Error, Game, GameQueue, Init, Mod, Result, Session};
 
 /// A call the crate made: the function, the ids, the field's (component, layout, offset, size, type), the value's
 /// (type, number, u64) and the flags.
@@ -109,7 +109,7 @@ unsafe extern "C" fn entity_of_network(_: *mut HfMod, network: u32) -> u32 {
     if network == 4 { 40 } else { u32::MAX }
 }
 
-fn load_with(version: u32, size: usize, init: impl FnOnce(&Init) -> Result) -> c_int {
+fn load_with(version: u32, size: usize, init: impl FnOnce(&Mod<Init>) -> Result) -> c_int {
     let table = Box::into_raw(Box::new(MaybeUninit::<HfApi>::zeroed())).cast::<HfApi>();
     let module = Box::into_raw(Box::new(0u64)).cast::<HfMod>();
     // SAFETY: a whole zeroed table, whose other functions are then `None`. The mod is opaque to the crate.
@@ -134,7 +134,7 @@ fn load_with(version: u32, size: usize, init: impl FnOnce(&Init) -> Result) -> c
     }
 }
 
-fn load(init: impl FnOnce(&Init) -> Result) {
+fn load(init: impl FnOnce(&Mod<Init>) -> Result) {
     assert_eq!(load_with(sys::HF_MOD_SDK_VERSION, size_of::<HfApi>(), init), 0, "{:?}", LOG.take());
 }
 
@@ -146,7 +146,7 @@ fn update() {
 }
 
 /// Loads a mod that runs this in a game update, and runs one.
-fn in_game(code: impl Fn(&Game) + Send + Sync + 'static) {
+fn in_game(code: impl Fn(&Mod<Game>) + Send + Sync + 'static) {
     load(|hf| Ok(hf.on_update(move |game, _| code(game))?));
     update();
     UPDATES.take();
@@ -160,11 +160,11 @@ fn a_field_reaches_hellforge_as_its_mapping_has_it() {
     let mut lines = 0;
     load(|hf| {
         lines = line!();
-        hf.set_field(GUN, WeaponMagazine::CAPACITY, 60)?;
-        hf.set_field(GUN, ProjectileWeapon::FIRE_RATE.at(1), 700.5)?;
-        hf.set_field(GUN, ProjectileWeapon::MUZZLE_FLASH, u64::MAX)?;
-        hf.set_field(DamageId(7), DamageInfo::STANDARD_DAMAGE, -1)?;
-        hf.copy_field(GUN, ResourceId(5), ProjectileWeapon::FIRE_RATE)?;
+        hf.set(GUN, WeaponMagazine::CAPACITY, 60)?;
+        hf.set(GUN, ProjectileWeapon::FIRE_RATE.at(1), 700.5)?;
+        hf.set(GUN, ProjectileWeapon::MUZZLE_FLASH, u64::MAX)?;
+        hf.set(DamageId(7), DamageInfo::STANDARD_DAMAGE, -1)?;
+        hf.copy(GUN, ResourceId(5), ProjectileWeapon::FIRE_RATE)?;
         Ok(())
     });
     let expect = |function, ids: &[u64], component: &str, (offset, size, type_), line, value| Call {
@@ -193,8 +193,8 @@ fn a_refusal_is_an_error_with_hellforges_reason() {
     REFUSES.set(true);
     let code = load_with(sys::HF_MOD_SDK_VERSION, size_of::<HfApi>(), |hf| {
         let refused = Error::Refused { call: "copy_field", reason: Some("set_field: because \u{FFFD}".to_owned()) };
-        assert_eq!(hf.copy_field(GUN, GUN, WeaponMagazine::CAPACITY), Err(refused));
-        hf.set_field(GUN, WeaponMagazine::CAPACITY, 60)?;
+        assert_eq!(hf.copy(GUN, GUN, WeaponMagazine::CAPACITY), Err(refused));
+        hf.set(GUN, WeaponMagazine::CAPACITY, 60)?;
         Ok(())
     });
     assert_eq!(code, 1);
@@ -205,7 +205,7 @@ fn a_refusal_is_an_error_with_hellforges_reason() {
 fn an_older_hellforge_is_an_error_that_names_the_call() {
     load_with(5, offset_of!(HfApi, register_entity), |hf| {
         let old = |call, needs| Error::Unsupported { call, needs, has: 5 };
-        assert_eq!(hf.set_field(GUN, WeaponMagazine::CAPACITY, 60), Err(old("set_field", 6)));
+        assert_eq!(hf.set(GUN, WeaponMagazine::CAPACITY, 60), Err(old("set_field", 6)));
         assert_eq!(hf.game_state(), Err(old("game_state", 7)));
         assert_eq!(hf.session(), Err(old("session", 6)));
         assert_eq!(hf.game_queue().unwrap_err(), old("game_queue", 6));
@@ -217,13 +217,13 @@ fn an_older_hellforge_is_an_error_that_names_the_call() {
 #[test]
 fn live_fields_are_read_changed_and_undone() {
     in_game(|game| {
-        let live = game.get_live(DamageId(7), DamageInfo::STANDARD_DAMAGE).unwrap();
+        let live = game.get(DamageId(7), DamageInfo::STANDARD_DAMAGE).unwrap();
         assert_eq!((live.now, live.base, live.applies), (-60, 45, Applies::Now));
         assert_eq!(live.base_from.as_deref(), Some("other.mod"));
 
-        assert_eq!(game.set_live(GUN, WeaponMagazine::CAPACITY, 60), Ok(Applies::Respawn));
-        assert_eq!(game.set_live_shared(GUN, WeaponMagazine::CAPACITY, 60), Ok(Applies::Respawn));
-        assert_eq!(game.undo_live(GUN, WeaponMagazine::CAPACITY), Ok(Applies::Respawn));
+        assert_eq!(game.set(GUN, WeaponMagazine::CAPACITY, 60), Ok(Applies::Respawn));
+        assert_eq!(game.shared().set(GUN, WeaponMagazine::CAPACITY, 60), Ok(Applies::Respawn));
+        assert_eq!(game.undo(GUN, WeaponMagazine::CAPACITY), Ok(Applies::Respawn));
     });
     let calls: Vec<_> = CALLS.take().into_iter().map(|c| (c.function, c.value.is_some(), c.flags)).collect();
     let expected = [("get_live", false, 0), ("set_live", true, 0), ("set_live", true, 1), ("set_live", false, 0)];
@@ -234,8 +234,8 @@ fn live_fields_are_read_changed_and_undone() {
         let refused = |call, reason: Option<&str>| Error::Refused { call, reason: reason.map(str::to_owned) };
         let not_found = Some("there is no such record, or its data is not loaded");
         let reason = Some("set_field: because \u{FFFD}");
-        assert_eq!(game.get_live(GUN, WeaponMagazine::CAPACITY), Err(refused("get_live", not_found)));
-        assert_eq!(game.set_live_shared(GUN, WeaponMagazine::CAPACITY, 1), Err(refused("set_live_shared", reason)));
+        assert_eq!(game.get(GUN, WeaponMagazine::CAPACITY), Err(refused("get_live", not_found)));
+        assert_eq!(game.shared().set(GUN, WeaponMagazine::CAPACITY, 1), Err(refused("set_live", reason)));
     });
 }
 

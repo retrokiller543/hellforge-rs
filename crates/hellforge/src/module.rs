@@ -1,12 +1,15 @@
 use std::borrow::Cow;
 use std::ffi::{CStr, CString, c_char};
 use std::fmt::{self, Display};
+use std::marker::PhantomData;
 use std::mem::offset_of;
 use std::path::PathBuf;
 use std::ptr::NonNull;
 use std::sync::{Mutex, PoisonError};
 
 use hellforge_sys::{HfApi, HfMod};
+
+use crate::{Context, Init};
 
 pub(crate) type LogFn = unsafe extern "C" fn(*mut HfMod, *const c_char, ...);
 type BuildIdFn = unsafe extern "C" fn() -> *const c_char;
@@ -15,7 +18,7 @@ type ModTextFn = unsafe extern "C" fn(*mut HfMod) -> *const c_char;
 /// A function of the loader's table, or `None` when this loader's table ends before it.
 macro_rules! api_fn {
     ($hf:expr, $field:ident) => {{
-        let hf: &$crate::Mod = $hf;
+        let hf: &$crate::Mod<_> = $hf;
         if hf.has_field(::std::mem::offset_of!(::hellforge_sys::HfApi, $field)) {
             // SAFETY: the field is within the table, which lasts for the session.
             unsafe { (*hf.api().as_ptr()).$field }
@@ -28,10 +31,10 @@ pub(crate) use api_fn;
 
 /// This mod, as HellForge knows it.
 ///
-/// It is lent to the mod's code for the length of a call, and stays on that call's thread. This is what every call can do.
-/// The init function gets an [`Init`](crate::Init), and code on the game's thread a [`Game`](crate::Game), which read as a
-/// `Mod` and can do more.
-pub struct Mod {
+/// It is lent to the mod's code for the length of a call, and stays on that call's thread. `C` says where that code runs,
+/// and so what it can do: [`Init`] for the init function, [`Game`](crate::Game) for code on the game's thread, and
+/// [`Loader`](crate::Loader) for listeners of load events. A function that takes any of them is generic over [`Context`].
+pub struct Mod<C: Context> {
     raw: NonNull<HfMod>,
     api: NonNull<HfApi>,
     api_size: usize,
@@ -40,15 +43,16 @@ pub struct Mod {
     build_id: BuildIdFn,
     mod_id: ModTextFn,
     mod_folder: ModTextFn,
+    context: PhantomData<C>,
 }
 
-impl Mod {
+impl Mod<Init> {
     /// Takes the loader's pointers, or `None` when they are null or the table lacks what every SDK version has.
     ///
     /// # Safety
     ///
     /// `api` is null, or points to a table of at least its own `size` bytes whose functions are the SDK's. `raw` is
-    /// null, or the mod the loader is calling. Both stay valid for as long as the `Mod` is used, on the thread the
+    /// null, or the mod whose init function the loader is calling. Both stay valid for as long as the `Mod` is used, on the thread the
     /// loader called.
     pub(crate) unsafe fn from_raw(api: *const HfApi, raw: *mut HfMod) -> Option<Self> {
         let raw = NonNull::new(raw)?;
@@ -72,14 +76,22 @@ impl Mod {
             build_id: build_id?,
             mod_id: mod_id?,
             mod_folder: mod_folder?,
+            context: PhantomData,
         })
     }
 
     /// The same mod, for a listener to keep. HellForge's pointers last for the session.
-    pub(crate) fn duplicate(&self) -> Self {
-        Self { ..*self }
+    ///
+    /// # Safety
+    ///
+    /// What only a `Mod<C>` can do is used only where `C` says, on the thread that calls the listener.
+    pub(crate) unsafe fn for_listener<C: Context>(&self) -> Mod<C> {
+        let Self { raw, api, api_size, sdk_version, log, build_id, mod_id, mod_folder, context: _ } = *self;
+        Mod { raw, api, api_size, sdk_version, log, build_id, mod_id, mod_folder, context: PhantomData }
     }
+}
 
+impl<C: Context> Mod<C> {
     pub(crate) fn raw(&self) -> NonNull<HfMod> {
         self.raw
     }
@@ -101,7 +113,7 @@ impl Mod {
     /// Each line of the message is a line of the log, which HellForge cuts at about 1,000 bytes.
     ///
     /// ```
-    /// # fn example(hf: &hellforge::Mod) {
+    /// # fn example(hf: &hellforge::Mod<hellforge::Init>) {
     /// hf.log("loaded");
     /// hf.log(format_args!("game build {}", hf.game_build()));
     /// # }
@@ -141,7 +153,7 @@ impl Mod {
     }
 }
 
-impl fmt::Debug for Mod {
+impl<C: Context> fmt::Debug for Mod<C> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Mod").field("id", &self.id()).field("sdk_version", &self.sdk_version).finish_non_exhaustive()
     }

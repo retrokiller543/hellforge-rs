@@ -2,15 +2,15 @@
 
 use hellforge::fields::{Field, ProjectileWeapon, WeaponMagazine};
 use hellforge::id::ResourceId;
-use hellforge::{Game, Init, Result, sys, tracing};
+use hellforge::{Game, Init, Mod, Result, sys, tracing};
 
 const LIBERATOR: ResourceId = ResourceId(sys::HF_ENTITY_AR23_LIBERATOR);
 
 /// The middle one of its three rates, which is the default.
 const RATE: Field<ProjectileWeapon, f32> = ProjectileWeapon::FIRE_RATE.at(1);
 
-fn init(hf: &Init) -> Result {
-    hf.set_field(LIBERATOR, WeaponMagazine::CAPACITY, 60)?;
+fn init(hf: &Mod<Init>) -> Result {
+    hf.set(LIBERATOR, WeaponMagazine::CAPACITY, 60)?;
 
     hf.on_mission_start(|game, _| {
         if let Err(error) = fire_faster(game) {
@@ -20,9 +20,9 @@ fn init(hf: &Init) -> Result {
     Ok(())
 }
 
-fn fire_faster(game: &Game) -> Result {
-    let before = game.get_live(LIBERATOR, RATE)?.now;
-    let applies = game.set_live(LIBERATOR, RATE, 900.0)?;
+fn fire_faster(game: &Mod<Game>) -> Result {
+    let before = game.get(LIBERATOR, RATE)?.now;
+    let applies = game.set(LIBERATOR, RATE, 900.0)?;
     tracing::info!("900 instead of {before} rounds per minute, from: {applies:?}");
     Ok(())
 }

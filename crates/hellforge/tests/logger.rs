@@ -8,7 +8,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use hellforge::sys::{HfApi, HfMod};
-use hellforge::{__private::run, Init, Result, log};
+use hellforge::{__private::run, Init, Mod, Result, log};
 
 /// The mod each line was logged for, and the line.
 static LOG: Mutex<Vec<(usize, String)>> = Mutex::new(Vec::new());
@@ -25,7 +25,7 @@ unsafe extern "C" fn mod_text(_: *mut HfMod) -> *const c_char {
     c"test.mod".as_ptr()
 }
 
-fn load(raw: usize, init: fn(&Init) -> Result) -> i32 {
+fn load(raw: usize, init: fn(&Mod<Init>) -> Result) -> i32 {
     let mut api = MaybeUninit::<HfApi>::zeroed();
     let table = api.as_mut_ptr();
     // SAFETY: a whole zeroed table, whose other functions are then `None`. Nothing reads through the mod's address.
@@ -54,7 +54,7 @@ fn the_macros_write_to_the_mods_log() {
     log::error!("before the mod is set up: dropped");
     assert_eq!(lines(0), []);
 
-    let init = |_: &Init| -> Result {
+    let init = |_: &Mod<Init>| -> Result {
         log::info!(target: "a", "100%s");
         log::debug!("below the default level");
         log::set_max_level(log::LevelFilter::Debug);

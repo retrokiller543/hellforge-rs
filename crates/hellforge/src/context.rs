@@ -1,7 +1,6 @@
 use std::ffi::{CStr, c_char};
 use std::fmt;
 use std::mem::MaybeUninit;
-use std::ops::Deref;
 
 use hellforge_sys as sys;
 
@@ -10,60 +9,69 @@ use crate::id::{EntityId, NetworkId};
 use crate::module::api_fn;
 use crate::{Error, Mod};
 
-/// The mod while its init function runs, which is when it registers what it does.
+/// Where a [`Mod`]'s code runs: [`Init`], [`Loader`] or [`Game`].
 ///
-/// It reads as a [`Mod`]. Only the init function gets one, so what must be registered at the start cannot be called
-/// later: [listeners](Init#listeners), [changes to the game's data](Init#game-data) and the
-/// [`game_queue`](Init::game_queue).
-#[derive(Debug)]
-pub struct Init(Mod);
+/// It decides what the `Mod` can do. A function that needs only what every `Mod` can do takes any of them:
+///
+/// ```
+/// use hellforge::{Context, Mod};
+///
+/// fn log_build<C: Context>(hf: &Mod<C>) {
+///     hf.log(format_args!("game build {}", hf.game_build()));
+/// }
+/// ```
+///
+/// Only this crate implements it.
+pub trait Context: sealed::Sealed + 'static {}
 
-/// The mod on the game's own thread, during one of its updates.
+mod sealed {
+    pub trait Sealed {}
+}
+
+/// `Mod<Init>` is the mod while its init function runs, which is when it registers what it does.
 ///
-/// It reads as a [`Mod`]. Listeners of game events and updates get one, and so does what runs through a
-/// [`GameQueue`](crate::GameQueue). It cannot leave that thread, so what is only safe there cannot be called elsewhere:
+/// Only the init function gets one, so what must be registered at the start cannot be called later:
+/// [listeners](Mod#listeners), [changes to the game's data](Mod#game-data) and the [`game_queue`](Mod::game_queue).
+///
+/// ```compile_fail,E0599
+/// # fn example(game: &hellforge::Mod<hellforge::Game>) {
+/// game.on_kill(|_, _| {});
+/// # }
+/// ```
+#[derive(Debug)]
+pub enum Init {}
+
+/// `Mod<Loader>` is the mod in a listener of a [load event](Mod#load-events).
+///
+/// These do not run on the game's thread, so this one has only what every `Mod` can do. A
+/// [`GameQueue`](crate::GameQueue) reaches the game from there.
+#[derive(Debug)]
+pub enum Loader {}
+
+/// `Mod<Game>` is the mod on the game's own thread, during one of its updates.
+///
+/// Listeners of game events and updates get one, and so does what runs through a [`GameQueue`](crate::GameQueue). It
+/// cannot leave that thread, so what is only safe there cannot be called elsewhere:
 ///
 /// ```compile_fail,E0277
-/// # fn example(game: &hellforge::Game) {
+/// # fn example(game: &hellforge::Mod<hellforge::Game>) {
 /// std::thread::scope(|scope| {
 ///     scope.spawn(|| game.is_authority(hellforge::id::EntityId(1)));
 /// });
 /// # }
 /// ```
 #[derive(Debug)]
-pub struct Game(Mod);
+pub enum Game {}
 
-impl Init {
-    /// For [`entry!`](crate::entry), around the init function only.
-    pub(crate) fn new(hf: Mod) -> Self {
-        Self(hf)
-    }
-}
+impl sealed::Sealed for Init {}
+impl sealed::Sealed for Loader {}
+impl sealed::Sealed for Game {}
+impl Context for Init {}
+impl Context for Loader {}
+impl Context for Game {}
 
-impl Deref for Init {
-    type Target = Mod;
-
-    fn deref(&self) -> &Mod {
-        &self.0
-    }
-}
-
-impl Deref for Game {
-    type Target = Mod;
-
-    fn deref(&self) -> &Mod {
-        &self.0
-    }
-}
-
-impl Game {
-    /// # Safety
-    ///
-    /// The loader is calling this mod on the game thread, and the `Game` is not used after that call.
-    pub(crate) unsafe fn new(hf: &Mod) -> Self {
-        Self(hf.duplicate())
-    }
-
+/// # The running game
+impl Mod<Game> {
     /// Whether this machine simulates the entity. `None` when there is no such entity, or HellForge cannot tell on this
     /// game build.
     ///
@@ -105,7 +113,7 @@ pub enum Session {
     Other(u32),
 }
 
-impl Mod {
+impl<C: Context> Mod<C> {
     /// The function, when this HellForge has it and is new enough.
     pub(crate) fn require<T>(&self, call: &'static str, needs: u32, function: Option<T>) -> Result<T, Error> {
         let has = self.sdk_version();

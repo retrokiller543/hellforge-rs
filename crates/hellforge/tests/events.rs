@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use hellforge::event::{DamageKind, GameState, Selection, Stat};
 use hellforge::id::{EntityId, NetworkId, PeerId, ResourceId};
 use hellforge::sys::{self, HfApi, HfEvent, HfEventInfo, HfMod};
-use hellforge::{__private::run, Error, Init, Result};
+use hellforge::{__private::run, Error, Init, Mod, Result};
 
 #[derive(Clone, Copy)]
 enum Callback {
@@ -65,7 +65,7 @@ unsafe extern "C" fn on_game_thread(_: *mut HfMod, callback: sys::HfTickCallback
 }
 
 /// Loads a mod with a table of this version and size. The table lasts, as the loader's does.
-fn load_with(version: u32, size: usize, init: impl FnOnce(&Init) -> Result) {
+fn load_with(version: u32, size: usize, init: impl FnOnce(&Mod<Init>) -> Result) {
     let table = Box::into_raw(Box::new(MaybeUninit::<HfApi>::zeroed())).cast::<HfApi>();
     let module = Box::into_raw(Box::new(0u64)).cast::<HfMod>();
     // SAFETY: a whole zeroed table, whose other functions are then `None`. The mod is opaque to the crate.
@@ -85,7 +85,7 @@ fn load_with(version: u32, size: usize, init: impl FnOnce(&Init) -> Result) {
     assert_eq!(code, 0, "{:?}", LOG.take());
 }
 
-fn load(init: impl FnOnce(&Init) -> Result) {
+fn load(init: impl FnOnce(&Mod<Init>) -> Result) {
     load_with(sys::HF_MOD_SDK_VERSION, size_of::<HfApi>(), init);
 }
 

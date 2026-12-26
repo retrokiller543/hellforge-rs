@@ -4,9 +4,9 @@
 //!
 #![cfg_attr(feature = "tracing", doc = "```")]
 #![cfg_attr(not(feature = "tracing"), doc = "```ignore")]
-//! use hellforge::{Init, Result, tracing};
+//! use hellforge::{Init, Mod, Result, tracing};
 //!
-//! fn init(hf: &Init) -> Result {
+//! fn init(hf: &Mod<Init>) -> Result {
 //!     tracing::info!("Hello from Rust, on game build {}!", hf.game_build());
 //!     Ok(())
 //! }
@@ -15,11 +15,13 @@
 //! # fn main() {}
 //! ```
 //!
-//! It reacts to the game with [listeners](Init#listeners), such as [`Init::on_kill`], and changes the game's data through
-//! its [named fields](fields), with [`Init::set_field`] and [`Game::set_live`].
+//! It reacts to the game with [listeners](Mod#listeners), such as [`Mod::on_kill`], and changes the game's data through
+//! its [named fields](fields), with the same `set` on a `Mod<Init>`, for [what the game loads](Mod#game-data), and
+//! on a `Mod<Game>`, for [what is running](Mod#live-game-data).
 //!
-//! What can be called depends on when and where the code runs, and the compiler checks it: the init function gets an
-//! [`Init`], code on the game's own thread a [`Game`], and any other listener a [`Mod`]. Code elsewhere reaches the game's
+//! What can be called depends on when and where the code runs, and the compiler checks it: the init function gets a
+//! `Mod<`[`Init`]`>`, code on the game's own thread a `Mod<`[`Game`]`>`, and listeners of load events a
+//! `Mod<`[`Loader`]`>`. A function that takes any of them is generic over [`Context`]. Code elsewhere reaches the game's
 //! thread through a [`GameQueue`].
 //!
 //! # Logging
@@ -57,7 +59,7 @@ mod module;
 mod panics;
 mod queue;
 
-pub use context::{Game, Init, Session};
+pub use context::{Context, Game, Init, Loader, Session};
 pub use error::Error;
 pub use module::Mod;
 pub use queue::GameQueue;

@@ -1,7 +1,7 @@
 use std::fmt;
 
-use crate::Mod;
 use crate::module::api_fn;
+use crate::{Context, Mod};
 
 /// Why a call into HellForge failed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -9,7 +9,7 @@ use crate::module::api_fn;
 pub enum Error {
     /// The running HellForge is older than the call.
     Unsupported {
-        /// The method that failed.
+        /// The method that failed, by HellForge's own name for it where the two differ, such as `set_live`.
         call: &'static str,
         /// The first mod SDK version with it.
         needs: u32,
@@ -18,7 +18,7 @@ pub enum Error {
     },
     /// HellForge refused the call.
     Refused {
-        /// The method that failed.
+        /// The method that failed, by HellForge's own name for it where the two differ, such as `set_live`.
         call: &'static str,
         /// Why, when that is known: mostly what HellForge wrote to the mod's log about it. If another thread logs at the
         /// same moment, its line can end up here instead. The log has both.
@@ -42,7 +42,7 @@ impl std::error::Error for Error {}
 
 impl Error {
     /// The error of a call that HellForge has just refused and logged the reason of.
-    pub(crate) fn refused(hf: &Mod, call: &'static str) -> Self {
+    pub(crate) fn refused(hf: &Mod<impl Context>, call: &'static str) -> Self {
         let reason = last_log(hf);
         // HellForge starts most lines with its own name for the call, which the error says already.
         let reason = reason.map(|line| match line.strip_prefix(call).and_then(|rest| rest.strip_prefix(": ")) {
@@ -54,7 +54,7 @@ impl Error {
 }
 
 /// The mod's last log line, if there is one.
-fn last_log(hf: &Mod) -> Option<String> {
+fn last_log(hf: &Mod<impl Context>) -> Option<String> {
     let last_log = api_fn!(hf, last_log)?;
     // SAFETY: the loader's function, with this mod.
     let mut at = unsafe { last_log(hf.raw().as_ptr()) };

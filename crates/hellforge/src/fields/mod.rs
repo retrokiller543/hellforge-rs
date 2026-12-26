@@ -2,7 +2,8 @@
 //!
 //! There is a type for each kind of record, whose constants are its fields: [`WeaponMagazine::CAPACITY`] is the
 //! `capacity` of an entity's `WeaponMagazine`. A misspelt field, a value of another type, or the wrong kind of id does
-//! not compile. [`Init::set_field`] and [`Game::set_live`] change them.
+//! not compile. A `Mod<Init>` [sets](crate::Mod#game-data) them in what the game loads, and a `Mod<Game>` in
+//! [the running game](crate::Mod#live-game-data).
 //!
 //! They are generated from HellForge's own mappings, for one game build. HellForge refuses a field when its layout is of
 //! another build.
@@ -17,7 +18,7 @@ use hellforge_sys::{self as sys, HfField, HfLiveValue, HfValue};
 
 use crate::id::*;
 use crate::module::api_fn;
-use crate::{Error, Game, Init};
+use crate::{Error, Game, Init, Mod};
 
 #[rustfmt::skip]
 mod generated;
@@ -206,14 +207,14 @@ impl Applies {
     }
 }
 
-/// A field of the running game, from [`Game::get_live`].
+/// A field of the running game, from [`Mod::get`].
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct Live<T> {
     /// Its value now.
     pub now: T,
     /// Its value without the changes of HellForge's in-game editor. It has those of mods, also this mod's own
-    /// [`set_live`](Game::set_live), so do not scale it again and again.
+    /// from the running game, so do not scale it again and again.
     pub base: T,
     /// The id of the mod that `base` is from, which can be this one, or `None` when it is the game's own.
     pub base_from: Option<String>,
@@ -223,18 +224,18 @@ pub struct Live<T> {
 
 /// # Game data
 ///
-/// These changes are applied each time the game loads its data, before [`on_entities_ready`](Init::on_entities_ready).
+/// These changes are applied each time the game loads its data, before [`on_entities_ready`](Mod::on_entities_ready).
 ///
 /// ```
 /// use hellforge::fields::{ProjectileWeapon, WeaponMagazine};
 /// use hellforge::id::ResourceId;
-/// use hellforge::{Init, Result, sys};
+/// use hellforge::{Init, Mod, Result, sys};
 ///
 /// const HMG: ResourceId = ResourceId(sys::HF_ENTITY_MG206_HEAVY_MACHINE_GUN);
 ///
-/// fn init(hf: &Init) -> Result {
-///     hf.set_field(HMG, WeaponMagazine::CAPACITY, 200)?;
-///     hf.set_field(HMG, ProjectileWeapon::FIRE_RATE.at(1), 900.0)?;
+/// fn init(hf: &Mod<Init>) -> Result {
+///     hf.set(HMG, WeaponMagazine::CAPACITY, 200)?;
+///     hf.set(HMG, ProjectileWeapon::FIRE_RATE.at(1), 900.0)?;
 ///     Ok(())
 /// }
 /// # hellforge::entry!(init);
@@ -244,28 +245,28 @@ pub struct Live<T> {
 /// The type of the value and the kind of the id are checked by the compiler:
 ///
 /// ```compile_fail,E0308
-/// # use hellforge::{Init, fields::WeaponMagazine, id::ResourceId};
-/// # fn example(hf: &Init, gun: ResourceId) {
-/// let _ = hf.set_field(gun, WeaponMagazine::CAPACITY, 60.5);
+/// # use hellforge::{Init, Mod, fields::WeaponMagazine, id::ResourceId};
+/// # fn example(hf: &Mod<Init>, gun: ResourceId) {
+/// let _ = hf.set(gun, WeaponMagazine::CAPACITY, 60.5);
 /// # }
 /// ```
 ///
 /// ```compile_fail,E0308
-/// # use hellforge::{Init, fields::WeaponMagazine, id::ProjectileId};
-/// # fn example(hf: &Init) {
-/// let _ = hf.set_field(ProjectileId(3), WeaponMagazine::CAPACITY, 60);
+/// # use hellforge::{Init, Mod, fields::WeaponMagazine, id::ProjectileId};
+/// # fn example(hf: &Mod<Init>) {
+/// let _ = hf.set(ProjectileId(3), WeaponMagazine::CAPACITY, 60);
 /// # }
 /// ```
 ///
 /// `Ok` means HellForge queued the change. What it can only see once the data loads, it says in the mod's log: entities
 /// can share a record, and it does not change one that others share. It checks that a value fits its field, and that
 /// some fields name something that exists, but not that every value makes sense to the game.
-impl Init {
+impl Mod<Init> {
     /// Sets a field.
     ///
     /// Needs mod SDK 6.
     #[track_caller]
-    pub fn set_field<R: Record, T: Value>(&self, id: R::Id, field: Field<R, T>, value: T) -> Result<(), Error> {
+    pub fn set<R: Record, T: Value>(&self, id: R::Id, field: Field<R, T>, value: T) -> Result<(), Error> {
         let set_field = self.require("set_field", 6, api_fn!(self, set_field))?;
         let (field, value) = (field.to_raw(Location::caller().line()), value.to_raw());
         // SAFETY: the loader's function, with this mod. It keeps neither pointer.
@@ -277,7 +278,7 @@ impl Init {
     ///
     /// Needs mod SDK 6.
     #[track_caller]
-    pub fn copy_field<R: Record, T: FieldType>(&self, to: R::Id, from: R::Id, field: Field<R, T>) -> Result<(), Error> {
+    pub fn copy<R: Record, T: FieldType>(&self, to: R::Id, from: R::Id, field: Field<R, T>) -> Result<(), Error> {
         let copy_field = self.require("copy_field", 6, api_fn!(self, copy_field))?;
         let field = field.to_raw(Location::caller().line());
         // SAFETY: as in `set_field`.
@@ -290,12 +291,12 @@ impl Init {
 ///
 /// Reading and changing [fields](crate::fields) while the game runs. HellForge finds the record by its id each time. A
 /// change lasts for the session and is not saved.
-impl Game {
+impl Mod<Game> {
     /// Reads a field.
     ///
     /// Needs mod SDK 6.
     #[track_caller]
-    pub fn get_live<R: Record, T: LiveValue>(&self, id: R::Id, field: Field<R, T>) -> Result<Live<T>, Error> {
+    pub fn get<R: Record, T: LiveValue>(&self, id: R::Id, field: Field<R, T>) -> Result<Live<T>, Error> {
         let get_live = self.require("get_live", 6, api_fn!(self, get_live))?;
         let field = field.to_raw(Location::caller().line());
         let none = HfValue { type_: 0, number: 0.0, u64_: 0 };
@@ -316,52 +317,56 @@ impl Game {
 
     /// Changes a field, and says when the change shows. The mod's next change of the same field replaces it.
     ///
-    /// It is refused when other entities share the record. [`set_live_shared`](Self::set_live_shared) changes it for all
-    /// of them.
+    /// It is refused when other entities share the record. [`shared`](Self::shared) changes it for all of them.
     ///
     /// Needs mod SDK 6.
     #[track_caller]
-    pub fn set_live<R: Record, T: Value>(&self, id: R::Id, field: Field<R, T>, value: T) -> Result<Applies, Error> {
-        self.change_live("set_live", id, field, Some(value), 0)
+    pub fn set<R: Record, T: Value>(&self, id: R::Id, field: Field<R, T>, value: T) -> Result<Applies, Error> {
+        self.change_live(id, field, Some(value), 0)
     }
 
-    /// Changes a field, also when other entities share the record. It then changes for all of them.
-    ///
-    /// Needs mod SDK 6.
-    #[track_caller]
-    pub fn set_live_shared<R: Record, T: Value>(
-        &self,
-        id: R::Id,
-        field: Field<R, T>,
-        value: T,
-    ) -> Result<Applies, Error> {
-        self.change_live("set_live_shared", id, field, Some(value), sys::HF_LIVE_SHARED)
+    /// Changes fields also when other entities share the record, for all of them: `game.shared().set(id, field, value)`.
+    pub fn shared(&self) -> Shared<'_> {
+        Shared(self)
     }
 
     /// Undoes this mod's live change of a field, if it has made one.
     ///
     /// Needs mod SDK 6.
     #[track_caller]
-    pub fn undo_live<R: Record, T: Value>(&self, id: R::Id, field: Field<R, T>) -> Result<Applies, Error> {
-        self.change_live("undo_live", id, field, None, 0)
+    pub fn undo<R: Record, T: Value>(&self, id: R::Id, field: Field<R, T>) -> Result<Applies, Error> {
+        self.change_live(id, field, None, 0)
     }
 
     #[track_caller]
     fn change_live<R: Record, T: Value>(
         &self,
-        call: &'static str,
         id: R::Id,
         field: Field<R, T>,
         value: Option<T>,
         flags: u32,
     ) -> Result<Applies, Error> {
-        let set_live = self.require(call, 6, api_fn!(self, set_live))?;
+        let set_live = self.require("set_live", 6, api_fn!(self, set_live))?;
         let field = field.to_raw(Location::caller().line());
         let value = value.map(Value::to_raw);
         let value = value.as_ref().map_or(ptr::null(), ptr::from_ref);
         // SAFETY: the loader's function, with this mod. It keeps neither pointer, and null undoes.
         let applies = unsafe { set_live(self.raw().as_ptr(), id.into(), &field, value, flags) };
-        Applies::new(applies).ok_or_else(|| Error::refused(self, call))
+        Applies::new(applies).ok_or_else(|| Error::refused(self, "set_live"))
+    }
+}
+
+/// Changes records of the running game that entities share, from [`Mod::shared`].
+#[derive(Debug, Clone, Copy)]
+pub struct Shared<'a>(&'a Mod<Game>);
+
+impl Shared<'_> {
+    /// Changes a field for every entity that shares the record, and says when the change shows.
+    ///
+    /// Needs mod SDK 6.
+    #[track_caller]
+    pub fn set<R: Record, T: Value>(&self, id: R::Id, field: Field<R, T>, value: T) -> Result<Applies, Error> {
+        self.0.change_live(id, field, Some(value), sys::HF_LIVE_SHARED)
     }
 }
 

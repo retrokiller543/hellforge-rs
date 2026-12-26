@@ -1,4 +1,4 @@
-//! Registering listeners: the `on_...` methods of [`Init`], and the C callbacks behind them.
+//! Registering listeners: the `on_...` methods of `Mod<Init>`, and the C callbacks behind them.
 
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -8,26 +8,32 @@ use hellforge_sys::{self as sys, HfEvent, HfEventInfo, HfMod};
 use crate::event::{self, GameEvent};
 use crate::module::api_fn;
 use crate::panics::catch;
-use crate::{Error, Game, Init, Mod};
+use crate::{Context, Error, Game, Init, Loader, Mod};
 
 /// What a C callback's `user` points to. HellForge may be inside a callback at any time and has no call to take one
 /// back, so once registered it is never freed.
-struct Listener<F> {
-    hf: Mod,
+struct Listener<C: Context, F> {
+    hf: Mod<C>,
     name: &'static str,
     stopped: AtomicBool,
     call: F,
 }
 
-impl<F> Listener<F> {
+impl<C: Context, F> Listener<C, F> {
     /// Registers a listener with `register`, which gets its `user` pointer and returns why HellForge refused it.
-    fn register(
-        hf: &Mod,
+    ///
+    /// # Safety
+    ///
+    /// The callback it registers calls [`run`](Self::run) only where `C` says.
+    unsafe fn register(
+        hf: &Mod<Init>,
         name: &'static str,
         call: F,
         register: impl FnOnce(*mut c_void) -> Result<(), Error>,
     ) -> Result<(), Error> {
-        let listener = Self { hf: hf.duplicate(), name, stopped: AtomicBool::new(false), call };
+        // SAFETY: the caller's promise. Elsewhere it is only stored.
+        let hf = unsafe { hf.for_listener() };
+        let listener = Self { hf, name, stopped: AtomicBool::new(false), call };
         let user = Box::into_raw(Box::new(listener));
         register(user.cast()).inspect_err(|_| {
             // SAFETY: made by `into_raw` above, and HellForge keeps nothing of a listener it refuses.
@@ -37,7 +43,7 @@ impl<F> Listener<F> {
 
     /// Runs the mod's code. After a panic the listener is not called again: its state may be half changed, and many
     /// events come every frame.
-    fn run<T>(&self, code: impl FnOnce(&Mod, &F) -> T) -> Option<T> {
+    fn run<T>(&self, code: impl FnOnce(&Mod<C>, &F) -> T) -> Option<T> {
         if self.stopped.load(Ordering::Relaxed) {
             return None;
         }
@@ -52,40 +58,38 @@ impl<F> Listener<F> {
 
 /// # Safety
 ///
-/// `user` is a registered `Listener<F>`.
-unsafe extern "C" fn load_event<F: Fn(&Mod) + Send + Sync>(_: *mut HfMod, _: HfEvent, user: *mut c_void) {
+/// `user` is a registered `Listener<Loader, F>`.
+unsafe extern "C" fn load_event<F: Fn(&Mod<Loader>) + Send + Sync>(_: *mut HfMod, _: HfEvent, user: *mut c_void) {
     // SAFETY: the caller's promise. A registered listener is never freed, and is only shared.
-    let listener = unsafe { &*user.cast::<Listener<F>>() };
+    let listener = unsafe { &*user.cast::<Listener<Loader, F>>() };
     listener.run(|hf, call| call(hf));
 }
 
 /// # Safety
 ///
-/// `user` is a registered `Listener<F>`, and this is the game thread.
-unsafe extern "C" fn update<F: Fn(&Game, f32) + Send + Sync>(_: *mut HfMod, dt: f32, user: *mut c_void) {
+/// `user` is a registered `Listener<Game, F>`, and this is the game thread.
+unsafe extern "C" fn update<F: Fn(&Mod<Game>, f32) + Send + Sync>(_: *mut HfMod, dt: f32, user: *mut c_void) {
     // SAFETY: as `load_event`.
-    let listener = unsafe { &*user.cast::<Listener<F>>() };
-    // SAFETY: the caller's promise.
-    listener.run(|hf, call| call(&unsafe { Game::new(hf) }, dt));
+    let listener = unsafe { &*user.cast::<Listener<Game, F>>() };
+    listener.run(|hf, call| call(hf, dt));
 }
 
 /// # Safety
 ///
-/// `user` is a registered `Listener<F>`, and `info` starts an event of `E`'s kind, which is only used by this thread
-/// during the call. This is the game thread.
-unsafe extern "C" fn game_event<E: GameEvent, F: Fn(&Game, &mut E) + Send + Sync>(
+/// `user` is a registered `Listener<Game, F>`, and `info` starts an event of `E`'s kind, which is only used by this
+/// thread during the call. This is the game thread.
+unsafe extern "C" fn game_event<E: GameEvent, F: Fn(&Mod<Game>, &mut E) + Send + Sync>(
     _: *mut HfMod,
     info: *const HfEventInfo,
     user: *mut c_void,
 ) {
     // SAFETY: as `load_event`.
-    let listener = unsafe { &*user.cast::<Listener<F>>() };
+    let listener = unsafe { &*user.cast::<Listener<Game, F>>() };
     // SAFETY: the caller's promise.
     let raw = unsafe { event::read::<E::Raw>(info) };
     let changed = listener.run(|hf, call| {
         let mut event = E::from_raw(&raw);
-        // SAFETY: the caller's promise.
-        call(&unsafe { Game::new(hf) }, &mut event);
+        call(hf, &mut event);
         event
     });
     if let Some(event) = changed {
@@ -97,13 +101,14 @@ unsafe extern "C" fn game_event<E: GameEvent, F: Fn(&Game, &mut E) + Send + Sync
 /// # Listeners
 ///
 /// Register listeners in the init function. HellForge keeps them for the session, and they get the mod each time: those of
-/// game events and updates as a [`Game`], for what only the game's thread may do, and those of load events as a [`Mod`].
+/// game events and updates as a `Mod<Game>`, for what only the game's thread may do, and those of load events as a
+/// `Mod<Loader>`.
 ///
 /// ```
 /// use std::sync::atomic::{AtomicU32, Ordering};
-/// use hellforge::{Init, Result};
+/// use hellforge::{Init, Mod, Result};
 ///
-/// fn init(hf: &Init) -> Result {
+/// fn init(hf: &Mod<Init>) -> Result {
 ///     hf.on_entities_ready(|hf| hf.log("the game's entities are loaded"))?;
 ///
 ///     let kills = AtomicU32::new(0);
@@ -120,26 +125,26 @@ unsafe extern "C" fn game_event<E: GameEvent, F: Fn(&Game, &mut E) + Send + Sync
 /// **Threads.** Load events come on HellForge's own thread, and game events and updates on the game's. Both can run at
 /// the same time, and a listener that makes the game do something can be called again before it returns. So listeners
 /// are `Fn + Send + Sync`, and keep state in atomics or a lock. Do not hold a lock while calling into the game. A
-/// [`game_queue`](Init::game_queue) runs code on the game's thread from any other.
+/// [`game_queue`](Mod::game_queue) runs code on the game's thread from any other.
 ///
 /// **Panics.** A listener that panics is written to the mod's log and not called again in the session.
 ///
 /// **Silence.** `Ok` means HellForge took the listener. When the running game's code is not what HellForge expects, an
 /// event never comes, and `modloader.log` says so.
-impl Init {
+impl Mod<Init> {
     fn on_load(
         &self,
         name: &'static str,
         needs: u32,
         event: HfEvent,
-        listener: impl Fn(&Mod) + Send + Sync + 'static,
+        listener: impl Fn(&Mod<Loader>) + Send + Sync + 'static,
     ) -> Result<(), Error> {
-        fn callback<F: Fn(&Mod) + Send + Sync>(_: &F) -> sys::HfEventCallback {
+        fn callback<F: Fn(&Mod<Loader>) + Send + Sync>(_: &F) -> sys::HfEventCallback {
             Some(load_event::<F>)
         }
         let on = self.require(name, needs, api_fn!(self, on))?;
         let callback = callback(&listener);
-        Listener::register(self, name, listener, |user| {
+        let register = |user| {
             // SAFETY: the loader's function, with this mod, and the callback made for this `user`.
             let result = unsafe { on(self.raw().as_ptr(), event, callback, user) };
             match result {
@@ -147,34 +152,38 @@ impl Init {
                 // HellForge does not log this one.
                 _ => Err(Error::Refused { call: name, reason: None }),
             }
-        })
+        };
+        // SAFETY: a `Mod<Loader>` can do nothing that a `Mod<Init>` cannot, on whatever thread it is called.
+        unsafe { Listener::<Loader, _>::register(self, name, listener, register) }
     }
 
     fn on_game<E: GameEvent>(
         &self,
         priority: i32,
-        listener: impl Fn(&Game, &mut E) + Send + Sync + 'static,
+        listener: impl Fn(&Mod<Game>, &mut E) + Send + Sync + 'static,
     ) -> Result<(), Error> {
-        fn callback<E: GameEvent, F: Fn(&Game, &mut E) + Send + Sync>(_: &F) -> sys::HfListener {
+        fn callback<E: GameEvent, F: Fn(&Mod<Game>, &mut E) + Send + Sync>(_: &F) -> sys::HfListener {
             Some(game_event::<E, F>)
         }
         let subscribe = self.require(E::LISTENER, E::NEEDS, api_fn!(self, subscribe))?;
         let callback = callback(&listener);
-        Listener::register(self, E::LISTENER, listener, |user| {
+        let register = |user| {
             // SAFETY: the loader's function, with this mod, and the callback made for this kind and `user`.
             let result = unsafe { subscribe(self.raw().as_ptr(), E::KIND, callback, user, priority) };
             match result {
                 0 => Err(Error::refused(self, E::LISTENER)),
                 _ => Ok(()),
             }
-        })
+        };
+        // SAFETY: HellForge raises the game's events on the game thread.
+        unsafe { Listener::<Game, _>::register(self, E::LISTENER, listener, register) }
     }
 
     /// Calls the listener every game update, on the game thread, with the seconds since the last one. Keep it short: it
     /// runs every frame.
     ///
     /// Needs mod SDK 6.
-    pub fn on_update(&self, listener: impl Fn(&Game, f32) + Send + Sync + 'static) -> Result<(), Error> {
+    pub fn on_update(&self, listener: impl Fn(&Mod<Game>, f32) + Send + Sync + 'static) -> Result<(), Error> {
         self.listen_to_updates("on_update", listener)
     }
 
@@ -182,21 +191,23 @@ impl Init {
     pub(crate) fn listen_to_updates(
         &self,
         name: &'static str,
-        listener: impl Fn(&Game, f32) + Send + Sync + 'static,
+        listener: impl Fn(&Mod<Game>, f32) + Send + Sync + 'static,
     ) -> Result<(), Error> {
-        fn callback<F: Fn(&Game, f32) + Send + Sync>(_: &F) -> sys::HfTickCallback {
+        fn callback<F: Fn(&Mod<Game>, f32) + Send + Sync>(_: &F) -> sys::HfTickCallback {
             Some(update::<F>)
         }
         let on_game_thread = self.require(name, 6, api_fn!(self, on_game_thread))?;
         let callback = callback(&listener);
-        Listener::register(self, name, listener, |user| {
+        let register = |user| {
             // SAFETY: the loader's function, with this mod, and the callback made for this `user`.
             let result = unsafe { on_game_thread(self.raw().as_ptr(), callback, user) };
             match result {
                 0 => Err(Error::refused(self, name)),
                 _ => Ok(()),
             }
-        })
+        };
+        // SAFETY: HellForge calls `on_game_thread`'s callbacks on the game thread.
+        unsafe { Listener::<Game, _>::register(self, name, listener, register) }
     }
 
     /// Calls the listener when damage is about to apply, on the machine that applies it. It may change the amount or
@@ -209,7 +220,7 @@ impl Init {
     pub fn on_damage_pre(
         &self,
         priority: i32,
-        listener: impl Fn(&Game, &mut event::DamagePre) + Send + Sync + 'static,
+        listener: impl Fn(&Mod<Game>, &mut event::DamagePre) + Send + Sync + 'static,
     ) -> Result<(), Error> {
         self.on_game(priority, listener)
     }
@@ -219,11 +230,11 @@ macro_rules! load_events {
     ($($(#[$doc:meta])* $name:ident: $event:ident, $needs:literal;)*) => {
         /// # Load events
         ///
-        /// The points of the game's start, in no promised order but for [`on_game_loaded`](Init::on_game_loaded), which
+        /// The points of the game's start, in no promised order but for [`on_game_loaded`](Mod::on_game_loaded), which
         /// is first. A listener registered after its event is called at once, inside the registering call.
-        impl Init {$(
+        impl Mod<Init> {$(
             $(#[$doc])*
-            pub fn $name(&self, listener: impl Fn(&Mod) + Send + Sync + 'static) -> Result<(), Error> {
+            pub fn $name(&self, listener: impl Fn(&Mod<Loader>) + Send + Sync + 'static) -> Result<(), Error> {
                 self.on_load(stringify!($name), $needs, sys::$event, listener)
             }
         )*}
@@ -257,13 +268,13 @@ macro_rules! game_events {
         /// # Game events
         ///
         /// What happens in the game, on the game thread. Each machine of a co-op session raises its own, so each event
-        /// says whose machine hears it. These listeners only observe; [`on_damage_pre`](Init::on_damage_pre) can change
+        /// says whose machine hears it. These listeners only observe; [`on_damage_pre`](Mod::on_damage_pre) can change
         /// what happens.
-        impl Init {$(
+        impl Mod<Init> {$(
             $(#[$doc])*
             pub fn $name(
                 &self,
-                listener: impl Fn(&Game, &event::$event) + Send + Sync + 'static,
+                listener: impl Fn(&Mod<Game>, &event::$event) + Send + Sync + 'static,
             ) -> Result<(), Error> {
                 self.on_game::<event::$event>(0, move |hf, event| listener(hf, event))
             }

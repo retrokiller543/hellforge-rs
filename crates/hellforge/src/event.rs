@@ -1,4 +1,4 @@
-//! What the listeners of [game events](crate::Init#game-events) get.
+//! What the listeners of [game events](crate::Mod#game-events) get.
 //!
 //! Every event is a copy, so a listener may keep it. Ids of entities are valid only while the entity exists.
 
@@ -15,7 +15,7 @@ pub(crate) trait GameEvent: Sized {
     const KIND: u32;
     /// The first mod SDK version with the event.
     const NEEDS: u32;
-    /// The `Init` method that listens to it.
+    /// The `Mod<Init>` method that listens to it.
     const LISTENER: &'static str;
 
     fn from_raw(raw: &Self::Raw) -> Self;

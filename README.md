@@ -4,9 +4,9 @@ Rust bindings for the [HellForge](https://github.com/SkyeShade/HellForge) mod SD
 its log, react to the game's events, and change the game's data.
 
 ```rust
-use hellforge::{Init, Result, tracing};
+use hellforge::{Init, Mod, Result, tracing};
 
-fn init(hf: &Init) -> Result {
+fn init(hf: &Mod<Init>) -> Result {
     tracing::info!("Hello from Rust!");
     hf.on_mission_start(|_, _| tracing::info!("Good luck, Helldiver"))?;
     hf.on_kill(|_, kill| tracing::info!("{} was killed", kill.victim))?;
@@ -16,7 +16,7 @@ fn init(hf: &Init) -> Result {
 hellforge::entry!(init);
 ```
 
-`cargo doc --open --package hellforge` lists every event under `Init`, and says on which thread listeners run.
+`cargo doc --open --package hellforge` lists every event under `Mod`, and says on which thread listeners run.
 
 | Path | What |
 |---|---|
