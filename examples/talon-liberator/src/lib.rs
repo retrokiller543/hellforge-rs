@@ -9,12 +9,17 @@ use hellforge::id::{DamageId, ItemId, ProjectileId, ResourceId};
 use hellforge::vanilla::{item, projectile};
 use hellforge::{Error, Init, Mod, Result, register};
 
+/// The names in `hellforge-data.json`.
+mod data {
+    hellforge::resources!();
+}
+
 struct LiberatorTalon;
 
 #[register]
 impl WeaponDef for LiberatorTalon {
     const BASE: ItemId = item::AR23_LIBERATOR;
-    const UNIT: Resource<Unit> = Resource::new("retrokiller543/talon_liberator/rifle");
+    const UNIT: Resource<Unit> = data::RIFLE;
     const DESIGNATION: Option<&'static str> = Some("AR-23T");
     const NAME: Option<&'static str> = Some("Liberator Talon");
     const DESCRIPTION: Option<&'static str> = Some("A Liberator rebuilt around the LAS-58 Talon's bolt.");
@@ -31,10 +36,8 @@ struct Bolt;
 impl ProjectileDef for Bolt {
     const BASE: ProjectileId = projectile::LAS58_TALON;
     const DAMAGE: Option<Use<DamageId>> = Some(own(&BoltDamage));
-    const SPAWN_EFFECT: Option<Resource<Particles>> =
-        Some(Resource::new("retrokiller543/talon_liberator/rifle/bolt_blue"));
-    const FLIGHT_EFFECT: Option<Resource<Particles>> =
-        Some(Resource::new("retrokiller543/talon_liberator/rifle/bolt_flight_blue"));
+    const SPAWN_EFFECT: Option<Resource<Particles>> = Some(data::rifle::BOLT_BLUE);
+    const FLIGHT_EFFECT: Option<Resource<Particles>> = Some(data::rifle::BOLT_FLIGHT_BLUE);
     const VELOCITY: Option<f32> = Some(900.0);
 }
 

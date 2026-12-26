@@ -43,6 +43,9 @@
 //! only sometimes added, call [`Mod::add`] in the init function instead. A [damage type](DamageDef) can also be made without
 //! a base.
 //!
+//! The model is one that the mod's `hellforge-data.json` makes. [`resources!`](macro@crate::resources) turns the names in that
+//! file into constants, so that a misspelt one does not compile.
+//!
 //! The kinds do not mix:
 //!
 //! ```compile_fail,E0308
@@ -116,7 +119,7 @@ pub use kinds::{
     Arc, ArcBuilder, ArcDef, Beam, BeamBuilder, BeamDef, Damage, DamageBuilder, DamageDef, Explosion, ExplosionBuilder,
     ExplosionDef, Projectile, ProjectileBuilder, ProjectileDef, Weapon, WeaponBuilder, WeaponDef,
 };
-pub use resource::{Particles, Resource, Unit};
+pub use resource::{Icon, Material, Other, Particles, Resource, SoundBank, Texture, Unit};
 
 /// Which damage type, projectile, explosion, beam or arc something uses.
 ///
