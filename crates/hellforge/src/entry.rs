@@ -46,6 +46,8 @@ pub unsafe fn run<E: Display>(api: *const HfApi, raw: *mut HfMod, init: impl FnO
     let Some(hf) = (unsafe { Mod::from_raw(api, raw) }) else {
         return NOT_LOADED;
     };
+    #[cfg(feature = "log")]
+    crate::logger::install(&hf);
     // Nothing may unwind into the loader's C. Formatting the error runs the mod's code too, so it is inside.
     let result = catch_unwind(AssertUnwindSafe(|| match init(&hf) {
         Ok(()) => LOADED,

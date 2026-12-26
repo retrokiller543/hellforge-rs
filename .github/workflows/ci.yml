@@ -23,8 +23,10 @@ jobs:
       - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy && rustup default stable
       - run: sudo apt-get update && sudo apt-get install --yes libclang-18-dev
       - run: cargo fmt --check
-      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - run: cargo test --workspace --locked
+      - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+      - run: cargo test --workspace --all-features --locked
+      - run: cargo test --package hellforge --locked
+      - run: cargo clippy --package hellforge --no-default-features --locked -- -D warnings
       - run: cargo xtask generate --check
         env:
           LIBCLANG_PATH: /usr/lib/llvm-18/lib

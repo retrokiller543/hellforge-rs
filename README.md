@@ -4,10 +4,10 @@ Rust bindings for the [HellForge](https://github.com/SkyeShade/HellForge) mod SD
 to its log.
 
 ```rust
-use hellforge::{Mod, Result};
+use hellforge::{Mod, Result, log};
 
-fn init(hf: &Mod) -> Result {
-    hf.log("Hello from Rust!");
+fn init(_hf: &Mod) -> Result {
+    log::info!("Hello from Rust!");
     Ok(())
 }
 
@@ -21,6 +21,9 @@ hellforge::entry!(init);
 | `examples/hello-world` | the smallest mod |
 | `tests/loader` | loads a mod through HellForge's real mod loader, without the game |
 
+The `log` crate's macros write to the mod's log. With the `tracing` feature, `tracing`'s do too, with their spans and
+fields.
+
 ## Try the example
 
 ```sh
@@ -32,7 +35,7 @@ session. The session's log folder (**Open session logs** on the CONSOLE page) th
 `mod-retrokiller543.hello-world.log`:
 
 ```text
-Hello from Rust!
+ INFO hello_world: Hello from Rust!
 ```
 
 On Windows this uses the MSVC toolchain. Elsewhere it needs MinGW and `rustup target add x86_64-pc-windows-gnu`.
