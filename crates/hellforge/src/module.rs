@@ -4,19 +4,12 @@ use std::fmt::{self, Display};
 use std::mem::offset_of;
 use std::path::PathBuf;
 use std::ptr::NonNull;
-use std::sync::{Mutex, TryLockError};
-use std::thread;
-use std::time::Duration;
 
 use hellforge_sys::{HfApi, HfMod};
 
 type LogFn = unsafe extern "C" fn(*mut HfMod, *const c_char, ...);
 type BuildIdFn = unsafe extern "C" fn() -> *const c_char;
 type ModTextFn = unsafe extern "C" fn(*mut HfMod) -> *const c_char;
-
-/// Held while writing to the log: a load event and a game event can run at the same time, and HellForge's log is not
-/// safe to write from two threads at once.
-static LOG: Mutex<()> = Mutex::new(());
 
 /// A function of the loader's table, or `None` when this loader's table ends before it.
 macro_rules! api_fn {
@@ -109,14 +102,11 @@ impl Mod {
     /// # }
     /// ```
     pub fn log(&self, message: impl Display) {
-        // The message's own code runs before the lock is taken, as it may log too.
-        let message = message.to_string();
-        let Some(_writing) = lock_log() else { return };
-        for line in message.lines() {
+        for line in message.to_string().lines() {
             // C text ends at the first NUL.
             let line = CString::new(line.replace('\0', "\u{FFFD}")).expect("the NULs are replaced");
             // SAFETY: `log` is the loader's printf-style function, called with this mod and the one string its format
-            // asks for. The message is never the format, so a `%` in it is only text.
+            // asks for, from any thread. The message is never the format, so a `%` in it is only text.
             unsafe { (self.log)(self.raw.as_ptr(), c"%s".as_ptr(), line.as_ptr()) }
         }
     }
@@ -149,19 +139,6 @@ impl fmt::Debug for Mod {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Mod").field("id", &self.id()).field("sdk_version", &self.sdk_version).finish_non_exhaustive()
     }
-}
-
-/// Waits for the log for at most a second. When the game quits, Windows ends its other threads before the mod hears of
-/// the session's end, and a lock one of them held is never released.
-fn lock_log() -> Option<std::sync::MutexGuard<'static, ()>> {
-    for _ in 0..1000 {
-        match LOG.try_lock() {
-            Ok(guard) => return Some(guard),
-            Err(TryLockError::Poisoned(poisoned)) => return Some(poisoned.into_inner()),
-            Err(TryLockError::WouldBlock) => thread::sleep(Duration::from_millis(1)),
-        }
-    }
-    None
 }
 
 /// The loader's UTF-8 text; empty for null.
