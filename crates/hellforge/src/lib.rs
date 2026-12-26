@@ -31,8 +31,8 @@
 //! same `set` on a `Mod<Init>`, for [what the game loads](Mod#game-data), and on a `Mod<Game>`, for
 //! [what is running](Mod#live-game-data).
 //!
-//! New weapons, projectiles and damage types are types with a trait, such as [`WeaponDef`](content::WeaponDef), which
-//! [`#[register]`](macro@register) adds: see [`content`].
+//! New weapons, stratagems, entities and projectiles are types with a trait, such as [`WeaponDef`](content::WeaponDef) or
+//! [`StratagemDef`](content::StratagemDef), which [`#[register]`](macro@register) adds: see [`content`].
 //!
 //! What can be called depends on when and where the code runs, and the compiler checks it: the init function gets a
 //! `Mod<`[`Init`]`>`, code on the game's own thread a `Mod<`[`Game`]`>`, and listeners of load events a

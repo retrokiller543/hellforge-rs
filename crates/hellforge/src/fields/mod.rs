@@ -5,6 +5,8 @@
 //! not compile. A `Mod<Init>` [sets](crate::Mod#game-data) them in what the game loads, and a `Mod<Game>` in
 //! [the running game](crate::Mod#live-game-data).
 //!
+//! [`settings`] has the same fields as structs, to set many of one record at once.
+//!
 //! They are generated from HellForge's own mappings, for one game build. HellForge refuses a field when its layout is of
 //! another build.
 
@@ -46,10 +48,16 @@ pub trait Record: Sealed + 'static {
 pub trait FieldType: Sealed + Copy + 'static {
     #[doc(hidden)]
     const TYPE: u32;
+    /// What [`settings`] have for the field: an `Option`, or an array of them.
+    type Setting: Copy + fmt::Debug + Send + Sync + 'static;
+    #[doc(hidden)]
+    const UNSET: Self::Setting;
+    #[doc(hidden)]
+    fn set<R: Record>(hf: &Mod<Init>, id: R::Id, field: Field<R, Self>, setting: Self::Setting) -> Result<(), Error>;
 }
 
 /// A single value, which a field can be set to.
-pub trait Value: FieldType {
+pub trait Value: FieldType + fmt::Debug + Send + Sync {
     #[doc(hidden)]
     fn to_raw(self) -> HfValue;
 }
@@ -60,12 +68,29 @@ pub trait LiveValue: Value {
     fn from_raw(raw: &HfValue) -> Self;
 }
 
-macro_rules! values {
-    ($($type:ty: $constant:ident;)*) => {$(
+macro_rules! field_type {
+    ($type:ty: $constant:ident) => {
         impl Sealed for $type {}
         impl FieldType for $type {
             const TYPE: u32 = sys::$constant;
+            type Setting = Option<Self>;
+            const UNSET: Option<Self> = None;
+
+            fn set<R: Record>(
+                hf: &Mod<Init>,
+                id: R::Id,
+                field: Field<R, Self>,
+                setting: Option<Self>,
+            ) -> Result<(), Error> {
+                setting.map_or(Ok(()), |value| hf.set(id, field, value))
+            }
         }
+    };
+}
+
+macro_rules! values {
+    ($($type:ty: $constant:ident;)*) => {$(
+        field_type!($type: $constant);
         impl Value for $type {
             fn to_raw(self) -> HfValue {
                 HfValue { type_: Self::TYPE, number: self.into(), u64_: 0 }
@@ -86,10 +111,7 @@ values! {
     f32: HF_TYPE_F32;
 }
 
-impl Sealed for u64 {}
-impl FieldType for u64 {
-    const TYPE: u32 = sys::HF_TYPE_U64;
-}
+field_type!(u64: HF_TYPE_U64);
 impl Value for u64 {
     fn to_raw(self) -> HfValue {
         HfValue { type_: Self::TYPE, number: 0.0, u64_: self }
@@ -99,6 +121,17 @@ impl Value for u64 {
 impl<T: Value, const N: usize> Sealed for [T; N] {}
 impl<T: Value, const N: usize> FieldType for [T; N] {
     const TYPE: u32 = T::TYPE;
+    type Setting = [Option<T>; N];
+    const UNSET: [Option<T>; N] = [None; N];
+
+    fn set<R: Record>(hf: &Mod<Init>, id: R::Id, field: Field<R, Self>, setting: [Option<T>; N]) -> Result<(), Error> {
+        for (index, value) in setting.into_iter().enumerate() {
+            if let Some(value) = value {
+                hf.set(id, field.at(index), value)?;
+            }
+        }
+        Ok(())
+    }
 }
 
 /// A named field of a record `R` that holds a `T`.
@@ -176,9 +209,55 @@ macro_rules! records {
                 |record: *const sys::$raw| unsafe { &raw const (*record).$member },
             );
         )*}
-    )*};
+    )*
+
+        /// The fields of a whole record, to set together.
+        ///
+        /// There is a struct for each kind of [`Record`], with an `Option` for each field. What is `None` stays as it is, so
+        /// name the ones to change, and take the rest from the struct's `BASE`:
+        ///
+        /// ```
+        /// use hellforge::fields::settings::WeaponData;
+        ///
+        /// const HANDLING: WeaponData = WeaponData { ergonomics: Some(70.0), sway: Some(0.5), ..WeaponData::BASE };
+        /// ```
+        ///
+        /// A field that is an array has an array of `Option`s: `fire_rate: [None, Some(900.0), None]`.
+        /// [`Mod::set_all`] sets them, and so do the definitions of [new content](crate::content) that have them.
+        pub mod settings {
+            use super::*;
+
+            $(
+                $(#[$doc])*
+                #[derive(Debug, Clone, Copy)]
+                pub struct $name {$(
+                    $(#[$field_doc])*
+                    pub $member: <$type as FieldType>::Setting,
+                )*}
+
+                impl $name {
+                    /// Changes nothing.
+                    pub const BASE: Self = Self { $($member: <$type as FieldType>::UNSET,)* };
+                }
+
+                impl Sealed for $name {}
+                impl Settings<$id> for $name {
+                    fn set(&self, hf: &Mod<Init>, id: $id) -> Result<(), Error> {
+                        $(<$type as FieldType>::set(hf, id, super::$name::$field, self.$member)?;)*
+                        Ok(())
+                    }
+                }
+            )*
+        }
+    };
 }
 use records;
+
+/// The [settings] of a kind of record, which an `Id` finds.
+pub trait Settings<Id>: Sealed + fmt::Debug + Send + Sync {
+    #[doc(hidden)]
+    fn set(&self, hf: &Mod<Init>, id: Id) -> Result<(), Error>;
+}
 
 /// When a change to the running game shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -268,6 +347,21 @@ impl Mod<Init> {
     #[track_caller]
     pub fn set<R: Record, T: Value>(&self, id: R::Id, field: Field<R, T>, value: T) -> Result<(), Error> {
         self.set_field(id, field, value)
+    }
+
+    /// Sets several fields of a record: those that the [`settings`] have a value for.
+    ///
+    /// ```
+    /// # use hellforge::{Error, Init, Mod, fields::settings::WeaponMagazine, id::ResourceId};
+    /// # fn example(hf: &Mod<Init>, gun: ResourceId) -> Result<(), Error> {
+    /// hf.set_all(gun, &WeaponMagazine { capacity: Some(60), max_magazines: Some(8), ..WeaponMagazine::BASE })?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    ///
+    /// Needs mod SDK 6.
+    pub fn set_all<Id>(&self, id: Id, settings: &(impl Settings<Id> + ?Sized)) -> Result<(), Error> {
+        settings.set(self, id)
     }
 
     /// Gives a field, which may be a whole array, the value it has in another record of the same kind.
