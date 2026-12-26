@@ -5,6 +5,7 @@ use proc_macro::TokenStream;
 
 mod entry;
 mod on;
+mod register;
 
 /// Makes the function the mod's entry point, `hellforge_mod_init`.
 ///
@@ -20,7 +21,8 @@ mod on;
 /// ```
 ///
 /// It is a `fn(&Mod<Init>) -> Result<(), E>` for any `E` that implements `Display`. HellForge calls it once, while the
-/// game starts, and then `hellforge` registers the mod's [`on`](macro@on) listeners. When it returns an error or panics,
+/// game starts, and then `hellforge` adds the mod's [`register`](macro@register) content and registers its
+/// [`on`](macro@on) listeners. When it returns an error or panics,
 /// the mod's log says why and HellForge marks the mod as not loaded.
 ///
 /// Use it once, in the mod's own crate. Catching a panic needs the default `panic = "unwind"`: with `"abort"`, a panic
@@ -85,4 +87,36 @@ pub fn mod_entry(arguments: TokenStream, item: TokenStream) -> TokenStream {
 #[proc_macro_attribute]
 pub fn on(arguments: TokenStream, item: TokenStream) -> TokenStream {
     on::expand(arguments.into(), item.into()).unwrap_or_else(syn::Error::into_compile_error).into()
+}
+
+/// Adds a new weapon to the game, or a projectile, damage type, explosion, beam or arc: put it on the `impl` of its
+/// definition, for a type that is a unit struct.
+///
+/// ```
+/// use hellforge::content::{Resource, Unit, WeaponDef};
+/// use hellforge::id::ItemId;
+/// use hellforge::register;
+/// use hellforge::vanilla::item;
+///
+/// struct Rifle;
+///
+/// #[register]
+/// impl WeaponDef for Rifle {
+///     const BASE: ItemId = item::AR23_LIBERATOR;
+///     const UNIT: Resource<Unit> = Resource::new("yourname/your_mod/rifle");
+/// }
+/// # fn main() {}
+/// ```
+///
+/// What the content uses is added with it, and needs no mark of its own.
+///
+/// It is added when the [`mod_entry`](macro@mod_entry) function has returned `Ok`, before the listeners are registered, in
+/// the order of the modules' paths, and by line within a module. So the init function cannot change it: the trait's `tune`
+/// can. If it cannot be added, the mod's log says why and the mod is not loaded. For content that the mod adds only
+/// sometimes, or can do without, call `Mod::add` in the init function instead.
+///
+/// The content of a library crate is found as its listeners are: the mod must refer to the crate.
+#[proc_macro_attribute]
+pub fn register(arguments: TokenStream, item: TokenStream) -> TokenStream {
+    register::expand(arguments.into(), item.into()).unwrap_or_else(syn::Error::into_compile_error).into()
 }

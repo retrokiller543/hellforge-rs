@@ -9,7 +9,8 @@ use crate::{Init, Mod};
 const LOADED: c_int = 0;
 const NOT_LOADED: c_int = 1;
 
-/// Runs a mod's init function for the loader, then registers its `#[on(...)]` listeners: 0 when the mod is loaded.
+/// Runs a mod's init function for the loader, then adds its `#[register]` content and registers its
+/// `#[on(...)]` listeners: 0 when the mod is loaded.
 ///
 /// # Safety
 ///

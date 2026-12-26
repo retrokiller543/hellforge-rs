@@ -18,7 +18,7 @@ use hellforge_sys::{self as sys, HfField, HfLiveValue, HfValue};
 
 use crate::id::*;
 use crate::module::api_fn;
-use crate::{Error, Game, Init, Mod};
+use crate::{Context, Error, Game, Init, Mod};
 
 #[rustfmt::skip]
 mod generated;
@@ -267,11 +267,7 @@ impl Mod<Init> {
     /// Needs mod SDK 6.
     #[track_caller]
     pub fn set<R: Record, T: Value>(&self, id: R::Id, field: Field<R, T>, value: T) -> Result<(), Error> {
-        let set_field = self.require("set_field", 6, api_fn!(self, set_field))?;
-        let (field, value) = (field.to_raw(Location::caller().line()), value.to_raw());
-        // SAFETY: the loader's function, with this mod. It keeps neither pointer.
-        let refused = unsafe { set_field(self.raw().as_ptr(), id.into(), &field, &value) } != 0;
-        if refused { Err(Error::refused(self, "set_field")) } else { Ok(()) }
+        self.set_field(id, field, value)
     }
 
     /// Gives a field, which may be a whole array, the value it has in another record of the same kind.
@@ -284,6 +280,18 @@ impl Mod<Init> {
         // SAFETY: as in `set_field`.
         let refused = unsafe { copy_field(self.raw().as_ptr(), to.into(), from.into(), &field) } != 0;
         if refused { Err(Error::refused(self, "copy_field")) } else { Ok(()) }
+    }
+}
+
+impl<C: Context> Mod<C> {
+    /// What [`Mod::set`] does in init. Outside it, a row of a settings table changes at once, if it is loaded.
+    #[track_caller]
+    pub(crate) fn set_field<R: Record, T: Value>(&self, id: R::Id, field: Field<R, T>, value: T) -> Result<(), Error> {
+        let set_field = self.require("set_field", 6, api_fn!(self, set_field))?;
+        let (field, value) = (field.to_raw(Location::caller().line()), value.to_raw());
+        // SAFETY: the loader's function, with this mod. It keeps neither pointer.
+        let refused = unsafe { set_field(self.raw().as_ptr(), id.into(), &field, &value) } != 0;
+        if refused { Err(Error::refused(self, "set_field")) } else { Ok(()) }
     }
 }
 

@@ -24,6 +24,13 @@ pub enum Error {
         /// same moment, its line can end up here instead. The log has both.
         reason: Option<String>,
     },
+    /// New content has a setting that HellForge would refuse, or change without a word.
+    Invalid {
+        /// The content's name.
+        content: String,
+        /// What is wrong.
+        reason: &'static str,
+    },
 }
 
 impl fmt::Display for Error {
@@ -34,6 +41,7 @@ impl fmt::Display for Error {
             }
             Self::Refused { call, reason: None } => write!(f, "HellForge refused {call}"),
             Self::Refused { call, reason: Some(reason) } => write!(f, "HellForge refused {call}: {reason}"),
+            Self::Invalid { content, reason } => write!(f, "{content:?} cannot be added: {reason}"),
         }
     }
 }

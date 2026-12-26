@@ -1,0 +1,4 @@
+the Liberator Talon is item b30aafe1
+adding damage retrokiller543.talon-liberator:BoltDamage as id 650: a copy of id 108, x1
+adding projectile retrokiller543.talon-liberator:Bolt as type 351: a copy of type 144, its own damage
+adding weapon retrokiller543/talon_liberator/rifle "AR-23T Liberator Talon" (entity b30aafe19a075dd4, loadout id b30aafe1) as a copy of loadout item aa035309, 0 record(s) of its own
