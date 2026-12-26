@@ -4,9 +4,10 @@ use std::any::{TypeId, type_name};
 use std::borrow::Cow;
 
 use super::add::{
-    Fields, Fires, NAME, SetFields, check_capacity, check_code, check_cooldown, check_count, check_editor, check_gun,
-    check_health, check_magazine, check_model, check_mounts, check_name_of, check_payload, check_recoil, check_scale,
-    check_size, check_spray, check_spread, check_status, check_text, check_title, check_weapon,
+    Fields, Fires, NAME, SetFields, check_burst, check_capacity, check_code, check_cooldown, check_count, check_editor,
+    check_flight, check_gun, check_health, check_magazine, check_model, check_mounts, check_name_of, check_payload,
+    check_recoil, check_scale, check_size, check_spray, check_spread, check_status, check_text, check_title,
+    check_turret, check_weapon,
 };
 use super::family::*;
 use super::resource::{UNIT_NAME, check_name};
@@ -1177,6 +1178,147 @@ kind_of! {
     }
 }
 
+kind_of! {
+    Entity EntityDef EntityBuilderOf<EntityKind, EntityKindOf, EntityView>;
+    kind Pelican[name](base: PelicanId);
+    /// A Pelican that comes to a stratagem's beacon, as HellForge gets it.
+    ///
+    /// A type with a [`PelicanDef`] has it, and so does [`PelicanBuilder`]. A type that implements it itself also needs
+    /// [`Entity`] with a [`kind`](Entity::kind) that returns `EntityView::Pelican(self)`: without that, it is added as any
+    /// entity, and these settings are not used.
+    trait Pelican;
+    /// The settings that a Pelican has besides those of every [`EntityDef`].
+    ///
+    /// ```
+    /// # use hellforge::content::PelicanTurretDef;
+    /// use hellforge::content::{EntityDef, Orbit, PelicanDef, Use, kind, own};
+    /// use hellforge::id::{PelicanId, PelicanTurretId};
+    /// use hellforge::vanilla::pelican;
+    ///
+    /// # struct Gatling;
+    /// # impl EntityDef for Gatling { type Kind = kind::PelicanTurret; const BASE: PelicanTurretId = pelican::TURRET; }
+    /// # impl PelicanTurretDef for Gatling {}
+    /// struct Support;
+    ///
+    /// impl EntityDef for Support {
+    ///     type Kind = kind::Pelican;
+    ///     const BASE: PelicanId = pelican::TRANSPORT;
+    /// }
+    ///
+    /// impl PelicanDef for Support {
+    ///     const TURRET: Option<Use<PelicanTurretId>> = Some(own(&Gatling)); // with an `impl PelicanTurretDef for Gatling`
+    ///     const HOLD: Option<f32> = Some(90.0);
+    ///     const ORBIT: Option<Orbit> = Some(Orbit { radius: 40.0, height: 60.0 });
+    ///     const FACE_TARGET: Option<bool> = Some(true);
+    /// }
+    /// ```
+    ///
+    /// Without [`HOLD`](Self::HOLD) it flies as the game's does: it hovers for 6 seconds and leaves. With it, it takes one of
+    /// the 8 places that all mods have together for behaviours of their own. Definitions of one mod with the same flight share
+    /// a place. When HellForge cannot install its behaviours in the game, the Pelican also flies as the game's does.
+    ///
+    /// Needs mod SDK 6.
+    def PelicanDef;
+    /// A [`Pelican`] whose settings are worked out in the init function: `PelicanBuilder::new(name, base)`.
+    builder PelicanBuilder;
+    more PelicanSettings;
+    required {}
+    uses {
+        /// The turret on its chin, which is its mount slot 0. Without one it has its base's.
+        TURRET turret: PelicanTurretId;
+    }
+    settings {
+        /// How many seconds it holds at the beacon before it leaves: above 0, at most 600.
+        HOLD hold: f32;
+        /// How it flies around the beacon while it holds. Without this it hovers in place. It needs [`HOLD`](PelicanDef::HOLD).
+        ORBIT orbit: Orbit;
+        /// Whether it turns toward its turret's target while it holds. It needs [`HOLD`](PelicanDef::HOLD).
+        FACE_TARGET face_target: bool;
+    }
+    check(T) {
+        check_flight(T::HOLD, T::ORBIT, T::FACE_TARGET);
+        check_turret(T::TURRET.is_some(), T::MOUNTS);
+    }
+}
+
+kind_of! {
+    Entity EntityDef EntityBuilderOf<EntityKind, EntityKindOf, EntityView>;
+    kind PelicanTurret[name](base: PelicanTurretId);
+    /// The turret on a Pelican's chin, as HellForge gets it.
+    ///
+    /// A type with a [`PelicanTurretDef`] has it, and so does [`PelicanTurretBuilder`]. A type that implements it itself also
+    /// needs [`Entity`] with a [`kind`](Entity::kind) that returns `EntityView::PelicanTurret(self)`: without that, it is
+    /// added as any entity, and these settings are not used.
+    trait PelicanTurret;
+    /// The settings that the turret on a Pelican's chin has besides those of every [`EntityDef`].
+    ///
+    /// ```
+    /// use hellforge::content::{Burst, EntityDef, PelicanTurretDef, kind};
+    /// use hellforge::id::{PelicanTurretId, TagId};
+    /// use hellforge::vanilla::{pelican, tag};
+    ///
+    /// struct Gatling;
+    ///
+    /// impl EntityDef for Gatling {
+    ///     type Kind = kind::PelicanTurret;
+    ///     const BASE: PelicanTurretId = pelican::TURRET;
+    ///     const REMOVE_TAGS: Option<&'static [TagId]> = Some(&[tag::NO_KILL_CREDIT]); // its kills count for the players
+    /// }
+    ///
+    /// impl PelicanTurretDef for Gatling {
+    ///     const FIRE_RATE: Option<f32> = Some(1600.0);
+    ///     const MAGAZINE: Option<u32> = Some(2000);
+    ///     const RESERVE_ROUNDS: Option<u32> = Some(2000);
+    ///     const BURST: Option<Burst> = Some(Burst::WhileTargeting);
+    /// }
+    /// ```
+    ///
+    /// With [`BURST`](Self::BURST), [`RESERVE_ROUNDS`](Self::RESERVE_ROUNDS) or [`AIM_HEIGHT`](Self::AIM_HEIGHT), HellForge
+    /// chooses its targets: only what it sees and can hurt. It then takes one of the 8 places that all mods have together for
+    /// behaviours of their own, which definitions of one mod with the same three share.
+    ///
+    /// A setting that is also in one of the groups of fields does not build. Needs mod SDK 6.
+    def PelicanTurretDef;
+    /// A [`PelicanTurret`] whose settings are worked out in the init function: `PelicanTurretBuilder::new(name, base)`.
+    builder PelicanTurretBuilder;
+    more PelicanTurretSettings;
+    required {}
+    uses {
+        /// What it fires.
+        PROJECTILE projectile: ProjectileId;
+    }
+    settings {
+        /// How many rounds a minute it fires.
+        FIRE_RATE fire_rate: f32;
+        /// How many rounds its magazine has: 1 to 2047. It never reloads.
+        MAGAZINE magazine: u32;
+        /// How many rounds it has besides its magazine, which they fill up again: at most 100000.
+        RESERVE_ROUNDS reserve_rounds: u32;
+        /// How long it fires at a time.
+        BURST burst: Burst;
+        /// How far above its target's feet it aims, in metres: above 0, at most 5. Without this it aims where the game does.
+        /// From high up, that can go over the target.
+        AIM_HEIGHT aim_height: f32;
+        /// How far its shots spread, in thousandths of a radian from side to side and from top to bottom.
+        SPREAD spread: f32;
+        /// All four of its recoil fields: 0 for no recoil.
+        RECOIL recoil: f32;
+        /// More about its gun.
+        GUN gun: settings::ProjectileWeapon;
+        /// More about its magazine.
+        MAGAZINE_FIELDS magazine_fields: settings::WeaponMagazine;
+        /// More about how it handles.
+        HANDLING handling: settings::WeaponData;
+    }
+    check(T) {
+        check_gun(T::PROJECTILE.is_some(), T::FIRE_RATE.is_some(), T::GUN);
+        check_magazine(T::PROJECTILE.is_some(), T::MAGAZINE, T::MAGAZINE_FIELDS);
+        check_spread(T::SPREAD.is_some(), T::HANDLING);
+        check_recoil(T::RECOIL.is_some(), T::HANDLING);
+        check_burst(T::BURST, T::RESERVE_ROUNDS, T::AIM_HEIGHT);
+    }
+}
+
 content! {
     /// A stratagem, as HellForge gets it.
     ///
@@ -1337,6 +1479,65 @@ kind_of! {
         SENTRY sentry: Use<SentryId>;
     }
     uses {}
+    settings {}
+    check(T) { check_payload(T::PAYLOAD.is_some()); }
+}
+
+kind_of! {
+    Stratagem StratagemDef StratagemBuilderOf<StratagemKind, StratagemKindOf, StratagemView>;
+    kind Pelican[name](base: StratagemId);
+    /// A stratagem that calls in a Pelican, as HellForge gets it.
+    ///
+    /// A type with a [`PelicanStratagemDef`] has it, and so does [`PelicanStratagemBuilder`]. A type that implements it
+    /// itself also needs [`Stratagem`] with a [`kind`](Stratagem::kind) that returns `StratagemView::Pelican(self)`: without
+    /// that, it is added as any stratagem, and calls in what its base does.
+    trait PelicanStratagem;
+    /// The settings that a stratagem for a Pelican has besides those of every [`StratagemDef`].
+    ///
+    /// ```
+    /// # use hellforge::content::{EntityDef, PelicanDef};
+    /// use hellforge::content::{Beacon, Category, PelicanStratagemDef, StratagemDef, Traits, Use, kind, own};
+    /// use hellforge::id::{PelicanId, StratagemId};
+    /// use hellforge::register;
+    /// use hellforge::vanilla::stratagem;
+    ///
+    /// # struct Support;
+    /// # impl EntityDef for Support { type Kind = kind::Pelican; const BASE: PelicanId = hellforge::vanilla::pelican::TRANSPORT; }
+    /// # impl PelicanDef for Support {}
+    /// struct CallSupport;
+    ///
+    /// #[register]
+    /// impl StratagemDef for CallSupport {
+    ///     type Kind = kind::Pelican;
+    ///     const NAME: &'static str = "pelican_support";
+    ///     const BASE: StratagemId = stratagem::EXO45_PATRIOT;
+    ///     const CATEGORY: Option<Category> = Some(Category::Offensive);
+    ///     const BEACON: Option<Beacon> = Some(Beacon::Red);
+    ///     const TRAITS: Option<Traits> = Some(Traits::CROWD_CONTROL);
+    /// }
+    ///
+    /// impl PelicanStratagemDef for CallSupport {
+    ///     const PELICAN: Use<PelicanId> = own(&Support); // with an `impl PelicanDef for Support`
+    /// }
+    /// # fn main() {}
+    /// ```
+    ///
+    /// Its base is one that a Pelican delivers, such as
+    /// [`EXO45_PATRIOT`](crate::vanilla::stratagem::EXO45_PATRIOT). That is a vehicle, of which a loadout has one, so set
+    /// [`TRAITS`](StratagemDef::TRAITS) for one that is not.
+    def PelicanStratagemDef;
+    /// A [`PelicanStratagem`] whose settings are worked out in the init function:
+    /// `PelicanStratagemBuilder::new(name, base, pelican)`.
+    builder PelicanStratagemBuilder;
+    more PelicanStratagemSettings;
+    required {
+        /// The Pelican it calls in.
+        PELICAN pelican: Use<PelicanId>;
+    }
+    uses {
+        /// What the Pelican delivers. Without this it is nothing.
+        CARGO cargo: ResourceId;
+    }
     settings {}
     check(T) { check_payload(T::PAYLOAD.is_some()); }
 }

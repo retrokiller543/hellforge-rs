@@ -3,7 +3,10 @@
 use std::fmt::Debug;
 
 use super::kinds::{EntityBuilderOf, StratagemBuilderOf, WeaponBuilderOf};
-use super::{ArcWeapon, BeamWeapon, Gun, MeleeWeapon, Sentry, SentryStratagem, SprayWeapon, Throwable};
+use super::{
+    ArcWeapon, BeamWeapon, Gun, MeleeWeapon, Pelican, PelicanStratagem, PelicanTurret, Sentry, SentryStratagem,
+    SprayWeapon, Throwable,
+};
 use crate::id::*;
 
 /// What a definition is: `type Kind = kind::Sentry;`.
@@ -20,6 +23,17 @@ pub mod kind {
     /// [`SentryStratagemDef`](crate::content::SentryStratagemDef).
     #[derive(Debug, Clone, Copy)]
     pub enum Sentry {}
+
+    /// A Pelican, or a stratagem that calls one in.
+    ///
+    /// An entity of this kind implements [`PelicanDef`](crate::content::PelicanDef), and a stratagem
+    /// [`PelicanStratagemDef`](crate::content::PelicanStratagemDef).
+    #[derive(Debug, Clone, Copy)]
+    pub enum Pelican {}
+
+    /// The turret on a Pelican's chin. It implements [`PelicanTurretDef`](crate::content::PelicanTurretDef).
+    #[derive(Debug, Clone, Copy)]
+    pub enum PelicanTurret {}
 
     /// A weapon that fires projectiles. It implements [`GunDef`](crate::content::GunDef).
     #[derive(Debug, Clone, Copy)]
@@ -108,6 +122,10 @@ pub enum EntityView<'a> {
     Any,
     /// A sentry.
     Sentry(&'a dyn Sentry),
+    /// A Pelican.
+    Pelican(&'a dyn Pelican),
+    /// The turret on a Pelican's chin.
+    PelicanTurret(&'a dyn PelicanTurret),
 }
 
 /// A kind of stratagem, from [`kind`].
@@ -135,6 +153,8 @@ pub enum StratagemView<'a> {
     Any,
     /// One that calls in a sentry.
     Sentry(&'a dyn SentryStratagem),
+    /// One that calls in a Pelican.
+    Pelican(&'a dyn PelicanStratagem),
 }
 
 impl WeaponKind for kind::Any {

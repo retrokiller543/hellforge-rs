@@ -40,6 +40,10 @@ ids! {
     /// It is the [`ResourceId`] of what is known to be one. HellForge has no list of them, so another of the game's can be
     /// tried with `SentryId(entity::....0)`.
     SentryId(u64), "{:016x}";
+    /// A Pelican that comes to a stratagem's beacon: one of [`vanilla::pelican`](crate::vanilla::pelican), or a mod's.
+    PelicanId(u64), "{:016x}";
+    /// The turret on a Pelican's chin: one of [`vanilla::pelican`](crate::vanilla::pelican), or a mod's.
+    PelicanTurretId(u64), "{:016x}";
     /// A tag of an entity, such as [`HF_TAG_NO_KILL_CREDIT`](sys::HF_TAG_NO_KILL_CREDIT).
     TagId(u64), "{:016x}";
     /// A player, for as long as they are in the session.
@@ -95,11 +99,17 @@ impl ResourceId {
     }
 }
 
-impl From<SentryId> for ResourceId {
-    fn from(id: SentryId) -> Self {
-        Self(id.0)
-    }
+/// The ids of a kind of entity, each of which is also the [`ResourceId`] of the entity.
+macro_rules! kinds_of_entity {
+    ($($id:ident)*) => {$(
+        impl From<$id> for ResourceId {
+            fn from(id: $id) -> Self {
+                Self(id.0)
+            }
+        }
+    )*};
 }
+kinds_of_entity!(SentryId PelicanId PelicanTurretId);
 
 impl PeerId {
     pub(crate) fn new(id: u64) -> Option<Self> {

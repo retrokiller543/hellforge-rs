@@ -28,6 +28,12 @@ const KINDS: [(&str, &str, &str, &str); 10] = [
 const SENTRIES: [(&str, &str); 2] =
     [("AMG43_MACHINE_GUN", "HF_ENTITY_AMG43_MACHINE_GUN_SENTRY"), ("AG16_GATLING", "HF_ENTITY_GATLING_SENTRY")];
 
+/// What HellForge's two behaviours are for: the constants' names here, their types, and their names in the SDK.
+const PELICANS: [(&str, &str, &str); 2] = [
+    ("TRANSPORT", "PelicanId", "HF_ENTITY_PELICAN_TRANSPORT"),
+    ("TURRET", "PelicanTurretId", "HF_ENTITY_PELICAN_TURRET"),
+];
+
 /// Reads lines of the headers such as `#define HF_ITEM_LAS16_SICKLE 0x6AF4EC48u /* LAS-16 Sickle */`.
 pub fn generate(headers: &[&str]) -> Result<String> {
     let mut out = String::from(
@@ -65,6 +71,14 @@ pub fn generate(headers: &[&str]) -> Result<String> {
     for (name, constant) in SENTRIES {
         writeln!(out, "    #[doc = \"[`{constant}`](sys::{constant})\"]")?;
         writeln!(out, "    pub const {name}: SentryId = SentryId(sys::{constant});")?;
+    }
+    out.push_str(
+        "}\n\n/// The Pelican that a stratagem calls in, and the turret on its chin.\npub mod pelican {\n    \
+         use crate::{id::{PelicanId, PelicanTurretId}, sys};\n\n",
+    );
+    for (name, id, constant) in PELICANS {
+        writeln!(out, "    #[doc = \"[`{constant}`](sys::{constant})\"]")?;
+        writeln!(out, "    pub const {name}: {id} = {id}(sys::{constant});")?;
     }
     out.push_str("}\n");
     Ok(out)

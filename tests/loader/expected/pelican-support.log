@@ -1,0 +1,6 @@
+adding projectile retrokiller543.pelican-support:Round as type 351: a copy of type 275
+adding behaviour 694: 645 firing while it has an aimed target
+adding entity retrokiller543.pelican-support:Gatling (7083fb2c4f0fb8e1) as a copy of 8365609b35ef6672 with records of its own in every component
+adding behaviour 695: 667 holding 90 s, orbit 40 m at 60 m, facing its turret's target
+adding entity retrokiller543.pelican-support:Support (7b20208861fdb1bc) as a copy of 75be82ed8592a6b3, 0 record(s) of its own
+adding stratagem retrokiller543.pelican-support:pelican_gatling_support as type 150 (stable id d92ddbd6, item 1c2cf586): a copy of type 27

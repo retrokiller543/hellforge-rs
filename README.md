@@ -92,7 +92,8 @@ impl SentryStratagemDef for CallHeavySentry {
 }
 ```
 
-`examples/heavy-sentry` is the whole of it. Entities and stratagems of any other kind have `type Kind = kind::Any;`.
+`examples/heavy-sentry` is the whole of it. `examples/pelican-support` calls in a Pelican with a turret of its own. Entities and
+stratagems of any other kind have `type Kind = kind::Any;`.
 
 ## What is where
 
@@ -106,6 +107,7 @@ impl SentryStratagemDef for CallHeavySentry {
 | `examples/game-data` | changes a weapon's magazine and rate of fire |
 | `examples/talon-liberator` | adds a weapon with its own projectile and damage type |
 | `examples/heavy-sentry` | adds a sentry with its own projectile, and the stratagem that calls it in |
+| `examples/pelican-support` | adds a Pelican that circles the beacon with its own turret, and the stratagem that calls it in |
 | `tests/library` | a library crate with a listener, for the tests |
 | `tests/loader` | loads a mod through HellForge's real mod loader and plays it a short mission, without the game |
 

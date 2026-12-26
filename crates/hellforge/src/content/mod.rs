@@ -119,6 +119,8 @@
 //! # fn main() {}
 //! ```
 //!
+//! A Pelican has a [`PelicanDef`], and its turret a [`PelicanTurretDef`]. A [`PelicanStratagemDef`] calls it in.
+//!
 //! What has no kind of its own yet is of [`kind::Any`]. Such an entity sets the fields of its components in
 //! [`EntityDef::FIELDS`] or [`EntityDef::tune`], and such a stratagem has a [`PAYLOAD`](StratagemDef::PAYLOAD).
 //!
@@ -190,13 +192,15 @@ pub use kinds::{
     Arc, ArcBuilder, ArcDef, ArcWeapon, ArcWeaponBuilder, ArcWeaponDef, Beam, BeamBuilder, BeamDef, BeamWeapon,
     BeamWeaponBuilder, BeamWeaponDef, Damage, DamageBuilder, DamageDef, Entity, EntityBuilder, EntityBuilderOf,
     EntityDef, Explosion, ExplosionBuilder, ExplosionDef, Gun, GunBuilder, GunDef, Heading, HeadingBuilder, HeadingDef,
-    MeleeWeapon, MeleeWeaponBuilder, MeleeWeaponDef, Projectile, ProjectileBuilder, ProjectileDef, Sentry,
-    SentryBuilder, SentryDef, SentryStratagem, SentryStratagemBuilder, SentryStratagemDef, SprayWeapon,
-    SprayWeaponBuilder, SprayWeaponDef, Stratagem, StratagemBuilder, StratagemBuilderOf, StratagemDef, Throwable,
-    ThrowableBuilder, ThrowableDef, Weapon, WeaponBuilder, WeaponBuilderOf, WeaponDef,
+    MeleeWeapon, MeleeWeaponBuilder, MeleeWeaponDef, Pelican, PelicanBuilder, PelicanDef, PelicanStratagem,
+    PelicanStratagemBuilder, PelicanStratagemDef, PelicanTurret, PelicanTurretBuilder, PelicanTurretDef, Projectile,
+    ProjectileBuilder, ProjectileDef, Sentry, SentryBuilder, SentryDef, SentryStratagem, SentryStratagemBuilder,
+    SentryStratagemDef, SprayWeapon, SprayWeaponBuilder, SprayWeaponDef, Stratagem, StratagemBuilder,
+    StratagemBuilderOf, StratagemDef, Throwable, ThrowableBuilder, ThrowableDef, Weapon, WeaponBuilder,
+    WeaponBuilderOf, WeaponDef,
 };
 pub use resource::{Icon, Material, Other, Particles, Resource, SoundBank, Texture, Unit};
-pub use values::{Beacon, Category, Direction, EditorEntity, Mount, Package, Payload, Traits, Uses};
+pub use values::{Beacon, Burst, Category, Direction, EditorEntity, Mount, Orbit, Package, Payload, Traits, Uses};
 
 /// Which damage type, projectile, entity or other content something uses.
 ///
@@ -353,10 +357,20 @@ kinds! {
     Heading HeadingDef heading(HeadingId);
 }
 
-impl<T: SentryDef> Definition<SentryId> for T {
-    fn define(&self, hf: &Mod<Init>) -> Result<SentryId, Error> {
-        Content::<ResourceId>::add_to(self, hf).map(|id| SentryId(id.0))
-    }
+/// Makes a kind of entity a definition of its own id too.
+macro_rules! kinds_of_entity {
+    ($($def:ident($id:ident);)*) => {$(
+        impl<T: $def> Definition<$id> for T {
+            fn define(&self, hf: &Mod<Init>) -> Result<$id, Error> {
+                Content::<ResourceId>::add_to(self, hf).map(|id| $id(id.0))
+            }
+        }
+    )*};
+}
+kinds_of_entity! {
+    SentryDef(SentryId);
+    PelicanDef(PelicanId);
+    PelicanTurretDef(PelicanTurretId);
 }
 
 /// The mod, the type of a definition, and which of its kinds. A process has one mod for each copy of this crate, but for
@@ -431,15 +445,15 @@ impl Mod<Init> {
 
     /// Makes an entity fire this projectile: its gun, and every round of its magazine.
     ///
-    /// It is for the [`tune`](EntityDef::tune) of an entity of [`kind::Any`]. A [sentry](SentryDef) has a setting for it,
-    /// and so does a [weapon](WeaponDef). Needs mod SDK 6.
+    /// It is for the [`tune`](EntityDef::tune) of an entity of [`kind::Any`]. A [sentry](SentryDef), a
+    /// [Pelican's turret](PelicanTurretDef) and a [weapon](WeaponDef) have a setting for it. Needs mod SDK 6.
     ///
     /// ```
     /// # use hellforge::{content::*, id::*, vanilla::*, Error, Init, Mod};
     /// struct Turret;
     /// impl EntityDef for Turret {
     ///     type Kind = kind::Any;
-    ///     const BASE: ResourceId = entity::PELICAN_TURRET;
+    ///     const BASE: ResourceId = entity::GATLING_SENTRY;
     ///
     ///     fn tune(hf: &Mod<Init>, entity: ResourceId) -> Result<(), Error> {
     ///         hf.set_projectile(entity, projectile::LAS58_TALON)
