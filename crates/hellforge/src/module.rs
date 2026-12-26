@@ -1,11 +1,15 @@
 use std::borrow::Cow;
 use std::ffi::{CStr, CString, c_char};
 use std::fmt::{self, Display};
+use std::marker::PhantomData;
 use std::mem::offset_of;
 use std::path::PathBuf;
 use std::ptr::NonNull;
+use std::sync::{Mutex, PoisonError};
 
 use hellforge_sys::{HfApi, HfMod};
+
+use crate::{Context, Init};
 
 pub(crate) type LogFn = unsafe extern "C" fn(*mut HfMod, *const c_char, ...);
 type BuildIdFn = unsafe extern "C" fn() -> *const c_char;
@@ -14,7 +18,7 @@ type ModTextFn = unsafe extern "C" fn(*mut HfMod) -> *const c_char;
 /// A function of the loader's table, or `None` when this loader's table ends before it.
 macro_rules! api_fn {
     ($hf:expr, $field:ident) => {{
-        let hf: &$crate::Mod = $hf;
+        let hf: &$crate::Mod<_> = $hf;
         if hf.has_field(::std::mem::offset_of!(::hellforge_sys::HfApi, $field)) {
             // SAFETY: the field is within the table, which lasts for the session.
             unsafe { (*hf.api().as_ptr()).$field }
@@ -27,9 +31,10 @@ pub(crate) use api_fn;
 
 /// This mod, as HellForge knows it.
 ///
-/// It is lent to the mod's code for the length of a call, and stays on that call's thread. The init function and every
-/// listener get one.
-pub struct Mod {
+/// It is lent to the mod's code for the length of a call, and stays on that call's thread. `C` says where that code runs,
+/// and so what it can do: [`Init`] for the init function, [`Game`](crate::Game) for code on the game's thread, and
+/// [`Loader`](crate::Loader) for listeners of load events. A function that takes any of them is generic over [`Context`].
+pub struct Mod<C: Context> {
     raw: NonNull<HfMod>,
     api: NonNull<HfApi>,
     api_size: usize,
@@ -38,15 +43,16 @@ pub struct Mod {
     build_id: BuildIdFn,
     mod_id: ModTextFn,
     mod_folder: ModTextFn,
+    context: PhantomData<C>,
 }
 
-impl Mod {
+impl Mod<Init> {
     /// Takes the loader's pointers, or `None` when they are null or the table lacks what every SDK version has.
     ///
     /// # Safety
     ///
     /// `api` is null, or points to a table of at least its own `size` bytes whose functions are the SDK's. `raw` is
-    /// null, or the mod the loader is calling. Both stay valid for as long as the `Mod` is used, on the thread the
+    /// null, or the mod whose init function the loader is calling. Both stay valid for as long as the `Mod` is used, on the thread the
     /// loader called.
     pub(crate) unsafe fn from_raw(api: *const HfApi, raw: *mut HfMod) -> Option<Self> {
         let raw = NonNull::new(raw)?;
@@ -70,14 +76,22 @@ impl Mod {
             build_id: build_id?,
             mod_id: mod_id?,
             mod_folder: mod_folder?,
+            context: PhantomData,
         })
     }
 
     /// The same mod, for a listener to keep. HellForge's pointers last for the session.
-    pub(crate) fn duplicate(&self) -> Self {
-        Self { ..*self }
+    ///
+    /// # Safety
+    ///
+    /// What only a `Mod<C>` can do is used only where `C` says, on the thread that calls the listener.
+    pub(crate) unsafe fn for_listener<C: Context>(&self) -> Mod<C> {
+        let Self { raw, api, api_size, sdk_version, log, build_id, mod_id, mod_folder, context: _ } = *self;
+        Mod { raw, api, api_size, sdk_version, log, build_id, mod_id, mod_folder, context: PhantomData }
     }
+}
 
+impl<C: Context> Mod<C> {
     pub(crate) fn raw(&self) -> NonNull<HfMod> {
         self.raw
     }
@@ -93,12 +107,13 @@ impl Mod {
 
     /// Writes to the mod's own log, `mod-<id>.log` in the session's log folder.
     ///
-    /// The `log` macros write there too, with a level and from any thread ([Logging](crate#logging)).
+    /// The line is written before this returns, so it may come before one a logging macro queued just earlier. In code that
+    /// runs often, use those macros: they do not wait for the disk ([Logging](crate#logging)).
     ///
     /// Each line of the message is a line of the log, which HellForge cuts at about 1,000 bytes.
     ///
     /// ```
-    /// # fn example(hf: &hellforge::Mod) {
+    /// # fn example(hf: &hellforge::Mod<hellforge::Init>) {
     /// hf.log("loaded");
     /// hf.log(format_args!("game build {}", hf.game_build()));
     /// # }
@@ -138,7 +153,7 @@ impl Mod {
     }
 }
 
-impl fmt::Debug for Mod {
+impl<C: Context> fmt::Debug for Mod<C> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Mod").field("id", &self.id()).field("sdk_version", &self.sdk_version).finish_non_exhaustive()
     }
@@ -151,13 +166,38 @@ impl fmt::Debug for Mod {
 /// `log` is the loader's log function and `raw` one of its mods. Any thread may call it (HellForge's
 /// docs/modding/hooks.md, "Threads").
 pub(crate) unsafe fn write_log(log: LogFn, raw: *mut HfMod, message: impl Display) {
-    for line in message.to_string().lines() {
+    /// The loader counts on Windows to append each line whole. Wine does not: of two lines written at the same moment,
+    /// one can overwrite the other.
+    static WRITING: Mutex<()> = Mutex::new(());
+
+    // Formatted before the lock: it runs the mod's code.
+    let message = message.to_string();
+    // While the process exits, this is the only thread, and an ended one may have held the lock.
+    let _writing = (!process_is_exiting()).then(|| WRITING.lock().unwrap_or_else(PoisonError::into_inner));
+    for line in message.lines() {
         // C text ends at the first NUL.
         let line = CString::new(line.replace('\0', "\u{FFFD}")).expect("the NULs are replaced");
         // SAFETY: a printf-style function, called with its mod and the one string its format asks for. The message is
         // never the format, so a `%` in it is only text.
         unsafe { log(raw, c"%s".as_ptr(), line.as_ptr()) }
     }
+}
+
+/// Whether the game is quitting by itself, with every other thread already ended.
+#[cfg(windows)]
+pub(crate) fn process_is_exiting() -> bool {
+    #[link(name = "ntdll")]
+    unsafe extern "system" {
+        fn RtlDllShutdownInProgress() -> u8;
+    }
+    // SAFETY: it only reads a flag.
+    unsafe { RtlDllShutdownInProgress() != 0 }
+}
+
+/// For the tests on other systems.
+#[cfg(not(windows))]
+pub(crate) fn process_is_exiting() -> bool {
+    false
 }
 
 /// The loader's UTF-8 text; empty for null.

@@ -2,12 +2,12 @@
 //!
 //! A mod is a `cdylib` crate with one entry point:
 //!
-#![cfg_attr(feature = "log", doc = "```")]
-#![cfg_attr(not(feature = "log"), doc = "```ignore")]
-//! use hellforge::{Mod, Result, log};
+#![cfg_attr(feature = "tracing", doc = "```")]
+#![cfg_attr(not(feature = "tracing"), doc = "```ignore")]
+//! use hellforge::{Init, Mod, Result, tracing};
 //!
-//! fn init(hf: &Mod) -> Result {
-//!     log::info!("Hello from Rust, on game build {}!", hf.game_build());
+//! fn init(hf: &Mod<Init>) -> Result {
+//!     tracing::info!("Hello from Rust, on game build {}!", hf.game_build());
 //!     Ok(())
 //! }
 //!
@@ -15,19 +15,30 @@
 //! # fn main() {}
 //! ```
 //!
-//! It reacts to the game with [listeners](Mod#listeners), such as [`Mod::on_kill`].
+//! It reacts to the game with [listeners](Mod#listeners), such as [`Mod::on_kill`], and changes the game's data through
+//! its [named fields](fields), with the same `set` on a `Mod<Init>`, for [what the game loads](Mod#game-data), and
+//! on a `Mod<Game>`, for [what is running](Mod#live-game-data).
+//!
+//! What can be called depends on when and where the code runs, and the compiler checks it: the init function gets a
+//! `Mod<`[`Init`]`>`, code on the game's own thread a `Mod<`[`Game`]`>`, and listeners of load events a
+//! `Mod<`[`Loader`]`>`. A function that takes any of them is generic over [`Context`]. Code elsewhere reaches the game's
+//! thread through a [`GameQueue`].
 //!
 //! # Logging
 //!
-//! The [`log`] macros write to the mod's own log, `mod-<id>.log` in the session's log folder, from any thread. They work
+//! `tracing`'s macros write to the mod's own log, `mod-<id>.log` in the session's log folder, from any thread, with their
+//! fields and the spans they are in. The [`log`] crate's macros do too, so a dependency that uses them is heard. Both work
 //! from the start of the init function, at [`Info`](log::LevelFilter::Info) and above. Call [`log::set_max_level`] in
-//! init for another level. Each record is a write to a file, so do not log on every frame.
+//! init for another level, which holds for both.
 //!
-//! With the `tracing` feature, `tracing`'s macros do the same, with their fields and the spans they are in. `log`'s macros
-//! still work, so a dependency that uses them is heard too, and [`log::set_max_level`] sets the level of both.
+//! A macro only queues its line, and a background thread (`tracing-appender`'s) writes it, so the game does not wait for
+//! the disk. When the launcher stops the session, the queue is written out first. Lines still queued when the game
+//! crashes or quits by itself are lost. That is the last few at most, unless the mod logs faster than the disk writes.
+//! [`Mod::log`] writes at once.
 //!
-//! A mod that installs a logger or subscriber of its own turns these features off (`default-features = false`), since a
-//! program has one of each. That is one for each mod: every DLL has its own.
+//! For a smaller DLL with only the `log` macros, use `default-features = false, features = ["log"]`. A mod that installs a
+//! logger or subscriber of its own uses neither feature, since a program has one of each. That is one for each mod: every
+//! DLL has its own.
 //!
 //! # Building
 //!
@@ -35,16 +46,23 @@
 //! `examples/hello-world` in the repository is a whole mod.
 #![warn(missing_docs)]
 
+mod context;
 mod entry;
+mod error;
 pub mod event;
+pub mod fields;
+pub mod id;
 mod listen;
 #[cfg(feature = "log")]
 mod logger;
 mod module;
 mod panics;
+mod queue;
 
-pub use listen::ListenError;
+pub use context::{Context, Game, Init, Loader, Session};
+pub use error::Error;
 pub use module::Mod;
+pub use queue::GameQueue;
 
 #[cfg(feature = "log")]
 pub use log;

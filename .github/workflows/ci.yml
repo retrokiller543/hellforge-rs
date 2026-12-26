@@ -25,7 +25,8 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
       - run: cargo test --workspace --all-features --locked
-      - run: cargo test --package hellforge --locked
+      - run: cargo clippy --package hellforge --all-targets --no-default-features --features log --locked -- -D warnings
+      - run: cargo test --package hellforge --no-default-features --features log --locked
       - run: cargo clippy --package hellforge --no-default-features --locked -- -D warnings
       - run: cargo test --package hellforge --no-default-features --locked
       - run: cargo xtask generate --check
@@ -38,7 +39,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       - run: cargo test --locked --package hellforge-sys --package hellforge
-      - run: cargo build --locked --release --target x86_64-pc-windows-msvc --package hello-world --package event-log
+      - run: cargo build --locked --release --target x86_64-pc-windows-msvc --package hello-world --package event-log --package game-data
 
   loader:
     runs-on: ubuntu-24.04
@@ -47,6 +48,6 @@ jobs:
       - run: rustup toolchain install stable --profile minimal --target x86_64-pc-windows-gnu && rustup default stable
       - run: sudo apt-get update && sudo apt-get install --yes gcc-mingw-w64-x86-64 clang lld wine64 wine
       - run: pip download ziglang==0.17.0 --no-deps --dest "$RUNNER_TEMP" && unzip -q "$RUNNER_TEMP"/ziglang-*.whl -d "$RUNNER_TEMP/zig" && chmod +x "$RUNNER_TEMP/zig/ziglang/zig"
-      - run: scripts/loader-test.sh hello-world && scripts/loader-test.sh event-log
+      - run: scripts/loader-test.sh hello-world && scripts/loader-test.sh event-log && scripts/loader-test.sh game-data
         env:
           ZIG: ${{ runner.temp }}/zig/ziglang/zig

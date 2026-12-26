@@ -12,6 +12,7 @@ publish = false
 [workspace.dependencies]
 log = { version = "0.4", features = ["std"] }
 tracing = "0.1"
+tracing-appender = "0.2"
 tracing-log = { version = "0.2", default-features = false, features = ["log-tracer", "std"] }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std", "tracing-log"] }
 hellforge = { path = "crates/hellforge" }
