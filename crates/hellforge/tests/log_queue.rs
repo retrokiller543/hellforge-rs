@@ -92,11 +92,16 @@ fn lines_are_queued_and_written_in_time() {
     for i in 1..=8192 + 5 {
         log::info!(target: "a", "{i}");
     }
+    // An error finds room even then.
+    let error = std::thread::spawn(|| log::error!(target: "a", "bad"));
+    std::thread::sleep(Duration::from_millis(50));
     assert_eq!(lines(), [""; 0]);
     drop(disk);
-    wait_until(|| LOG.lock().unwrap().len() == 8192 + 2);
+    error.join().unwrap();
+    wait_until(|| LOG.lock().unwrap().len() == 8192 + 3);
     let mut expected: Vec<_> = (0..=8192).map(|i| format!(" INFO a: {i}")).collect();
     expected.push(" WARN hellforge: 5 messages were dropped: too many at once".to_owned());
+    expected.push("ERROR a: bad".to_owned());
     assert_eq!(lines(), expected);
 
     // An error is written when its macro returns, with what came before it, whichever thread writes that.

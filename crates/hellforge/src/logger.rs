@@ -40,9 +40,10 @@ struct Queue {
 }
 
 impl Queue {
-    /// Whether the thread pool must be asked to write.
-    fn push(&mut self, message: String) -> bool {
-        if self.messages.len() >= CAPACITY {
+    /// Queues the message, an urgent one also when the queue is full. Returns whether the thread pool must be asked to
+    /// write.
+    fn push(&mut self, message: String, urgent: bool) -> bool {
+        if self.messages.len() >= CAPACITY && !urgent {
             self.dropped += 1;
         } else {
             if let Some(notice) = self.dropped_notice() {
@@ -95,7 +96,7 @@ fn log_message(message: impl Display, urgent: bool) {
     }
     // Formatted before the lock: it runs the mod's code.
     let message = message.to_string();
-    let schedule = lock(&QUEUE).push(message);
+    let schedule = lock(&QUEUE).push(message, urgent);
     if urgent || (schedule && !pool::submit(write_queue)) {
         flush();
     }
