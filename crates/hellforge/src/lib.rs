@@ -14,13 +14,19 @@
 //! # fn main() {}
 //! ```
 //!
+//! It reacts to the game with [listeners](Mod#listeners), such as [`Mod::on_kill`].
+//!
 //! HellForge only compiles C and C++ itself, so a Rust mod ships its DLL and says `"prebuilt": true` in its manifest.
 //! `examples/hello-world` in the repository is a whole mod.
 #![warn(missing_docs)]
 
 mod entry;
+pub mod event;
+mod listen;
 mod module;
+mod panics;
 
+pub use listen::ListenError;
 pub use module::Mod;
 
 /// The raw bindings, for what this crate does not cover yet.
