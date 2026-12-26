@@ -1,0 +1,10 @@
+the game's code is loaded
+the game's entities are ready
+state: None -> Ship
+state: Ship -> Mission
+the mission starts
+kill 1: 77 by 5 (Projectile)
+kill 2: 78 (OverTime)
+state: Mission -> Ship
+the mission is over: 2 kills
+the session is over

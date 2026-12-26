@@ -2,7 +2,8 @@
 //!
 //! A mod is a `cdylib` crate with one entry point:
 //!
-//! ```
+#![cfg_attr(feature = "log", doc = "```")]
+#![cfg_attr(not(feature = "log"), doc = "```ignore")]
 //! use hellforge::{Mod, Result, log};
 //!
 //! fn init(hf: &Mod) -> Result {
@@ -13,6 +14,8 @@
 //! hellforge::entry!(init);
 //! # fn main() {}
 //! ```
+//!
+//! It reacts to the game with [listeners](Mod#listeners), such as [`Mod::on_kill`].
 //!
 //! # Logging
 //!
@@ -33,10 +36,14 @@
 #![warn(missing_docs)]
 
 mod entry;
+pub mod event;
+mod listen;
 #[cfg(feature = "log")]
 mod logger;
 mod module;
+mod panics;
 
+pub use listen::ListenError;
 pub use module::Mod;
 
 #[cfg(feature = "log")]

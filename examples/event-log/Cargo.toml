@@ -1,0 +1,16 @@
+[package]
+name = "event-log"
+description = "A HellForge mod in Rust that writes the game's events to its log"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+hellforge.workspace = true
+
+[lints]
+workspace = true

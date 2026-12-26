@@ -11,11 +11,28 @@ pub(crate) type LogFn = unsafe extern "C" fn(*mut HfMod, *const c_char, ...);
 type BuildIdFn = unsafe extern "C" fn() -> *const c_char;
 type ModTextFn = unsafe extern "C" fn(*mut HfMod) -> *const c_char;
 
+/// A function of the loader's table, or `None` when this loader's table ends before it.
+macro_rules! api_fn {
+    ($hf:expr, $field:ident) => {{
+        let hf: &$crate::Mod = $hf;
+        if hf.has_field(::std::mem::offset_of!(::hellforge_sys::HfApi, $field)) {
+            // SAFETY: the field is within the table, which lasts for the session.
+            unsafe { (*hf.api().as_ptr()).$field }
+        } else {
+            None
+        }
+    }};
+}
+pub(crate) use api_fn;
+
 /// This mod, as HellForge knows it.
 ///
-/// It is lent to the mod's code for the length of a call and stays on its thread.
+/// It is lent to the mod's code for the length of a call, and stays on that call's thread. The init function and every
+/// listener get one.
 pub struct Mod {
     raw: NonNull<HfMod>,
+    api: NonNull<HfApi>,
+    api_size: usize,
     sdk_version: u32,
     log: LogFn,
     build_id: BuildIdFn,
@@ -33,19 +50,45 @@ impl Mod {
     /// loader called.
     pub(crate) unsafe fn from_raw(api: *const HfApi, raw: *mut HfMod) -> Option<Self> {
         let raw = NonNull::new(raw)?;
-        if api.is_null() {
-            return None;
-        }
+        let api = NonNull::new(api.cast_mut())?;
+        let table = api.as_ptr();
         // An older loader's table is shorter than `HfApi`, so no reference to the whole of it is ever made.
         // SAFETY: every table starts with its version and size.
-        let (sdk_version, size) = unsafe { ((*api).version, (*api).size) };
-        if (size as usize) < offset_of!(HfApi, on) {
+        let (sdk_version, size) = unsafe { ((*table).version, (*table).size as usize) };
+        if size < offset_of!(HfApi, on) {
             return None;
         }
         // SAFETY: these fields all come before `on`, so they are within the table's size.
         let (log, build_id, mod_id, mod_folder) =
-            unsafe { ((*api).log, (*api).build_id, (*api).mod_id, (*api).mod_folder) };
-        Some(Self { raw, sdk_version, log: log?, build_id: build_id?, mod_id: mod_id?, mod_folder: mod_folder? })
+            unsafe { ((*table).log, (*table).build_id, (*table).mod_id, (*table).mod_folder) };
+        Some(Self {
+            raw,
+            api,
+            api_size: size,
+            sdk_version,
+            log: log?,
+            build_id: build_id?,
+            mod_id: mod_id?,
+            mod_folder: mod_folder?,
+        })
+    }
+
+    /// The same mod, for a listener to keep. HellForge's pointers last for the session.
+    pub(crate) fn duplicate(&self) -> Self {
+        Self { ..*self }
+    }
+
+    pub(crate) fn raw(&self) -> NonNull<HfMod> {
+        self.raw
+    }
+
+    pub(crate) fn api(&self) -> NonNull<HfApi> {
+        self.api
+    }
+
+    /// Whether the loader's table is long enough to hold the function at this offset.
+    pub(crate) fn has_field(&self, offset: usize) -> bool {
+        self.api_size >= offset + size_of::<Option<LogFn>>()
     }
 
     /// Writes to the mod's own log, `mod-<id>.log` in the session's log folder.

@@ -1,11 +1,10 @@
-use std::any::Any;
 use std::ffi::c_int;
 use std::fmt::Display;
-use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use hellforge_sys::{HfApi, HfMod};
 
 use crate::Mod;
+use crate::panics::catch;
 
 const LOADED: c_int = 0;
 const NOT_LOADED: c_int = 1;
@@ -48,28 +47,16 @@ pub unsafe fn run<E: Display>(api: *const HfApi, raw: *mut HfMod, init: impl FnO
     };
     #[cfg(feature = "log")]
     crate::logger::install(&hf);
-    // Nothing may unwind into the loader's C. Formatting the error runs the mod's code too, so it is inside.
-    let result = catch_unwind(AssertUnwindSafe(|| match init(&hf) {
+    // Formatting the error runs the mod's code too, so it is inside.
+    let result = catch(|| match init(&hf) {
         Ok(()) => LOADED,
         Err(error) => {
             hf.log(format_args!("not loaded: {error}"));
             NOT_LOADED
         }
-    }));
+    });
     result.unwrap_or_else(|panic| {
-        hf.log(format_args!("not loaded: panicked: {}", panic_message(&*panic)));
-        // A payload can panic when dropped, and nothing here would catch that.
-        std::mem::forget(panic);
+        hf.log(format_args!("not loaded: panicked: {panic}"));
         NOT_LOADED
     })
-}
-
-fn panic_message(panic: &(dyn Any + Send)) -> &str {
-    if let Some(message) = panic.downcast_ref::<&str>() {
-        message
-    } else if let Some(message) = panic.downcast_ref::<String>() {
-        message
-    } else {
-        "(no message)"
-    }
 }
