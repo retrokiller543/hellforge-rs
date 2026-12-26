@@ -2,12 +2,12 @@
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use hellforge::{Mod, Result, tracing};
+use hellforge::{Init, Mod, Result, tracing};
 
 /// The kills this machine heard of in the current mission.
 static KILLS: AtomicU32 = AtomicU32::new(0);
 
-fn init(hf: &Mod) -> Result {
+fn init(hf: &Mod<Init>) -> Result {
     hf.on_game_loaded(|_| tracing::info!("the game's code is loaded"))?;
     hf.on_entities_ready(|_| tracing::info!("the game's entities are ready"))?;
     hf.on_session_end(|_| tracing::info!("the session is over"))?;

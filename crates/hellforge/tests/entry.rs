@@ -7,7 +7,7 @@ use std::path::Path;
 use std::ptr;
 
 use hellforge::sys::{HfApi, HfMod};
-use hellforge::{__private::run, Mod, Result};
+use hellforge::{__private::run, Init, Mod, Result};
 
 thread_local! {
     static LOG: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
@@ -32,7 +32,7 @@ unsafe extern "C" fn mod_folder(_: *mut HfMod) -> *const c_char {
 }
 
 /// Runs `init` as the loader would, with a table of `size` bytes: its result and what it logged.
-fn load_sized<E: std::fmt::Display>(size: usize, init: fn(&Mod) -> Result<(), E>) -> (c_int, Vec<String>) {
+fn load_sized<E: std::fmt::Display>(size: usize, init: fn(&Mod<Init>) -> Result<(), E>) -> (c_int, Vec<String>) {
     let mut api = MaybeUninit::<HfApi>::zeroed();
     let mut module = 0u64;
     let table = api.as_mut_ptr();
@@ -49,7 +49,7 @@ fn load_sized<E: std::fmt::Display>(size: usize, init: fn(&Mod) -> Result<(), E>
     (code, LOG.take())
 }
 
-fn load<E: std::fmt::Display>(init: fn(&Mod) -> Result<(), E>) -> (c_int, Vec<String>) {
+fn load<E: std::fmt::Display>(init: fn(&Mod<Init>) -> Result<(), E>) -> (c_int, Vec<String>) {
     load_sized(size_of::<HfApi>(), init)
 }
 
@@ -87,7 +87,7 @@ fn a_panic_is_logged_and_declines() {
 
 #[test]
 fn a_loader_of_the_first_sdk_is_enough_and_less_is_refused() {
-    let init = |_: &Mod| -> Result { Ok(()) };
+    let init = |_: &Mod<Init>| -> Result { Ok(()) };
     let needed = offset_of!(HfApi, on);
     assert_eq!(load_sized(needed, init).0, 0);
     assert_eq!(load_sized(needed - 1, init).0, 1);

@@ -10,9 +10,9 @@ use hellforge_sys::{HF_EVENT_SESSION_END, HfEvent, HfMod};
 use log::LevelFilter;
 use tracing_appender::non_blocking::{NonBlocking, WorkerGuard};
 
-use crate::Mod;
 use crate::module::{LogFn, api_fn, process_is_exiting, write_log};
 use crate::panics::catch;
+use crate::{Init, Mod};
 
 /// The mod's log. Its entry is null until installed.
 static LOG: OnceLock<LogFn> = OnceLock::new();
@@ -28,7 +28,7 @@ static ENDED: AtomicBool = AtomicBool::new(false);
 ///
 /// The loader can set the same DLL up again while the game runs, maybe as another entry: the macros then write to that
 /// one, from the default level again.
-pub(crate) fn install(hf: &Mod) {
+pub(crate) fn install(hf: &Mod<Init>) {
     let (log, raw) = hf.log_target();
     // The loader has one log function for the whole session.
     LOG.get_or_init(|| log);

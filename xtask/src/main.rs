@@ -1,6 +1,7 @@
 //! The repository's tasks: `cargo xtask <task>`.
 
 mod dist;
+mod fields;
 mod generate;
 
 use std::path::{Path, PathBuf};
@@ -8,8 +9,8 @@ use std::path::{Path, PathBuf};
 use anyhow::{Result, bail};
 
 const USAGE: &str = "\
-cargo xtask generate            regenerate hellforge-sys from the vendored SDK headers
-cargo xtask generate --check    fail if the committed bindings are not what the headers generate
+cargo xtask generate            regenerate hellforge-sys and hellforge's fields from the vendored headers
+cargo xtask generate --check    fail if the committed files are not what the headers generate
 cargo xtask update <revision>   vendor the SDK headers of a HellForge commit, tag or branch, then regenerate
 cargo xtask dist <example>      build an example into dist/<example>, a folder HellForge loads as a mod";
 

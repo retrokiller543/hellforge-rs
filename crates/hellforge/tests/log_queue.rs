@@ -9,7 +9,7 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use hellforge::sys::{HF_EVENT_SESSION_END, HfApi, HfEvent, HfEventCallback, HfMod};
-use hellforge::{__private::run, Mod, Result, log};
+use hellforge::{__private::run, Init, Mod, Result, log};
 
 /// Writing waits for it, as for a slow disk.
 static DISK: Mutex<()> = Mutex::new(());
@@ -38,7 +38,7 @@ unsafe extern "C" fn mod_text(_: *mut HfMod) -> *const c_char {
     c"test.mod".as_ptr()
 }
 
-fn load(init: fn(&Mod) -> Result) -> c_int {
+fn load(init: fn(&Mod<Init>) -> Result) -> c_int {
     // The table lasts for the session.
     let table = Box::leak(Box::new(MaybeUninit::<HfApi>::zeroed())).as_mut_ptr();
     // SAFETY: a whole zeroed table, whose other functions are then `None`. Nothing reads through the mod's address.
@@ -62,7 +62,7 @@ fn lines() -> Vec<String> {
 fn lines_are_written_in_the_background_until_the_session_ends() {
     let start = Instant::now();
     // `Mod::log` writes at once, but never while the queue's thread writes.
-    let init = |hf: &Mod| -> Result {
+    let init = |hf: &Mod<Init>| -> Result {
         for i in 0..1000 {
             log::info!(target: "a", "{i}");
             hf.log(i);

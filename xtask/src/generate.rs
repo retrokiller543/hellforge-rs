@@ -1,4 +1,4 @@
-//! hellforge-sys, generated from the SDK headers.
+//! hellforge-sys and the typed fields of hellforge, generated from the SDK headers.
 
 use std::collections::HashSet;
 use std::fs;
@@ -12,6 +12,9 @@ const UPSTREAM: &str = "https://github.com/SkyeShade/HellForge";
 
 /// The header whose includes are the whole SDK, but for the RPCs and the Lua bridge, which mods include themselves.
 const HEADER: &str = "hellforge_mod.h";
+
+/// The header with the named fields of the game's data.
+const COMPONENTS: &str = "hellforge_components.h";
 
 /// Older names for the same API, for mods from before HellForge was renamed.
 const SKIPPED_HEADERS: [&str; 1] = ["bts_mod.h"];
@@ -79,18 +82,29 @@ fn generate() -> Result<String> {
     Ok(bindings.to_string())
 }
 
+/// The generated files, with what they should hold.
+fn outputs() -> Result<[(PathBuf, String); 2]> {
+    let components = fs::read_to_string(vendor().join(COMPONENTS))?;
+    Ok([(bindings(), generate()?), (crate::fields::path(), crate::fields::generate(&components)?)])
+}
+
 pub fn write() -> Result<()> {
-    fs::write(bindings(), generate()?)?;
-    println!("wrote {}", bindings().display());
+    for (path, contents) in outputs()? {
+        fs::write(&path, contents)?;
+        println!("wrote {}", path.display());
+    }
     Ok(())
 }
 
 pub fn check() -> Result<()> {
-    ensure!(
-        fs::read_to_string(bindings())? == generate()?,
-        "bindings.rs is not what the vendored headers generate: run `cargo xtask generate`"
-    );
-    println!("bindings.rs is up to date");
+    for (path, contents) in outputs()? {
+        ensure!(
+            fs::read_to_string(&path)? == contents,
+            "{} is not what the vendored headers generate: run `cargo xtask generate`",
+            path.display()
+        );
+        println!("{} is up to date", path.display());
+    }
     Ok(())
 }
 

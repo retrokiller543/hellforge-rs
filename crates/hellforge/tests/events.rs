@@ -6,9 +6,10 @@ use std::mem::{self, MaybeUninit, offset_of};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use hellforge::event::{DamageKind, EntityId, GameState, NetworkId, PeerId, ResourceId, Selection, Stat};
+use hellforge::event::{DamageKind, GameState, Selection, Stat};
+use hellforge::id::{EntityId, NetworkId, PeerId, ResourceId};
 use hellforge::sys::{self, HfApi, HfEvent, HfEventInfo, HfMod};
-use hellforge::{__private::run, ListenError, Mod, Result};
+use hellforge::{__private::run, Error, Init, Mod, Result};
 
 #[derive(Clone, Copy)]
 enum Callback {
@@ -30,6 +31,9 @@ unsafe extern "C" fn log(_: *mut HfMod, _: *const c_char, mut arguments: ...) {
 }
 unsafe extern "C" fn text(_: *mut HfMod) -> *const c_char {
     c"test".as_ptr()
+}
+unsafe extern "C" fn last_log(_: *mut HfMod) -> *const c_char {
+    c"not today".as_ptr()
 }
 unsafe extern "C" fn build_id() -> *const c_char {
     c"1".as_ptr()
@@ -61,7 +65,7 @@ unsafe extern "C" fn on_game_thread(_: *mut HfMod, callback: sys::HfTickCallback
 }
 
 /// Loads a mod with a table of this version and size. The table lasts, as the loader's does.
-fn load_with(version: u32, size: usize, init: impl FnOnce(&Mod) -> Result) {
+fn load_with(version: u32, size: usize, init: impl FnOnce(&Mod<Init>) -> Result) {
     let table = Box::into_raw(Box::new(MaybeUninit::<HfApi>::zeroed())).cast::<HfApi>();
     let module = Box::into_raw(Box::new(0u64)).cast::<HfMod>();
     // SAFETY: a whole zeroed table, whose other functions are then `None`. The mod is opaque to the crate.
@@ -72,6 +76,7 @@ fn load_with(version: u32, size: usize, init: impl FnOnce(&Mod) -> Result) {
         (*table).build_id = Some(build_id);
         (*table).mod_id = Some(text);
         (*table).mod_folder = Some(text);
+        (*table).last_log = Some(last_log);
         (*table).on = Some(on);
         (*table).subscribe = Some(subscribe);
         (*table).on_game_thread = Some(on_game_thread);
@@ -80,7 +85,7 @@ fn load_with(version: u32, size: usize, init: impl FnOnce(&Mod) -> Result) {
     assert_eq!(code, 0, "{:?}", LOG.take());
 }
 
-fn load(init: impl FnOnce(&Mod) -> Result) {
+fn load(init: impl FnOnce(&Mod<Init>) -> Result) {
     load_with(sys::HF_MOD_SDK_VERSION, size_of::<HfApi>(), init);
 }
 
@@ -360,7 +365,7 @@ fn what_an_older_loaders_event_lacks_is_zero() {
 
 #[test]
 fn an_older_hellforge_is_an_error_that_names_the_event() {
-    let unsupported = |listener, needs, has| Err(ListenError::Unsupported { listener, needs, has });
+    let unsupported = |call, needs, has| Err(Error::Unsupported { call, needs, has });
     // A table that ends before `subscribe`.
     load_with(6, offset_of!(HfApi, subscribe), |hf| {
         assert_eq!(hf.on_kill(|_, _| ()), unsupported("on_kill", 7, 6));
@@ -384,10 +389,10 @@ fn a_refused_listener_is_an_error_and_is_freed() {
     load(|hf| {
         let held = Arc::new(());
         let (a, b, c) = (held.clone(), held.clone(), held.clone());
-        let refused = |listener| Err(ListenError::Refused { listener });
-        assert_eq!(hf.on_entities_ready(move |_| drop(a.clone())), refused("on_entities_ready"));
-        assert_eq!(hf.on_kill(move |_, _| drop(b.clone())), refused("on_kill"));
-        assert_eq!(hf.on_update(move |_, _| drop(c.clone())), refused("on_update"));
+        let refused = |call, reason: Option<&str>| Err(Error::Refused { call, reason: reason.map(str::to_owned) });
+        assert_eq!(hf.on_entities_ready(move |_| drop(a.clone())), refused("on_entities_ready", None));
+        assert_eq!(hf.on_kill(move |_, _| drop(b.clone())), refused("on_kill", Some("not today")));
+        assert_eq!(hf.on_update(move |_, _| drop(c.clone())), refused("on_update", Some("not today")));
         assert_eq!(Arc::strong_count(&held), 1);
         Ok(())
     });

@@ -97,6 +97,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "game-data"
+version = "0.1.0"
+dependencies = [
+ "hellforge",
+]
+
+[[package]]
 name = "glob"
 version = "0.3.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
