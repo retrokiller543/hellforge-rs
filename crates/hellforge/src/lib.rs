@@ -81,7 +81,7 @@ pub mod vanilla;
 
 pub use context::{Context, Game, Init, Loader, Session};
 pub use error::Error;
-pub use hellforge_macros::{mod_entry, on, register};
+pub use hellforge_macros::{mod_entry, on, register, resources};
 pub use init_cell::InitCell;
 pub use module::Mod;
 pub use queue::GameQueue;

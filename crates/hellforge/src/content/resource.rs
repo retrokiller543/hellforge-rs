@@ -11,10 +11,31 @@ pub enum Unit {}
 #[derive(Debug)]
 pub enum Particles {}
 
+/// A material, in a [`Resource`].
+#[derive(Debug)]
+pub enum Material {}
+
+/// A texture, in a [`Resource`].
+#[derive(Debug)]
+pub enum Texture {}
+
+/// An icon, in a [`Resource`]: a texture, and the material of the same name that draws it.
+#[derive(Debug)]
+pub enum Icon {}
+
+/// A bank of sounds, in a [`Resource`].
+#[derive(Debug)]
+pub enum SoundBank {}
+
+/// Something that has no type here, in a [`Resource`].
+#[derive(Debug)]
+pub enum Other {}
+
 /// The name of something in the mod's own data, such as a model that its `hellforge-data.json` builds.
 ///
-/// `T` is what it is: a [`Unit`] or [`Particles`]. Nothing checks that the data has it. Start the name with your own name
-/// and the mod's, as in `yourname/your_mod/rifle`: it is shared with the game and every other mod.
+/// `T` is what it is, such as a [`Unit`] or [`Particles`]. [`resources!`](macro@crate::resources) makes these from that file.
+/// Nothing checks that the data has a name from [`new`](Self::new). Start the name with your own name and the mod's, as in
+/// `yourname/your_mod/rifle`: it is shared with the game and every other mod.
 pub struct Resource<T> {
     name: &'static str,
     of: PhantomData<fn() -> T>,

@@ -6,6 +6,7 @@ use proc_macro::TokenStream;
 mod entry;
 mod on;
 mod register;
+mod resources;
 
 /// Makes the function the mod's entry point, `hellforge_mod_init`.
 ///
@@ -119,4 +120,43 @@ pub fn on(arguments: TokenStream, item: TokenStream) -> TokenStream {
 #[proc_macro_attribute]
 pub fn register(arguments: TokenStream, item: TokenStream) -> TokenStream {
     register::expand(arguments.into(), item.into()).unwrap_or_else(syn::Error::into_compile_error).into()
+}
+
+/// Makes a typed constant for each name in the mod's `hellforge-data.json`, so that a misspelt one does not compile.
+///
+/// ```ignore
+/// mod data {
+///     hellforge::resources!();
+/// }
+///
+/// impl WeaponDef for Rifle {
+///     const UNIT: Resource<Unit> = data::RIFLE; // "yourname/your_mod/rifle"
+///     // ...
+/// }
+/// ```
+///
+/// The file is the one in the crate's folder, beside its `Cargo.toml`. Another path is relative to that folder:
+/// `resources!("mod/hellforge-data.json")`. When the file changes, Cargo builds the crate again.
+///
+/// **Names.** Folders are modules, and `yourname/your_mod/` is left out when every name starts with it. So
+/// `yourname/your_mod/rifle/bolt_blue` is `rifle::BOLT_BLUE`. What Rust does not take in a name is `_`. If one name is for
+/// several kinds of resource, each constant ends in its kind, as in `SKIN_MATERIAL`.
+///
+/// **Types.** Each is a `Resource<T>` of `hellforge::content`, where `T` says what it is: a `Unit` cannot stand where
+/// `Particles` must.
+///
+/// ```compile_fail,E0308
+/// mod data {
+///     hellforge::resources!("../../examples/talon-liberator/hellforge-data.json");
+/// }
+/// use hellforge::content::{Particles, Resource};
+/// const EFFECT: Resource<Particles> = data::RIFLE;
+/// # fn main() {}
+/// ```
+///
+/// What the file takes from the game under the game's own name, with `include` or `edit`, has no constant. This only reads
+/// the names. HellForge checks the rest of the file when it builds the data.
+#[proc_macro]
+pub fn resources(arguments: TokenStream) -> TokenStream {
+    resources::expand(arguments.into()).unwrap_or_else(syn::Error::into_compile_error).into()
 }
