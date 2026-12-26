@@ -256,8 +256,9 @@ load_events! {
     /// Calls the listener once when the session ends, to save files.
     ///
     /// It has 2 seconds. When the game itself quits, its other threads are already gone, and Windows is unloading the
-    /// process: write and close files, but wait for no thread and no lock one could have held. It is not called after a
-    /// crash, so do not leave work that matters for it.
+    /// process: write and close files, but wait for no thread and no lock one could have held. This thread's
+    /// `thread_local!` values that need dropping are gone too, and [`with`](std::thread::LocalKey::with) panics for them.
+    /// It is not called after a crash, so do not leave work that matters for it.
     ///
     /// Needs mod SDK 16.
     on_session_end: HF_EVENT_SESSION_END, 16;
