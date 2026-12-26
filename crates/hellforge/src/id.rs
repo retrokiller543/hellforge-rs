@@ -1,0 +1,90 @@
+//! The game's ids, a type for each kind, so that one cannot be passed as another.
+//!
+//! The constants of [`sys`] are plain numbers: wrap them, as in `ResourceId(sys::HF_ENTITY_PELICAN_GUNSHIP)`.
+
+use std::fmt;
+
+#[cfg(doc)]
+use hellforge_sys as sys;
+
+macro_rules! ids {
+    ($($(#[$doc:meta])* $name:ident($inner:ty), $format:literal;)*) => {$(
+        $(#[$doc])*
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+        pub struct $name(pub $inner);
+
+        impl fmt::Display for $name {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                write!(f, $format, self.0)
+            }
+        }
+
+        impl From<$name> for u64 {
+            fn from(id: $name) -> u64 {
+                id.0.into()
+            }
+        }
+    )*};
+}
+
+ids! {
+    /// One entity in the world, for as long as it exists. [`ResourceId`] says what it is.
+    EntityId(u32), "{}";
+    /// An entity's id in the co-op session, the same on every machine.
+    NetworkId(u32), "{}";
+    /// What an entity is, such as [`HF_ENTITY_PELICAN_GUNSHIP`](sys::HF_ENTITY_PELICAN_GUNSHIP).
+    ResourceId(u64), "{:016x}";
+    /// A player, for as long as they are in the session.
+    PeerId(u64), "{:016x}";
+    /// A type of stratagem: one of `sys::HF_STRATAGEM_...`, or a mod's.
+    StratagemId(u32), "{}";
+    /// A type of explosion: one of `sys::HF_EXPLOSION_...`, or a mod's.
+    ExplosionId(u32), "{}";
+    /// A type of projectile: one of `sys::HF_PROJECTILE_...`, or a mod's.
+    ProjectileId(u32), "{}";
+    /// A type of damage: one of `sys::HF_DAMAGE_...`, or a mod's.
+    DamageId(u32), "{}";
+    /// A type of arc: `sys::HF_ARC_...`, or a mod's.
+    ArcId(u32), "{}";
+    /// A type of beam that a weapon fires: `sys::HF_WEAPON_BEAM_...`, or a mod's.
+    BeamId(u32), "{}";
+    /// A status effect, such as [`HF_STATUS_FIRE`](sys::HF_STATUS_FIRE).
+    StatusId(u32), "{}";
+    /// A booster: one of `sys::HF_BOOSTER_...`.
+    BoosterId(u32), "{}";
+    /// A difficulty level, from 1.
+    DifficultyLevel(u32), "{}";
+    /// A row of a settings table that has no id type of its own. The table's [record](crate::fields) says how its rows
+    /// are numbered.
+    RowId(u64), "{}";
+}
+
+impl EntityId {
+    /// `None` for the 0 that some calls have for no entity.
+    pub(crate) fn unless_zero(id: u32) -> Option<Self> {
+        (id != 0).then_some(Self(id))
+    }
+
+    /// `None` for the all-ones that others have for no entity.
+    pub(crate) fn unless_max(id: u32) -> Option<Self> {
+        (id != u32::MAX).then_some(Self(id))
+    }
+}
+
+impl NetworkId {
+    pub(crate) fn new(id: u32) -> Option<Self> {
+        (id != 0x7FFF).then_some(Self(id))
+    }
+}
+
+impl ResourceId {
+    pub(crate) fn new(id: u64) -> Option<Self> {
+        (id != 0).then_some(Self(id))
+    }
+}
+
+impl PeerId {
+    pub(crate) fn new(id: u64) -> Option<Self> {
+        (id != 0).then_some(Self(id))
+    }
+}

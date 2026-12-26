@@ -1,12 +1,13 @@
-//! What the listeners of [game events](crate::Mod#game-events) get.
+//! What the listeners of [game events](crate::Init#game-events) get.
 //!
 //! Every event is a copy, so a listener may keep it. Ids of entities are valid only while the entity exists.
 
-use std::fmt;
 use std::mem::MaybeUninit;
 use std::ops::Deref;
 
 use hellforge_sys::{self as sys, HfEventInfo};
+
+use crate::id::{EntityId, ExplosionId, NetworkId, PeerId, ResourceId, StratagemId};
 
 /// A kind of game event.
 pub(crate) trait GameEvent: Sized {
@@ -14,7 +15,7 @@ pub(crate) trait GameEvent: Sized {
     const KIND: u32;
     /// The first mod SDK version with the event.
     const NEEDS: u32;
-    /// The `Mod` method that listens to it.
+    /// The `Init` method that listens to it.
     const LISTENER: &'static str;
 
     fn from_raw(raw: &Self::Raw) -> Self;
@@ -57,65 +58,6 @@ pub(crate) unsafe fn read<R: RawEvent>(info: *const HfEventInfo) -> R {
         let size = ((*info).size as usize).min(size_of::<R>());
         info.cast::<u8>().copy_to_nonoverlapping(raw.as_mut_ptr().cast(), size);
         raw.assume_init()
-    }
-}
-
-macro_rules! ids {
-    ($($(#[$doc:meta])* $name:ident($inner:ty), $format:literal;)*) => {$(
-        $(#[$doc])*
-        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-        pub struct $name(pub $inner);
-
-        impl fmt::Display for $name {
-            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                write!(f, $format, self.0)
-            }
-        }
-    )*};
-}
-
-ids! {
-    /// One entity in the world, for as long as it exists. [`ResourceId`] says what it is.
-    EntityId(u32), "{}";
-    /// An entity's id in the co-op session, the same on every machine.
-    NetworkId(u32), "{}";
-    /// What an entity is, such as [`HF_ENTITY_PELICAN_GUNSHIP`](sys::HF_ENTITY_PELICAN_GUNSHIP).
-    ResourceId(u64), "{:016x}";
-    /// A player, for as long as they are in the session.
-    PeerId(u64), "{:016x}";
-    /// A type of stratagem: one of `sys::HF_STRATAGEM_...`, or a mod's.
-    StratagemId(u32), "{}";
-    /// A type of explosion: one of `sys::HF_EXPLOSION_...`, or a mod's.
-    ExplosionId(u32), "{}";
-}
-
-impl EntityId {
-    /// `None` for the 0 that some events have for no entity.
-    fn unless_zero(id: u32) -> Option<Self> {
-        (id != 0).then_some(Self(id))
-    }
-
-    /// `None` for the all-ones that other events have for no entity.
-    fn unless_max(id: u32) -> Option<Self> {
-        (id != u32::MAX).then_some(Self(id))
-    }
-}
-
-impl NetworkId {
-    fn new(id: u32) -> Option<Self> {
-        (id != 0x7FFF).then_some(Self(id))
-    }
-}
-
-impl ResourceId {
-    fn new(id: u64) -> Option<Self> {
-        (id != 0).then_some(Self(id))
-    }
-}
-
-impl PeerId {
-    fn new(id: u64) -> Option<Self> {
-        (id != 0).then_some(Self(id))
     }
 }
 

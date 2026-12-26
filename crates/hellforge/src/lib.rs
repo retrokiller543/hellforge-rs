@@ -4,9 +4,9 @@
 //!
 #![cfg_attr(feature = "tracing", doc = "```")]
 #![cfg_attr(not(feature = "tracing"), doc = "```ignore")]
-//! use hellforge::{Mod, Result, tracing};
+//! use hellforge::{Init, Result, tracing};
 //!
-//! fn init(hf: &Mod) -> Result {
+//! fn init(hf: &Init) -> Result {
 //!     tracing::info!("Hello from Rust, on game build {}!", hf.game_build());
 //!     Ok(())
 //! }
@@ -15,7 +15,12 @@
 //! # fn main() {}
 //! ```
 //!
-//! It reacts to the game with [listeners](Mod#listeners), such as [`Mod::on_kill`].
+//! It reacts to the game with [listeners](Init#listeners), such as [`Init::on_kill`], and changes the game's data through
+//! its [named fields](fields), with [`Init::set_field`] and [`Game::set_live`].
+//!
+//! What can be called depends on when and where the code runs, and the compiler checks it: the init function gets an
+//! [`Init`], code on the game's own thread a [`Game`], and any other listener a [`Mod`]. Code elsewhere reaches the game's
+//! thread through a [`GameQueue`].
 //!
 //! # Logging
 //!
@@ -39,16 +44,23 @@
 //! `examples/hello-world` in the repository is a whole mod.
 #![warn(missing_docs)]
 
+mod context;
 mod entry;
+mod error;
 pub mod event;
+pub mod fields;
+pub mod id;
 mod listen;
 #[cfg(feature = "log")]
 mod logger;
 mod module;
 mod panics;
+mod queue;
 
-pub use listen::ListenError;
+pub use context::{Game, Init, Session};
+pub use error::Error;
 pub use module::Mod;
+pub use queue::GameQueue;
 
 #[cfg(feature = "log")]
 pub use log;

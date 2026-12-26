@@ -28,8 +28,9 @@ pub(crate) use api_fn;
 
 /// This mod, as HellForge knows it.
 ///
-/// It is lent to the mod's code for the length of a call, and stays on that call's thread. The init function and every
-/// listener get one.
+/// It is lent to the mod's code for the length of a call, and stays on that call's thread. This is what every call can do.
+/// The init function gets an [`Init`](crate::Init), and code on the game's thread a [`Game`](crate::Game), which read as a
+/// `Mod` and can do more.
 pub struct Mod {
     raw: NonNull<HfMod>,
     api: NonNull<HfApi>,

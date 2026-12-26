@@ -34,6 +34,12 @@ mod windows {
         text.as_ref().encode_wide().chain([0]).collect()
     }
 
+    /// The entity components the examples change: name, offset, header, index, indices, records, record offset and size.
+    /// Without the game, HellForge only looks up the name, and never the data, so most of it is made up.
+    const COMPONENTS: &str = "\
+component\tWeaponMagazineComponentData\t4\t00000000000000000000000000000000000000000000000000000000\t5\t1\t1\t0\t160\n\
+component\tProjectileWeaponComponentData\t4\t00000000000000000000000000000000000000000000000000000000\t321\t1\t1\t0\t616\n";
+
     pub fn main() -> Result<(), Box<dyn std::error::Error>> {
         let arguments: Vec<_> = env::args_os().skip(1).collect();
         let [loader, folder, session] = &arguments[..] else {
@@ -48,7 +54,7 @@ mod windows {
         fs::write(
             &plan,
             format!(
-                "build\tloader-test\nlogs\t{}\nmod\t{id}\t{}\t{}\n",
+                "build\tloader-test\nlogs\t{}\n{COMPONENTS}mod\t{id}\t{}\t{}\n",
                 session.display(),
                 folder.display(),
                 dll.display()
