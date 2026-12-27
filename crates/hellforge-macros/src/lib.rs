@@ -51,7 +51,7 @@ pub fn mod_entry(arguments: TokenStream, item: TokenStream) -> TokenStream {
 ///
 /// #[on(damage_pre, priority = 10)]
 /// fn soften(hf: &Mod<Game>, damage: &mut DamagePre) -> Result {
-///     if hf.is_authority(damage.target)? == Some(true) {
+///     if hf.entity(damage.target).is_authority()? == Some(true) {
 ///         let half = damage.amount / 2;
 ///         damage.set_amount(half);
 ///     }

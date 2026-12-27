@@ -56,7 +56,7 @@ pub enum Loader {}
 /// ```compile_fail,E0277
 /// # fn example(game: &hellforge::Mod<hellforge::Game>) {
 /// std::thread::scope(|scope| {
-///     scope.spawn(|| game.is_authority(hellforge::id::EntityId(1)));
+///     scope.spawn(|| game.entity(hellforge::id::EntityId(1)).is_authority());
 /// });
 /// # }
 /// ```
@@ -72,26 +72,12 @@ impl Context for Game {}
 
 /// # The running game
 impl Mod<Game> {
-    /// Whether this machine simulates the entity. `None` when there is no such entity, or HellForge cannot tell on this
-    /// game build.
-    ///
-    /// Needs mod SDK 16.
-    pub fn is_authority(&self, entity: EntityId) -> Result<Option<bool>, Error> {
-        let is_authority = self.require("is_authority", 16, api_fn!(self, is_authority))?;
-        // SAFETY: the loader's function, with this mod, on the game thread. It takes any number for the entity.
-        Ok(match unsafe { is_authority(self.raw().as_ptr(), entity.0) } {
-            0 => Some(false),
-            1 => Some(true),
-            _ => None,
-        })
-    }
-
     /// The entity that a network id names on this machine now, if any.
     ///
     /// Needs mod SDK 16.
     pub fn entity_of_network(&self, network: NetworkId) -> Result<Option<EntityId>, Error> {
         let entity_of_network = self.require("entity_of_network", 16, api_fn!(self, entity_of_network))?;
-        // SAFETY: as in `is_authority`.
+        // SAFETY: the loader's function, with this mod, on the game thread. It takes any number for the network id.
         Ok(EntityId::unless_max(unsafe { entity_of_network(self.raw().as_ptr(), network.0) }))
     }
 }
@@ -151,7 +137,7 @@ impl<C: Context> Mod<C> {
 }
 
 /// The text in one of the SDK's fixed arrays, up to its NUL.
-fn array_text(array: &[c_char]) -> String {
+pub(crate) fn array_text(array: &[c_char]) -> String {
     let bytes: Vec<u8> = array.iter().map(|&c| c as u8).collect();
     let text = CStr::from_bytes_until_nul(&bytes).map_or(&bytes[..], CStr::to_bytes);
     String::from_utf8_lossy(text).into_owned()

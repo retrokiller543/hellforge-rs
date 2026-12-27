@@ -41,6 +41,42 @@ const SILO: [(&str, &str, &str, &str); 3] = [
     ("REMOTE", "SiloRemoteId", "sys::HF_ENTITY_SOLO_SILO_TARGETING_REMOTE", "Its targeting remote"),
 ];
 
+/// The armor passives by the game's numbers. The SDK's headers name only the first and the last.
+const PASSIVES: [(u32, &str); 32] = [
+    (0, "Standard Issue"),
+    (1, "Extra Padding"),
+    (2, "Scout"),
+    (3, "Fortified"),
+    (5, "Electrical Conduit"),
+    (6, "Engineering Kit"),
+    (7, "Med-Kit"),
+    (8, "Servo-Assisted"),
+    (9, "Democracy Protects"),
+    (10, "Reinforced Epaulettes"),
+    (11, "Inflammable"),
+    (12, "Peak Physique"),
+    (13, "Advanced Filtration"),
+    (14, "Unflinching"),
+    (15, "Acclimated"),
+    (16, "Siege-Ready"),
+    (17, "Integrated Explosives"),
+    (18, "Gunslinger"),
+    (19, "Adreno-Defibrillator"),
+    (20, "Ballistic Padding"),
+    (21, "Desert Stormer"),
+    (31, "Feet First"),
+    (32, "Reduced Signature"),
+    (33, "Rock-Solid"),
+    (34, "Supplemental Adrenaline"),
+    (35, "Concussive Padding, Reinforced"),
+    (36, "Concussive Padding, Grenadier"),
+    (37, "Concussive Padding, Hazmat"),
+    (38, "Oxygenator"),
+    (39, "Kinetic Displacement Mitigation"),
+    (40, "Blunt-Force Mitigation"),
+    (41, "True Grit"),
+];
+
 /// Reads lines of the headers such as `#define HF_ITEM_LAS16_SICKLE 0x6AF4EC48u /* LAS-16 Sickle */`.
 pub fn generate(headers: &[&str]) -> Result<String> {
     let mut out = String::from(
@@ -96,6 +132,11 @@ pub fn generate(headers: &[&str]) -> Result<String> {
     for (name, id, value, what) in SILO {
         writeln!(out, "    /// {what}.")?;
         writeln!(out, "    pub const {name}: {id} = {id}::new({value});")?;
+    }
+    out.push_str("}\n\n/// Passives of armors.\npub mod passive {\n    use crate::id::PassiveId;\n\n");
+    for (id, title) in PASSIVES {
+        let name = title.replace(", ", "_").replace([' ', '-'], "_").to_ascii_uppercase();
+        writeln!(out, "    /// {title}.\n    pub const {name}: PassiveId = PassiveId({id});")?;
     }
     // The only one with a name. The other `HF_ABILITY_...` is a flag.
     out.push_str(
