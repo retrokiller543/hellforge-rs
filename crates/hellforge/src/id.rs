@@ -53,6 +53,12 @@ ids! {
     ProjectileId(u32), "{}";
     /// An item of a loadout, such as a weapon: one of `sys::HF_ITEM_...`, or a mod's.
     ItemId(u32), "{:08x}";
+    /// Something that goes on a weapon in the armory, such as a magazine: the item's number in the game, or a mod's.
+    AttachmentId(u32), "{:08x}";
+    /// A paint for weapons: one of [`vanilla::paint`](crate::vanilla::paint), or a mod's.
+    PaintId(u32), "{:08x}";
+    /// A look of a vehicle, the hellpod or the Pelican: one of [`vanilla::skin`](crate::vanilla::skin), or a mod's.
+    SkinId(u32), "{:08x}";
     /// A type of damage: one of `sys::HF_DAMAGE_...`, or a mod's.
     DamageId(u32), "{}";
     /// A type of arc: `sys::HF_ARC_...`, or a mod's.
@@ -166,7 +172,7 @@ macro_rules! shared_ids {
 }
 shared_ids! {
     NetworkId ResourceId SentryId PelicanId PelicanTurretId EnemyId TagId PeerId StratagemId ExplosionId ProjectileId ItemId
-    DamageId ArcId BeamId StatusId BoosterId PassiveId DifficultyLevel RowId
+    DamageId ArcId BeamId StatusId BoosterId PassiveId AttachmentId PaintId SkinId DifficultyLevel RowId
     SiloId SiloMissileId SiloRemoteId AbilityId CountdownId SoundId
 }
 

@@ -10,9 +10,12 @@ use hellforge::content::*;
 use hellforge::fields::{self, Health, WeaponMagazine, settings};
 use hellforge::id::*;
 use hellforge::sys::{self, HfApi, HfEvent, HfField, HfMod, HfValue};
-use hellforge::vanilla::{beam, damage, entity, explosion, item, projectile, sentry, status, stratagem, tag};
+use hellforge::vanilla::{
+    beam, damage, entity, explosion, item, paint, projectile, sentry, skin, status, stratagem, tag,
+};
 use hellforge::{
-    __private::run, Error, Init, Mod, Result, code, mounts, parts, register, remove_tags, set_fields, with_tags,
+    __private::run, Color, Error, Init, Mod, Result, code, mounts, parts, register, remove_tags, set_fields, swaps,
+    swatch, with_tags,
 };
 
 thread_local! {
@@ -194,6 +197,45 @@ unsafe extern "C" fn add_enemy_swap(_: *mut HfMod, definition: *const sys::HfEne
     );
     c_int::from(add("add_enemy_swap", what) == 0)
 }
+unsafe extern "C" fn add_attachment(_: *mut HfMod, definition: *const sys::HfAttachment) -> u32 {
+    // SAFETY: the crate passes one, with as many weapons as it says.
+    let (it, weapons) = unsafe { (&*definition, items((*definition).weapons, (*definition).weapon_count)) };
+    assert_eq!(it.size as usize, size_of::<sys::HfAttachment>());
+    let (name, title, description) = (text(it.name), text(it.name_text), text(it.description));
+    add(
+        "add_attachment",
+        format!("{name} of {:x} unit {:x} text {title}|{description} on {weapons:?}", it.base, it.unit),
+    )
+}
+unsafe extern "C" fn add_pattern(_: *mut HfMod, definition: *const sys::HfPattern) -> u32 {
+    // SAFETY: the crate passes one, with as many of each as it says.
+    let (it, weapons, swaps, colours) = unsafe {
+        let it = &*definition;
+        let swaps: Vec<_> = (0..it.swap_count as usize).map(|i| *it.swaps.add(i)).collect();
+        let colours: Vec<_> = (0..it.colour_count as usize).map(|i| *it.colours.add(i)).collect();
+        (it, items(it.weapons, it.weapon_count), swaps, colours)
+    };
+    assert_eq!(it.size as usize, size_of::<sys::HfPattern>());
+    assert_eq!(it.colours.is_null(), colours.is_empty());
+    let swaps: Vec<_> = swaps.iter().map(|swap| format!("{:x}>{:x}", swap.from, swap.to)).collect();
+    let what = format!(
+        "{} of {:x} text {}|{} lut {:x} swaps {} colours {colours:.2?} on {weapons:x?}",
+        text(it.name),
+        it.base,
+        text(it.name_text),
+        text(it.description),
+        it.pattern_lut,
+        swaps.join(",")
+    );
+    add("add_pattern", what)
+}
+/// # Safety
+///
+/// `at` has this many.
+unsafe fn items(at: *const u32, count: u32) -> Vec<u32> {
+    // SAFETY: the caller's promise.
+    (0..count as usize).map(|i| unsafe { *at.add(i) }).collect()
+}
 unsafe extern "C" fn add_behaviour(_: *mut HfMod, definition: *const sys::HfBehaviour) -> u32 {
     // SAFETY: the crate passes one.
     let it = unsafe { &*definition };
@@ -282,6 +324,8 @@ fn load_with(version: u32, init: impl FnOnce(&Mod<Init>) -> Result) -> c_int {
         (*table).add_enemy = Some(add_enemy);
         (*table).add_enemy_squad = Some(add_enemy_squad);
         (*table).add_enemy_swap = Some(add_enemy_swap);
+        (*table).add_attachment = Some(add_attachment);
+        (*table).add_pattern = Some(add_pattern);
         (*table).add_behaviour = Some(add_behaviour);
         (*table).set_tag = Some(set_tag);
         (*table).mount = Some(mount);
@@ -1628,4 +1672,117 @@ fn squads_and_swaps_that_are_refused_are_errors() {
     in_init(|hf| assert!(matches!(hf.add(&squad()), Err(Error::Refused { call: "add_enemy_squad", .. }))));
     REFUSED.set("add_enemy_swap");
     in_init(|hf| assert!(matches!(hf.add(&swap()), Err(Error::Refused { call: "add_enemy_swap", .. }))));
+}
+
+const LOOK: Resource<Texture> = Resource::new("me/mod/look");
+
+#[test]
+fn an_attachment_brings_the_weapons_it_is_for() {
+    struct Drum;
+    impl AttachmentDef for Drum {
+        const BASE: AttachmentId = AttachmentId(0xBA);
+        const WEAPONS: Weapons<WeaponId> = Weapons::new([own(&Rifle)]);
+        const UNIT: Option<Resource<Unit>> = Some(Resource::new("me/mod/drum"));
+        const TITLE: Option<&'static str> = Some("Drum");
+        const DESCRIPTION: Option<&'static str> = Some("Round.");
+    }
+    let calls = in_init(|hf| {
+        let drum = hf.add(&Drum).unwrap();
+        assert_eq!(hf.add(&Drum), Ok(drum));
+        let rifle = hf.add(&Rifle).unwrap();
+        let weapons = Weapons::new([rifle.into(), rifle.into()]);
+        hf.add(&AttachmentBuilder::new("me/mod/plain", AttachmentId(1), weapons)).unwrap();
+        let untitled = AttachmentBuilder::new("it", AttachmentId(1), weapons).title("");
+        let error = hf.add(&untitled).unwrap_err();
+        assert!(matches!(error, Error::Invalid { reason: InvalidReason::TitleEmpty, .. }), "{error}");
+    });
+    let rifle = 1001; // the first that was added
+    let unit = Resource::<Unit>::new("me/mod/drum").hash();
+    let calls: Vec<_> = calls.iter().filter(|call| call.starts_with("add_attachment")).collect();
+    assert_eq!(
+        calls,
+        [
+            &format!("add_attachment: test:Drum of ba unit {unit:x} text Drum|Round. on [{rifle}]"),
+            &format!("add_attachment: me/mod/plain of 1 unit 0 text -|- on [{rifle}, {rifle}]"),
+        ]
+    );
+}
+
+#[test]
+fn paints_and_skins_have_textures_and_colours_of_their_own() {
+    struct Tiger;
+    impl PaintDef for Tiger {
+        const BASE: PaintId = paint::FOREST_CAMO;
+        const TITLE: Option<&'static str> = Some("Tiger");
+        swaps! { 0xA => LOOK, 0xB => LOOK }
+        swatch! { 0xFFFFFF, 0xBC0000 }
+    }
+    struct Pelican;
+    impl SkinDef for Pelican {
+        const BASE: SkinId = skin::PELICAN_FOREST_CAMO;
+        const PATTERN_LUT: Option<Resource<Texture>> = Some(LOOK);
+    }
+    let calls = in_init(|hf| {
+        hf.add(&Tiger).unwrap();
+        hf.add(&Pelican).unwrap();
+        let weapons = Weapons::new([vanilla(item::AR23_LIBERATOR)]);
+        hf.add(&PaintBuilder::new("one", paint::NIGHT_SOLID).description("Dark.").weapons(weapons)).unwrap();
+    });
+    let look = LOOK.hash();
+    let liberator = item::AR23_LIBERATOR;
+    assert_eq!(
+        calls,
+        [
+            format!(
+                "add_pattern: test:Tiger of 8f739a74 text Tiger|- lut 0 swaps a>{look:x},b>{look:x} colours \
+                 [[1.00, 1.00, 1.00], [0.50, 0.00, 0.00]] on []"
+            ),
+            format!("add_pattern: test:Pelican of d1d0318d text -|- lut {look:x} swaps  colours [] on []"),
+            format!("add_pattern: test:one of b89373ed text -|Dark. lut 0 swaps  colours [] on [{liberator}]"),
+        ]
+    );
+}
+
+#[test]
+fn a_paint_can_be_for_a_weapon_of_the_mod() {
+    struct Coat;
+    impl PaintDef for Coat {
+        const BASE: PaintId = paint::URBAN_SOLID;
+        const WEAPONS: Option<Weapons<ItemId>> = Some(Weapons::new([own(&Rifle), vanilla(ItemId(0xAA))]));
+    }
+    let calls = in_init(|hf| {
+        hf.add(&Coat).unwrap();
+        assert!(hf.id_of(&Rifle).is_some());
+    });
+    let rifle = 1001; // the first that was added
+    assert!(calls.last().unwrap().ends_with(&format!("on [{rifle:x}, aa]")), "{calls:?}");
+}
+
+#[test]
+fn looks_that_hellforge_would_refuse_are_errors() {
+    in_init(|hf| {
+        let refuse = |error: Error, expected| {
+            assert!(matches!(error, Error::Invalid { reason, .. } if reason == expected), "{error}");
+        };
+        let new = || PaintBuilder::new("it", paint::FOREST_CAMO);
+        refuse(hf.add(&PaintBuilder::new("it", PaintId(0x80FBE63D))).unwrap_err(), InvalidReason::NotAPaint);
+        refuse(hf.add(&new().swaps([TextureSwap::new(1, LOOK); 17])).unwrap_err(), InvalidReason::SwapCount);
+        refuse(hf.add(&new().swatch([])).unwrap_err(), InvalidReason::SwatchCount);
+        refuse(hf.add(&new().swatch([Color::rgb(0); 9])).unwrap_err(), InvalidReason::SwatchCount);
+        refuse(hf.add(&new().title("")).unwrap_err(), InvalidReason::TitleEmpty);
+        // `test:` and the name have 95 bytes.
+        hf.add(&PaintBuilder::new("a".repeat(90), paint::FOREST_CAMO)).unwrap();
+        let long = SkinBuilder::new("a".repeat(91), skin::PELICAN_FOREST_CAMO);
+        refuse(hf.add(&long).unwrap_err(), InvalidReason::NameTooLong);
+        REFUSED.set("add_pattern");
+        assert!(matches!(hf.add(&new()), Err(Error::Refused { call: "add_pattern", .. })));
+    });
+    load_with(16, |hf| {
+        let weapons = Weapons::new([own(&Rifle)]);
+        let drum = AttachmentBuilder::new("it", AttachmentId(1), weapons);
+        CALLS.take();
+        assert!(matches!(hf.add(&drum), Err(Error::Unsupported { call: "add_attachment", needs: 17, has: 16 })));
+        assert_eq!(CALLS.take(), [""; 0]);
+        Err("done".into())
+    });
 }

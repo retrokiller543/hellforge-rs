@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use hellforge_sys as sys;
 
+pub(super) use super::customization::{attachment, paint, skin};
 pub(super) use super::enemies::{enemy, enemy_squad, enemy_swap};
 use super::reason::InvalidReason;
 use super::resource::{UNIT_NAME, check_name};
@@ -86,6 +87,7 @@ macro_rules! call {
         }
     }};
 }
+pub(super) use call;
 
 /// The name of content other than a weapon: its own, or the last part of its type's path.
 pub(super) fn name_or<'a>(name: Option<&'a str>, type_name: &'a str) -> &'a str {
@@ -100,6 +102,16 @@ pub(super) fn c_name(hf: &Mod<Init>, name: &str, buffer: usize) -> Result<CStrin
     let prefix = if name.contains(['/', ':']) { 0 } else { hf.id().len() + 1 };
     valid(name, check_name(name, buffer.saturating_sub(prefix)))?;
     Ok(c_text(name))
+}
+
+/// The name after the mod's id, for what HellForge does not put it before.
+pub(super) fn own_name(hf: &Mod<Init>, name: &str, buffer: usize) -> Result<CString, Error> {
+    if name.contains(['/', ':']) {
+        valid(name, check_name(name, buffer))?;
+        return Ok(c_text(name));
+    }
+    valid(name, check_name(name, buffer.saturating_sub(hf.id().len() + 1)))?;
+    Ok(c_text(&format!("{}:{name}", hf.id())))
 }
 
 /// C text ends at the first NUL.

@@ -1,8 +1,8 @@
-//! New weapons, projectiles and what they do, new stratagems and the entities they call in, and new enemies.
+//! New weapons, projectiles and what they do, new stratagems and the entities they call in, new enemies, and new looks.
 //!
 //! Each is a type that implements a trait: [`WeaponDef`], [`ProjectileDef`], [`DamageDef`], [`ExplosionDef`], [`BeamDef`],
 //! [`ArcDef`], [`EntityDef`], [`StratagemDef`], [`HeadingDef`], [`CountdownDef`], [`AbilityDef`], [`EnemyDef`],
-//! [`EnemySquadDef`] or [`EnemySwapDef`]. Most are a copy of something of the game's, and the trait's constants say what is
+//! [`EnemySquadDef`], [`EnemySwapDef`], [`AttachmentDef`], [`PaintDef`] or [`SkinDef`]. Most are a copy of something of the game's, and the trait's constants say what is
 //! different. One that is left out is `None`, which keeps the base's.
 //!
 //! ```
@@ -134,7 +134,8 @@
 //! The constants that are lists have macros that write them: [`parts!`](crate::parts), [`mounts!`](crate::mounts),
 //! [`set_fields!`](crate::set_fields), [`code!`](crate::code), [`editor_entities!`](crate::editor_entities),
 //! [`add_tags!`](crate::add_tags) and [`remove_tags!`](crate::remove_tags). An enemy's are [`with_tags!`](crate::with_tags),
-//! [`without_tags!`](crate::without_tags) and [`packages!`](crate::packages).
+//! [`without_tags!`](crate::without_tags) and [`packages!`](crate::packages), and a look's are [`swaps!`](crate::swaps) and
+//! [`swatch!`](crate::swatch).
 //!
 //! # Enemies
 //!
@@ -142,6 +143,11 @@
 //! weights, cost and difficulty levels. An [`EnemySquadDef`] is a mix of groups that the game sends, which is how the enemies
 //! of a mod's own group get to the map. An [`EnemySwapDef`] has one enemy spawn in place of another, such as on planets with
 //! a modifier.
+//!
+//! # Attachments and looks
+//!
+//! An [`AttachmentDef`] is a magazine, a muzzle or another part that players put on the mod's weapons in the armory. A
+//! [`PaintDef`] is a look for weapons, and a [`SkinDef`] one for vehicles, the hellpod and the Pelican.
 //!
 //! # Values from the init function
 //!
@@ -198,6 +204,7 @@ use crate::id::*;
 use crate::{Context, Error, Init, Mod};
 
 mod add;
+mod customization;
 mod enemies;
 mod family;
 mod kinds;
@@ -205,6 +212,10 @@ mod reason;
 pub(crate) mod resource;
 mod values;
 
+pub use customization::{
+    Attachment, AttachmentBuilder, AttachmentDef, Paint, PaintBuilder, PaintDef, Skin, SkinBuilder, SkinDef,
+    TextureSwap, Weapons,
+};
 pub use enemies::{
     DirectorTag, Enemy, EnemyBuilder, EnemyDef, EnemySquad, EnemySquadBuilder, EnemySquadDef, EnemySquadId, EnemySwap,
     EnemySwapBuilder, EnemySwapDef, EnemySwapId, Factions, Group, Levels, Members, Players, Size, SquadKind,
@@ -390,6 +401,16 @@ kinds! {
     Enemy EnemyDef enemy(EnemyId);
     EnemySquad EnemySquadDef enemy_squad(EnemySquadId);
     EnemySwap EnemySwapDef enemy_swap(EnemySwapId);
+    Attachment AttachmentDef attachment(AttachmentId);
+    Paint PaintDef paint(PaintId);
+    Skin SkinDef skin(SkinId);
+}
+
+/// As one of the weapons in the armory, beside the game's.
+impl<T: WeaponDef> Definition<ItemId> for T {
+    fn define(&self, hf: &Mod<Init>) -> Result<ItemId, Error> {
+        Content::<WeaponId>::add_to(self, hf).map(|id| id.item)
+    }
 }
 
 /// Makes a kind of entity a definition of its own id too.

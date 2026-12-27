@@ -77,6 +77,30 @@ const PASSIVES: [(u32, &str); 32] = [
     (41, "True Grit"),
 ];
 
+/// The paints of weapons that can be copied, from HellForge's docs/modding/patterns.md. The SDK's headers have no names for
+/// them. The default, 0x80FBE63D, changes nothing.
+const PAINTS: [(&str, &str); 11] = [
+    ("Helldiver Classic Solid", "0xBD04_CA8C"),
+    ("Arctic Solid", "0x9468_5290"),
+    ("Arctic Camo", "0x5D12_5795"),
+    ("Desert Solid", "0x82C3_2409"),
+    ("Desert Camo", "0x46A1_40E2"),
+    ("Forest Solid", "0x6801_45DE"),
+    ("Forest Camo", "0x8F73_9A74"),
+    ("Urban Solid", "0xC5F2_3640"),
+    ("Urban Camo", "0x96F3_BBDE"),
+    ("Night Solid", "0xB893_73ED"),
+    ("Venus Solid", "0x5B8B_77CB"),
+];
+
+/// The skins that the same page has.
+const SKINS: [(&str, &str, &str); 4] = [
+    ("PELICAN_FOREST_CAMO", "0xD1D0_318D", "Forest Camo of the Pelican"),
+    ("HELLPOD_FOREST_CAMO", "0xB9F0_5F72", "Forest Camo of the hellpod and its weapon rack"),
+    ("EXOSUIT_FOREST_CAMO", "0xAC94_B70C", "Forest Camo of the exosuits"),
+    ("VEHICLE_FOREST_CAMO", "0xAAD7_AF74", "Forest Camo of the FRVs and the tanks"),
+];
+
 /// Reads lines of the headers such as `#define HF_ITEM_LAS16_SICKLE 0x6AF4EC48u /* LAS-16 Sickle */`.
 pub fn generate(headers: &[&str]) -> Result<String> {
     let mut out = String::from(
@@ -135,8 +159,19 @@ pub fn generate(headers: &[&str]) -> Result<String> {
     }
     out.push_str("}\n\n/// Passives of armors.\npub mod passive {\n    use crate::id::PassiveId;\n\n");
     for (id, title) in PASSIVES {
-        let name = title.replace(", ", "_").replace([' ', '-'], "_").to_ascii_uppercase();
-        writeln!(out, "    /// {title}.\n    pub const {name}: PassiveId = PassiveId({id});")?;
+        writeln!(out, "    /// {title}.\n    pub const {}: PassiveId = PassiveId({id});", constant(title))?;
+    }
+    out.push_str("}\n\n/// Paints of weapons.\npub mod paint {\n    use crate::id::PaintId;\n\n");
+    for (title, id) in PAINTS {
+        writeln!(out, "    /// {title}.\n    pub const {}: PaintId = PaintId({id});", constant(title))?;
+    }
+    let all: Vec<_> = PAINTS.iter().map(|(title, _)| constant(title)).collect();
+    writeln!(out, "\n    pub(crate) const ALL: [PaintId; {}] = [{}];", all.len(), all.join(", "))?;
+    out.push_str(
+        "}\n\n/// Skins of vehicles, the hellpod and the Pelican.\npub mod skin {\n    use crate::id::SkinId;\n\n",
+    );
+    for (name, id, what) in SKINS {
+        writeln!(out, "    /// {what}.\n    pub const {name}: SkinId = SkinId({id});")?;
     }
     // The only one with a name. The other `HF_ABILITY_...` is a flag.
     out.push_str(
@@ -145,4 +180,9 @@ pub fn generate(headers: &[&str]) -> Result<String> {
          pub const SILO_LAUNCH: AbilityId = AbilityId(sys::HF_ABILITY_SILO_LAUNCH);\n}\n",
     );
     Ok(out)
+}
+
+/// A name of the game's as a constant.
+fn constant(title: &str) -> String {
+    title.replace(", ", "_").replace([' ', '-'], "_").to_ascii_uppercase()
 }
