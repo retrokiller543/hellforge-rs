@@ -1,0 +1,9 @@
+# The Gatling, EMS and Gas Pelicans: the crate gives a turret's projectile to its gun and to every round of its magazine,
+# as the original does for its sentry only. HellForge's reference says that the game reads those rounds only for a magazine
+# of type 1, and that the first one is not verified.
++  WeaponMagazine.pattern[0] to [31] = #27
++  WeaponMagazine.first_projectile = #27
++  WeaponMagazine.pattern[0] to [31] = #28
++  WeaponMagazine.first_projectile = #28
++  WeaponMagazine.pattern[0] to [31] = #29
++  WeaponMagazine.first_projectile = #29

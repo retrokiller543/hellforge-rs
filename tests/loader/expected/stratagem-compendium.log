@@ -1,0 +1,53 @@
+adding damage retrokiller543.stratagem-compendium:pelican_gatling_round_damage as id 650: a copy of id 205, x1
+adding projectile retrokiller543.stratagem-compendium:pelican_gatling_round as type 351: a copy of type 275, its own damage
+adding behaviour 694: 645 firing while it has an aimed target
+adding entity retrokiller543.stratagem-compendium:pelican_gatling_turret (37e1ed96388c1960) as a copy of 8365609b35ef6672 with records of its own in every component
+adding behaviour 695: 667 holding 90 s, orbit 40 m at 60 m, facing its turret's target
+adding entity retrokiller543.stratagem-compendium:pelican_gatling (b6d9cf401e1b186f) as a copy of 75be82ed8592a6b3, 0 record(s) of its own
+adding stratagem retrokiller543.stratagem-compendium:pelican_gatling_support as type 150 (stable id 1df3d9f3, item e0752e78): a copy of type 27
+adding entity retrokiller543.stratagem-compendium:pelican_cannon_turret (75f0caa1c055914b) as a copy of 8365609b35ef6672 with records of its own in every component
+adding entity retrokiller543.stratagem-compendium:pelican_cannon (9ca951ee3c59e024) as a copy of 75be82ed8592a6b3, 0 record(s) of its own
+adding stratagem retrokiller543.stratagem-compendium:pelican_cannon_support as type 151 (stable id a0a4bb12, item 298599e8): a copy of type 27
+adding damage retrokiller543.stratagem-compendium:pelican_ems_round_damage as id 651: a copy of id 205, x1
+adding projectile retrokiller543.stratagem-compendium:pelican_ems_round as type 352: a copy of type 275, its own damage
+adding entity retrokiller543.stratagem-compendium:pelican_ems_turret (6db1f0c3407b4a9a) as a copy of 8365609b35ef6672 with records of its own in every component
+adding entity retrokiller543.stratagem-compendium:pelican_ems (063dad852e265cc0) as a copy of 75be82ed8592a6b3, 0 record(s) of its own
+adding stratagem retrokiller543.stratagem-compendium:pelican_ems_support as type 152 (stable id 13df4b06, item f686cb19): a copy of type 27
+adding damage retrokiller543.stratagem-compendium:pelican_gas_round_damage as id 652: a copy of id 205, x1
+adding projectile retrokiller543.stratagem-compendium:pelican_gas_round as type 353: a copy of type 275, its own damage
+adding entity retrokiller543.stratagem-compendium:pelican_gas_turret (68962b1379249624) as a copy of 8365609b35ef6672 with records of its own in every component
+adding entity retrokiller543.stratagem-compendium:pelican_gas (9feb263688541c4b) as a copy of 75be82ed8592a6b3, 0 record(s) of its own
+adding stratagem retrokiller543.stratagem-compendium:pelican_gas_support as type 153 (stable id b6bf35d7, item f74630e8): a copy of type 27
+adding damage retrokiller543.stratagem-compendium:hmg_round_damage as id 653: a copy of id 205, x1
+adding projectile retrokiller543.stratagem-compendium:hmg_round as type 354: a copy of type 275, its own damage
+adding entity retrokiller543.stratagem-compendium:hmg_sentry (a41fad67663e62a1) as a copy of 37cde43876ba26bb with records of its own in every component
+adding stratagem retrokiller543.stratagem-compendium:hmg_sentry as type 154 (stable id a41fad67, item f9eb9703): a copy of type 121
+adding damage retrokiller543.stratagem-compendium:orbital_gas_barrage_shell_damage as id 654: a copy of id 261, x1
+adding projectile retrokiller543.stratagem-compendium:orbital_gas_barrage_shell as type 355: a copy of type 197, its own damage
+adding entity retrokiller543.stratagem-compendium:orbital_gas_barrage_bombardment (cc402c967e0072d8) as a copy of 2d3bd00b1ed411b1 with records of its own in every component
+adding stratagem retrokiller543.stratagem-compendium:orbital_gas_barrage as type 155 (stable id 14d89e12, item a615df20): a copy of type 136
+adding damage retrokiller543.stratagem-compendium:orbital_ems_barrage_shell_damage as id 655: a copy of id 261, x1
+adding projectile retrokiller543.stratagem-compendium:orbital_ems_barrage_shell as type 356: a copy of type 74, its own damage
+adding entity retrokiller543.stratagem-compendium:orbital_ems_barrage_bombardment (8f8712a63c626290) as a copy of 2d3bd00b1ed411b1 with records of its own in every component
+adding stratagem retrokiller543.stratagem-compendium:orbital_ems_barrage as type 156 (stable id c9f4f5fc, item 1209a54c): a copy of type 136
+adding damage retrokiller543.stratagem-compendium:eat_cluster_damage as id 656: a copy of id 380, x1
+adding projectile retrokiller543.stratagem-compendium:eat_cluster_round as type 357: a copy of type 312, its own damage
+adding entity retrokiller543.stratagem-compendium:eat_cluster_weapon (1bd9eed05f71549e) as a copy of 80932fa0ed6901d3 with records of its own in every component
+adding entity retrokiller543.stratagem-compendium:eat_cluster_rack (56eaa9a9be86e161) as a copy of 0dc7a18342b62bec with records of its own in every component
+adding stratagem retrokiller543.stratagem-compendium:eat_cluster as type 157 (stable id 2388ad47, item 2ce41871): a copy of type 147
+adding damage retrokiller543.stratagem-compendium:eat_gas_damage as id 657: a copy of id 227, x0.25
+adding projectile retrokiller543.stratagem-compendium:eat_gas_round as type 358: a copy of type 132, its own damage
+adding entity retrokiller543.stratagem-compendium:eat_gas_weapon (2f81fbd9af307f19) as a copy of 80932fa0ed6901d3 with records of its own in every component
+adding entity retrokiller543.stratagem-compendium:eat_gas_rack (1273047bddd1b709) as a copy of 0dc7a18342b62bec with records of its own in every component
+adding stratagem retrokiller543.stratagem-compendium:eat_gas as type 158 (stable id 30ffd48e, item a250510d): a copy of type 147
+adding damage retrokiller543.stratagem-compendium:eat_ems_damage as id 658: a copy of id 227, x0.25
+adding projectile retrokiller543.stratagem-compendium:eat_ems_round as type 359: a copy of type 132, its own damage
+adding entity retrokiller543.stratagem-compendium:eat_ems_weapon (ed22835942efd282) as a copy of 80932fa0ed6901d3 with records of its own in every component
+adding entity retrokiller543.stratagem-compendium:eat_ems_rack (5a23269de4e7d3df) as a copy of 0dc7a18342b62bec with records of its own in every component
+adding stratagem retrokiller543.stratagem-compendium:eat_ems as type 159 (stable id 4ed87e40, item 3303c424): a copy of type 147
+adding entity retrokiller543.stratagem-compendium:shredder_missile (d9b479dcd07eab80) as a copy of dddb2910ff2b24e9 with records of its own in every component
+adding ability 2868: a silo countdown, 10.0 s before the missile launches (sounds 88add4da, 00000000 each second, 00000000)
+adding entity retrokiller543.stratagem-compendium:shredder_remote (b108b31a5ac3ccda) as a copy of fc13460592ca79aa with records of its own in every component
+adding entity retrokiller543.stratagem-compendium:shredder_rack (f8aa83651177690a) as a copy of de18775fa447a9bf with records of its own in every component
+adding stratagem retrokiller543.stratagem-compendium:shredder_silo as type 160 (stable id abd40085, item 963c8dc7): a copy of type 89
+ INFO stratagem_compendium::heavy_sentry: mission over: 0 HMG sentries deployed

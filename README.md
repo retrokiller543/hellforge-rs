@@ -285,6 +285,7 @@ takes, and `hellforge::sys` has the types. The docs of `Mod`, under "The raw SDK
 | `examples/heavy-sentry` | adds a sentry with its own projectile, and the stratagem that calls it in |
 | `examples/pelican-support` | adds a Pelican that circles the beacon with its own turret, and the stratagem that calls it in |
 | `examples/shredder-silo` | adds a silo with a bigger blast and a countdown, and the stratagem that calls it in |
+| `examples/stratagem-compendium` | HellForge's own Stratagem Compendium in Rust: eleven stratagems under a heading, with icons |
 | `examples/team-score` | counts the kills of the whole team in co-op |
 | `examples/alpha-scavenger` | adds a tougher Scavenger to the enemies, with squads of its own |
 | `examples/vampire` | heals the Helldiver with every kill, and gives its helmet a passive |
@@ -319,6 +320,8 @@ On Windows this uses the MSVC toolchain. Elsewhere it needs MinGW, Clang, LLD an
 `.cargo/config.toml`: with Rust 1.101 or later, MinGW's own linker makes a DLL that crashes, unless it is from Binutils
 2.44 or later.
 
+`examples/stratagem-compendium` is the largest one: a port of one of HellForge's own mods.
+
 HellForge compiles only C and C++, so a Rust mod ships its DLL and has `"prebuilt": true` in its manifest. The DLL is
 not signed, and Windows 11's Smart App Control can block it.
 
@@ -332,6 +335,7 @@ cargo xtask generate            # after changing how they are generated
 cargo xtask update <revision>   # vendor the headers of another HellForge commit, and generate
 cargo test                      # any 64-bit host
 scripts/loader-test.sh          # Linux: hello-world through HellForge's real loader, under Wine; or name another example
+scripts/ab-test.sh              # the same for stratagem-compendium and its original in C, to compare what they add
 ```
 
 The vendored headers are under MIT No Attribution (`crates/hellforge-sys/vendor/hellforge/LICENSE-SDK`).

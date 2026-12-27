@@ -51,7 +51,8 @@ static void Message(void)
     }
 }
 
-__declspec(dllexport) void loader_test_events(void)
+/* The game as far as its entities. */
+static uint8_t* StartGame(void)
 {
     g_tickOriginal = NoUpdate;
     g_tickState = 1;
@@ -69,7 +70,12 @@ __declspec(dllexport) void loader_test_events(void)
     uint8_t* game = calloc(1, EVT_STATE_AT + 4);
     memcpy(image + EVT_STATE_GAME, &game, sizeof game);
     g_eventsGame = (uintptr_t)image;
+    return game;
+}
 
+__declspec(dllexport) void loader_test_events(void)
+{
+    uint8_t* game = StartGame();
     UpdateIn(game, HF_STATE_SHIP);
     UpdateIn(game, HF_STATE_MISSION);
     KillDetour(NULL, 0x1234, 77, 5, 0, 0, 0, 0);
@@ -82,3 +88,5 @@ __declspec(dllexport) void loader_test_events(void)
     Deliver(HF_EVENT_MODS_CHANGED);
     g_eventsGame = 0;
 }
+
+#include "content.c"
