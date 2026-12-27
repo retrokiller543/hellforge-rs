@@ -1,0 +1,29 @@
+{
+  "format": 1,
+  "patches": [
+    {
+      "package": "retrokiller543/tiger_stripe/looks",
+      "load": "session",
+      "resources": [
+        {
+          "type": "texture",
+          "copy": "0x6C93BF50B44EFBEE",
+          "name": "retrokiller543/tiger_stripe/weapon_a",
+          "lut": { "columns": { "0": [1.0, 0.33, 0.0] } }
+        },
+        {
+          "type": "texture",
+          "copy": "0x72BA1E791ED0A166",
+          "name": "retrokiller543/tiger_stripe/weapon_b",
+          "lut": { "columns": { "0": [1.0, 0.33, 0.0] } }
+        },
+        {
+          "type": "texture",
+          "copy": "0xE1E99847592231E2",
+          "name": "retrokiller543/tiger_stripe/pelican",
+          "lut": { "columns": { "0": [1.0, 0.33, 0.0] } }
+        }
+      ]
+    }
+  ]
+}

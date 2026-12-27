@@ -9,7 +9,7 @@ use std::ptr;
 use hellforge_sys as sys;
 
 use super::Use;
-use super::add::{c_name, c_text, check_name_of, name_or, valid};
+use super::add::{c_name, c_text, check_name_of, name_or, own_name, valid};
 use super::kinds::content;
 use super::reason::InvalidReason;
 use super::resource::{UNIT_NAME, check_name};
@@ -74,12 +74,7 @@ impl Group {
 
     /// HellForge does not put the mod's id before a group's name, as it does for other names.
     fn to_raw(self, hf: &Mod<Init>) -> Result<CString, Error> {
-        if !self.own || self.name.contains(['/', ':']) {
-            return Ok(c_text(self.name));
-        }
-        let name = format!("{}:{}", hf.id(), self.name);
-        valid(&name, check_name(&name, GROUP_NAME))?;
-        Ok(c_text(&name))
+        if self.own { own_name(hf, self.name, GROUP_NAME) } else { Ok(c_text(self.name)) }
     }
 }
 

@@ -18,4 +18,12 @@ impl Color {
     pub const fn with_alpha(self, alpha: u8) -> Self {
         Self { alpha, ..self }
     }
+
+    /// Red, green and blue from 0 to 1 as light adds up, which is how the game mixes them. The opacity is left out.
+    pub(crate) fn to_linear(self) -> [f32; 3] {
+        self.rgb.map(|part| {
+            let part = f32::from(part) / 255.0;
+            if part <= 0.04045 { part / 12.92 } else { ((part + 0.055) / 1.055).powf(2.4) }
+        })
+    }
 }

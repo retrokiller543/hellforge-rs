@@ -3004,6 +3004,50 @@ pub mod passive {
     pub const TRUE_GRIT: PassiveId = PassiveId(41);
 }
 
+/// Paints of weapons.
+pub mod paint {
+    use crate::id::PaintId;
+
+    /// Helldiver Classic Solid.
+    pub const HELLDIVER_CLASSIC_SOLID: PaintId = PaintId(0xBD04_CA8C);
+    /// Arctic Solid.
+    pub const ARCTIC_SOLID: PaintId = PaintId(0x9468_5290);
+    /// Arctic Camo.
+    pub const ARCTIC_CAMO: PaintId = PaintId(0x5D12_5795);
+    /// Desert Solid.
+    pub const DESERT_SOLID: PaintId = PaintId(0x82C3_2409);
+    /// Desert Camo.
+    pub const DESERT_CAMO: PaintId = PaintId(0x46A1_40E2);
+    /// Forest Solid.
+    pub const FOREST_SOLID: PaintId = PaintId(0x6801_45DE);
+    /// Forest Camo.
+    pub const FOREST_CAMO: PaintId = PaintId(0x8F73_9A74);
+    /// Urban Solid.
+    pub const URBAN_SOLID: PaintId = PaintId(0xC5F2_3640);
+    /// Urban Camo.
+    pub const URBAN_CAMO: PaintId = PaintId(0x96F3_BBDE);
+    /// Night Solid.
+    pub const NIGHT_SOLID: PaintId = PaintId(0xB893_73ED);
+    /// Venus Solid.
+    pub const VENUS_SOLID: PaintId = PaintId(0x5B8B_77CB);
+
+    pub(crate) const ALL: [PaintId; 11] = [HELLDIVER_CLASSIC_SOLID, ARCTIC_SOLID, ARCTIC_CAMO, DESERT_SOLID, DESERT_CAMO, FOREST_SOLID, FOREST_CAMO, URBAN_SOLID, URBAN_CAMO, NIGHT_SOLID, VENUS_SOLID];
+}
+
+/// Skins of vehicles, the hellpod and the Pelican.
+pub mod skin {
+    use crate::id::SkinId;
+
+    /// Forest Camo of the Pelican.
+    pub const PELICAN_FOREST_CAMO: SkinId = SkinId(0xD1D0_318D);
+    /// Forest Camo of the hellpod and its weapon rack.
+    pub const HELLPOD_FOREST_CAMO: SkinId = SkinId(0xB9F0_5F72);
+    /// Forest Camo of the exosuits.
+    pub const EXOSUIT_FOREST_CAMO: SkinId = SkinId(0xAC94_B70C);
+    /// Forest Camo of the FRVs and the tanks.
+    pub const VEHICLE_FOREST_CAMO: SkinId = SkinId(0xAAD7_AF74);
+}
+
 /// Abilities.
 pub mod ability {
     use crate::{id::AbilityId, sys};

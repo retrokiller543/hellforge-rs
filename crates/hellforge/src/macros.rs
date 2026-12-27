@@ -199,3 +199,23 @@ macro_rules! packages {
             ::core::option::Option::Some(&[$($package),+]);
     };
 }
+
+/// Sets the textures that a [`PaintDef`](crate::content::PaintDef) or a [`SkinDef`](crate::content::SkinDef) changes: the
+/// game's, by its number, and the mod's that takes its place. `swaps! { 0x6C93_BF50_B44E_FBEE => data::TIGER }`.
+#[macro_export]
+macro_rules! swaps {
+    ($($from:expr => $to:expr),+ $(,)?) => {
+        const SWAPS: ::core::option::Option<&'static [$crate::content::TextureSwap]> =
+            ::core::option::Option::Some(&[$($crate::content::TextureSwap::new($from, $to)),+]);
+    };
+}
+
+/// Sets the colours on the card of a [`PaintDef`](crate::content::PaintDef) or a [`SkinDef`](crate::content::SkinDef), as on
+/// the web: `swatch! { 0xFF9A00, 0x1A1A1A }`.
+#[macro_export]
+macro_rules! swatch {
+    ($($rgb:expr),+ $(,)?) => {
+        const SWATCH: ::core::option::Option<&'static [$crate::Color]> =
+            ::core::option::Option::Some(&[$($crate::Color::rgb($rgb)),+]);
+    };
+}

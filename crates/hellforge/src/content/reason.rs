@@ -90,6 +90,9 @@ reasons! {
     SwapPriority = "a swap's priority is at most 1000";
     SwapBudget = "a swap's budget is above 0 and at most 1000";
     SwapCost = "a swap's cost is above 0 and at most 100";
+    NotAPaint = "a paint copies one of the game's paints, and not the default";
+    SwapCount = "a look swaps at most 16 textures";
+    SwatchCount = "a swatch has 1 to 8 colours";
     ShotDamage = "a shot's damage is multiplied by 0.01 to 100";
     ShotArmorPenetration = "a shot's armor penetration is multiplied by 0.1 to 10";
     ShotSpeed = "a shot's speed is multiplied by 0.1 to 10";

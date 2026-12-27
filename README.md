@@ -1,8 +1,9 @@
 # hellforge-rs
 
 Rust bindings for the [HellForge](https://github.com/SkyeShade/HellForge) mod SDK. Early days: a mod can load, write to
-its log, react to the game's events, change the game's data, add weapons, projectiles, damage types, stratagems, entities
-and enemies, act on the player's Helldiver and the mission, open screens in the game's UI, and talk to its copies on the other players' machines.
+its log, react to the game's events, change the game's data, add weapons, projectiles, damage types, stratagems, entities,
+enemies and looks, act on the player's Helldiver and the mission, open screens in the game's UI, and talk to its copies on
+the other players' machines.
 
 ```rust
 use hellforge::event::Kill;
@@ -130,6 +131,25 @@ The other is a `GROUP`, one of the game's or the mod's own, with its own cost an
 mix of groups that the game sends as a patrol, a bug breach and so on, and an `EnemySwapDef` has one enemy spawn in place of
 another. `examples/alpha-scavenger` has all three.
 
+## Attachments and looks
+
+`AttachmentDef` adds a magazine, a muzzle or another part to the mod's weapons. `PaintDef` is a look for weapons, and
+`SkinDef` one for vehicles, the hellpod and the Pelican:
+
+```rust
+struct Tiger;
+
+#[register]
+impl PaintDef for Tiger {
+    const BASE: PaintId = paint::FOREST_CAMO;
+    const TITLE: Option<&'static str> = Some("Tiger Stripe");
+    swaps! { 0x6C93_BF50_B44E_FBEE => data::TIGER_WEAPON } // a texture of the base, and the mod's
+    swatch! { 0xFF9A00, 0x1A1A1A } // the colours on its card
+}
+```
+
+`examples/tiger-stripe` has one of each look.
+
 ## Acting in the game
 
 On the game's thread, a mod can have the game do things:
@@ -223,6 +243,7 @@ table that the host keeps for everyone: `hf.set_row(champion, &Lives(3))`, and `
 | `examples/hole-breaker` | sets off an explosion in every bug hole that closes |
 | `examples/killing-spree` | has the Liberator's rounds home in on enemies, and get stronger with every kill |
 | `examples/after-action` | counts kills on the screen, and shows them in a menu after the mission |
+| `examples/tiger-stripe` | adds a paint for weapons, and a skin for the Pelican |
 | `tests/library` | a library crate with a listener, for the tests |
 | `tests/loader` | loads a mod through HellForge's real mod loader and plays it a short mission, without the game |
 
