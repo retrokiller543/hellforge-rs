@@ -7,8 +7,9 @@ use crate::{Error, Game, Mod};
 /// The first mod SDK with actions.
 pub(crate) const NEEDS: u32 = 11;
 
-/// Calls an action of the loader's: `act!(hf, heal(50.0))`. What it points to must last for the call.
-macro_rules! act {
+/// Calls an action of the loader's, `answer!(hf, heal(50.0))`, for its `HF_ACT_...`. What it points to must last for the
+/// call.
+macro_rules! answer {
     ($hf:expr, $call:ident($($argument:expr),*)) => {{
         let hf: &$crate::Mod<$crate::Game> = $hf;
         let call = stringify!($call);
@@ -19,12 +20,18 @@ macro_rules! act {
         $crate::act::check(hf, call, answer)
     }};
 }
+pub(crate) use answer;
+
+/// Calls one whose answers but a refusal are all the same to a mod: whether the game has done it or does it in the next
+/// update.
+macro_rules! act {
+    ($hf:expr, $call:ident($($argument:expr),*)) => {
+        $crate::act::answer!($hf, $call($($argument),*)).map(drop::<u32>)
+    };
+}
 pub(crate) use act;
 
 /// An error when HellForge refused the action, which it has then logged the reason of.
-///
-/// The other answers say whether the game has done it yet or does it in the next update, which is the same to a mod. On the
-/// game thread there is no `HF_ACT_QUEUED`.
-pub(crate) fn check(hf: &Mod<Game>, call: &'static str, answer: c_int) -> Result<(), Error> {
-    if answer > 0 { Ok(()) } else { Err(Error::refused(hf, call)) }
+pub(crate) fn check(hf: &Mod<Game>, call: &'static str, answer: c_int) -> Result<u32, Error> {
+    u32::try_from(answer).ok().filter(|&answer| answer != 0).ok_or_else(|| Error::refused(hf, call))
 }

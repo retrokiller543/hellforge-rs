@@ -1,0 +1,16 @@
+[package]
+name = "hole-breaker"
+description = "Sets off an explosion in every bug hole that closes"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+hellforge.workspace = true
+
+[lints]
+workspace = true

@@ -2,7 +2,7 @@
 
 Rust bindings for the [HellForge](https://github.com/SkyeShade/HellForge) mod SDK. Early days: a mod can load, write to
 its log, react to the game's events, change the game's data, add weapons, projectiles, damage types, stratagems, entities
-and enemies, act on the player's Helldiver, and talk to its copies on the other players' machines.
+and enemies, act on the player's Helldiver and the mission, and talk to its copies on the other players' machines.
 
 ```rust
 use hellforge::event::Kill;
@@ -147,6 +147,10 @@ leg. Everything else is an entity: `hf.entity(damage.target).apply_status(status
 `hf.set_passives(...)` gives the armor other passives. `examples/vampire` is a whole mod. The docs of
 `hellforge::helldiver` and `hellforge::entity` have the rest.
 
+The host of a mission can put things into it: `hf.spawn_explosion(...)`, `hf.spawn_projectile(...)` and
+`hf.call_pelican(...)`, or stop its timer. `examples/hole-breaker` sets off an explosion in every bug hole that closes, and
+waits for the game to load it. The docs of `hellforge::world` have the rest.
+
 ## Co-op
 
 The copies of a mod in a co-op lobby send each other values of the mod's own types, which derive `serde`'s traits:
@@ -186,6 +190,7 @@ table that the host keeps for everyone: `hf.set_row(champion, &Lives(3))`, and `
 | `examples/team-score` | counts the kills of the whole team in co-op |
 | `examples/alpha-scavenger` | adds a tougher Scavenger to the enemies, with squads of its own |
 | `examples/vampire` | heals the Helldiver with every kill, and gives its helmet a passive |
+| `examples/hole-breaker` | sets off an explosion in every bug hole that closes |
 | `tests/library` | a library crate with a listener, for the tests |
 | `tests/loader` | loads a mod through HellForge's real mod loader and plays it a short mission, without the game |
 

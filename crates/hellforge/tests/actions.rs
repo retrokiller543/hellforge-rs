@@ -4,11 +4,13 @@ use std::cell::{Cell, RefCell};
 use std::ffi::{CStr, c_char, c_int, c_void};
 use std::mem::{MaybeUninit, offset_of};
 use std::num::NonZeroU32;
+use std::time::Duration;
 
 use hellforge::helldiver::{Limb, Passives};
 use hellforge::id::{EntityId, PassiveId};
 use hellforge::sys::{self, HfApi, HfMod};
-use hellforge::vanilla::{passive, status};
+use hellforge::vanilla::{explosion, passive, projectile, status};
+use hellforge::world::{PelicanCall, SpawnState};
 use hellforge::{__private::run, Error, Game, Init, Mod, Result};
 
 thread_local! {
@@ -76,6 +78,33 @@ unsafe extern "C" fn add_velocity(_: *mut HfMod, delta: *const f32) -> c_int {
 unsafe extern "C" fn resupply_from_pack(_: *mut HfMod) -> c_int {
     call("resupply_from_pack".to_owned())
 }
+unsafe extern "C" fn spawn_explosion(_: *mut HfMod, id: u32, position: *const f32) -> c_int {
+    // SAFETY: the crate passes three.
+    call(format!("spawn_explosion {id} {:?}", unsafe { three(position) }))
+}
+unsafe extern "C" fn spawn_projectile(_: *mut HfMod, id: u32, position: *const f32, direction: *const f32) -> c_int {
+    // SAFETY: the crate passes three of each.
+    let (position, direction) = unsafe { (three(position), three(direction)) };
+    call(format!("spawn_projectile {id} {position:?} {direction:?}"))
+}
+unsafe extern "C" fn credit_to_player(_: *mut HfMod, entity: u32) -> c_int {
+    call(format!("credit_to_player {entity}"))
+}
+unsafe extern "C" fn freeze_mission_timer(_: *mut HfMod, frozen: c_int) -> c_int {
+    call(format!("freeze_mission_timer {frozen}"))
+}
+unsafe extern "C" fn spawn_pelican(_: *mut HfMod, pelican: *const sys::HfPelicanCall, entity: *mut u32) -> c_int {
+    // SAFETY: the crate passes a call, and room for the entity.
+    let pelican = unsafe {
+        *entity = 90;
+        *pelican
+    };
+    assert_eq!(pelican.size as usize, size_of::<sys::HfPelicanCall>());
+    call(format!(
+        "spawn_pelican {:?} hover {} from {} {} facing {:?}",
+        pelican.position, pelican.hover_seconds, pelican.approach_distance, pelican.approach_height, pelican.facing
+    ))
+}
 unsafe extern "C" fn set_passives(_: *mut HfMod, armor: u32, second: u32) -> c_int {
     call(format!("set_passives {armor:x} {second:x}"))
 }
@@ -119,6 +148,11 @@ fn load_with(version: u32, size: usize, init: impl FnOnce(&Mod<Init>) -> Result)
         (*table).apply_status = Some(apply_status);
         (*table).add_velocity = Some(add_velocity);
         (*table).resupply_from_pack = Some(resupply_from_pack);
+        (*table).spawn_explosion = Some(spawn_explosion);
+        (*table).spawn_projectile = Some(spawn_projectile);
+        (*table).credit_to_player = Some(credit_to_player);
+        (*table).freeze_mission_timer = Some(freeze_mission_timer);
+        (*table).spawn_pelican = Some(spawn_pelican);
         (*table).set_passives = Some(set_passives);
         (*table).get_passives = Some(get_passives);
         run(table, module, init)
@@ -223,4 +257,55 @@ fn passives_are_the_armors_own_where_none_is_set() {
         CALLS.take(),
         ["set_passives c ffffffff", "set_passives ffffffff ffffffff", "set_passives ffffffff ffffffff"]
     );
+}
+
+#[test]
+fn an_explosion_or_a_projectile_can_have_to_load_first() {
+    in_game(|game| {
+        let blast = || game.spawn_explosion(explosion::G7_PINEAPPLE_DETONATION, [1.0, 2.0, 3.0]);
+        let bolt = || game.spawn_projectile(projectile::LAS58_TALON, [1.0, 2.0, 3.0], [0.0, 0.0, -1.0]);
+        ANSWER.set(sys::HF_ACT_WAITING);
+        assert_eq!((blast(), bolt()), (Ok(SpawnState::Loading), Ok(SpawnState::Loading)));
+        ANSWER.set(sys::HF_ACT_REQUESTED);
+        assert_eq!((blast(), bolt()), (Ok(SpawnState::Spawned), Ok(SpawnState::Spawned)));
+        ANSWER.set(0);
+        assert_eq!(blast(), Err(refused("spawn_explosion", "heal: no Helldiver")));
+    });
+    let blast = format!("spawn_explosion {} [1.0, 2.0, 3.0]", explosion::G7_PINEAPPLE_DETONATION);
+    let bolt = format!("spawn_projectile {} [1.0, 2.0, 3.0] [0.0, 0.0, -1.0]", projectile::LAS58_TALON);
+    assert_eq!(CALLS.take(), [&*blast, &bolt, &blast, &bolt, &blast]);
+}
+
+#[test]
+fn a_pelican_comes_as_it_is_called() {
+    in_game(|game| {
+        let simple = PelicanCall::to([1.0, 2.0, 3.0]);
+        assert_eq!(game.call_pelican(simple), Ok(EntityId(90)));
+        let whole = PelicanCall {
+            hover: Duration::from_millis(1500),
+            distance: Some(100.0),
+            height: Some(50.0),
+            heading: Some([3.0, -4.0]),
+            ..simple
+        };
+        assert_eq!(game.call_pelican(whole), Ok(EntityId(90)));
+        for heading in [[f32::NAN, 1.0], [f32::INFINITY, 0.0], [0.0, 0.0]] {
+            assert_eq!(game.call_pelican(PelicanCall { heading: Some(heading), ..simple }), Ok(EntityId(90)));
+        }
+        ANSWER.set(0);
+        assert_eq!(game.call_pelican(simple), Err(refused("spawn_pelican", "heal: no Helldiver")));
+    });
+    let simple = "spawn_pelican [1.0, 2.0, 3.0] hover 0 from 0 0 facing [0.0, 0.0]";
+    let whole = "spawn_pelican [1.0, 2.0, 3.0] hover 1.5 from 100 50 facing [0.6, -0.8]";
+    assert_eq!(CALLS.take(), [simple, whole, simple, simple, simple, simple]);
+}
+
+#[test]
+fn a_mission_can_be_changed() {
+    in_game(|game| {
+        assert_eq!(game.entity(EntityId(9)).credit_to_player(), Ok(()));
+        assert_eq!(game.pause_mission_timer(), Ok(()));
+        assert_eq!(game.resume_mission_timer(), Ok(()));
+    });
+    assert_eq!(CALLS.take(), ["credit_to_player 9", "freeze_mission_timer 1", "freeze_mission_timer 0"]);
 }

@@ -92,6 +92,13 @@ impl Entity<'_> {
     pub fn apply_status(self, status: StatusId, buildup: f32) -> Result<(), Error> {
         act!(self.hf, apply_status(self.id.0, status.0, buildup))
     }
+
+    /// Credits its kills to its owner, when that is this machine's player. It can be a turret, for example.
+    ///
+    /// It works only while the player is alone in the game. Needs mod SDK 11.
+    pub fn credit_to_player(self) -> Result<(), Error> {
+        act!(self.hf, credit_to_player(self.id.0))
+    }
 }
 
 /// # Entities
