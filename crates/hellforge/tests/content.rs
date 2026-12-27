@@ -11,7 +11,9 @@ use hellforge::fields::{self, Health, WeaponMagazine, settings};
 use hellforge::id::*;
 use hellforge::sys::{self, HfApi, HfEvent, HfField, HfMod, HfValue};
 use hellforge::vanilla::{beam, damage, entity, explosion, item, projectile, sentry, status, stratagem, tag};
-use hellforge::{__private::run, Error, Init, Mod, Result, code, mounts, parts, register, remove_tags, set_fields};
+use hellforge::{
+    __private::run, Error, Init, Mod, Result, code, mounts, parts, register, remove_tags, set_fields, with_tags,
+};
 
 thread_local! {
     static CALLS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
@@ -120,6 +122,37 @@ unsafe extern "C" fn add_entity(_: *mut HfMod, definition: *const sys::HfEntity)
     );
     add("add_entity", what).into()
 }
+/// The texts of an array where null is none.
+fn texts(all: &[*const c_char]) -> String {
+    all.iter().copied().filter(|at| !at.is_null()).map(text).collect::<Vec<_>>().join(",")
+}
+unsafe extern "C" fn add_enemy(_: *mut HfMod, definition: *const sys::HfEnemy) -> c_int {
+    // SAFETY: the crate passes one.
+    let it = unsafe { &*definition };
+    assert_eq!(it.size as usize, size_of::<sys::HfEnemy>());
+    let what = format!(
+        "{} is {:x} like {:x} x{} factions {} levels {}-{} group {} {:?} cost {} budget {} cap {} size {} flags {} with \
+         {} without {} packages {:x?}",
+        text(it.name),
+        it.unit,
+        it.like,
+        it.weight,
+        it.factions,
+        it.lowest_level,
+        it.highest_level,
+        text(it.group),
+        it.weights,
+        it.cost,
+        it.budget,
+        it.alive_cap,
+        it.size_class,
+        it.flags,
+        texts(&it.with_tags),
+        texts(&it.without_tags),
+        it.packages
+    );
+    c_int::from(add("add_enemy", what) == 0)
+}
 unsafe extern "C" fn add_behaviour(_: *mut HfMod, definition: *const sys::HfBehaviour) -> u32 {
     // SAFETY: the crate passes one.
     let it = unsafe { &*definition };
@@ -205,6 +238,7 @@ fn load_with(version: u32, init: impl FnOnce(&Mod<Init>) -> Result) -> c_int {
         (*table).add_weapon = Some(add_weapon);
         (*table).add_ability = Some(add_ability);
         (*table).add_entity = Some(add_entity);
+        (*table).add_enemy = Some(add_enemy);
         (*table).add_behaviour = Some(add_behaviour);
         (*table).set_tag = Some(set_tag);
         (*table).mount = Some(mount);
@@ -1342,4 +1376,110 @@ fn an_older_hellforge_is_an_error_before_an_entity_or_stratagem_is_added() {
 fn no_entity_has_the_id_0() {
     assert_eq!(ResourceId::try_new(0), None);
     assert_eq!(PelicanId::try_new(7).map(PelicanId::get), Some(7));
+}
+
+#[test]
+fn an_enemy_spawns_like_another_or_in_a_group() {
+    struct Brute;
+    impl EntityDef for Brute {
+        type Kind = kind::Any;
+        const BASE: ResourceId = entity::BILE_WARRIOR;
+    }
+    struct Beside;
+    impl EnemyDef for Beside {
+        const UNIT: Use<ResourceId> = own(&Brute);
+        const LIKE: Option<ResourceId> = Some(ResourceId::new(0xa));
+        const WEIGHT: Option<f32> = Some(0.5);
+    }
+    struct Grouped;
+    impl EnemyDef for Grouped {
+        const UNIT: Use<ResourceId> = own(&Brute);
+        const GROUP: Option<Group> = Some(Group::own("brutes"));
+        const FACTIONS: Option<Factions> = Some(Factions::TERMINIDS.and(Factions::ILLUMINATE));
+        const COST: Option<f32> = Some(40.0);
+        const LEVELS: Option<Levels> = Some(Levels::new(4..=10));
+        with_tags! { DirectorTag::BUG_ACID, DirectorTag::SEAF }
+    }
+    let calls = in_init(|hf| {
+        let beside = hf.add(&Beside).unwrap();
+        assert_eq!((beside, hf.id_of(&Beside)), (EnemyId::new(1001), Some(beside)));
+        assert_eq!(ResourceId::from(beside), hf.id_of(&Brute).unwrap());
+        hf.add(&Grouped).unwrap();
+        let mut weights = [0.0; 10];
+        weights[9] = 2.0;
+        let all = EnemyBuilder::new("all", ResourceId::new(5).into())
+            .group(Group::SCAVENGER)
+            .factions(Factions::AUTOMATONS)
+            .cost(0.0)
+            .weights(weights)
+            .budget(8.0)
+            .alive_cap(3)
+            .size(Size::Largest)
+            .always_loaded(true)
+            .without_tags([DirectorTag::vanilla("New")])
+            .packages([Package::Id(0xf)]);
+        hf.add(&all).unwrap();
+    });
+    let ones = [1.0f32; 10];
+    assert_eq!(
+        calls[1..],
+        [
+            format!(
+                "add_enemy: Beside is 3e9 like a x0.5 factions 0 levels 0-0 group - {ones:?} cost 0 budget 0 cap 0 size 0 \
+                 flags 0 with  without  packages [0, 0]"
+            ),
+            format!(
+                "add_enemy: Grouped is 3e9 like 0 x1 factions 5 levels 4-10 group test:brutes {ones:?} cost 40 budget 0 \
+                 cap 0 size 0 flags 0 with BugAcid,GM_SEAF without  packages [0, 0]"
+            ),
+            "add_enemy: all is 5 like 0 x1 factions 2 levels 0-0 group Scavenger [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, \
+             0.0, 2.0] cost 0 budget 8 cap 3 size 3 flags 1 with  without New packages [f, 0]"
+                .to_owned(),
+        ]
+    );
+}
+
+#[test]
+fn enemies_that_hellforge_would_change_are_errors() {
+    let calls = in_init(|hf| {
+        let refuse = |builder: EnemyBuilder, why: &str| {
+            let error = hf.add(&builder).unwrap_err();
+            assert!(matches!(error, Error::Invalid { reason, .. } if reason.contains(why)), "{error}");
+        };
+        let new = || EnemyBuilder::new("it", ResourceId::new(1).into());
+        let like = || new().like(ResourceId::new(2));
+        let group = || new().group(Group::own("a")).factions(Factions::TERMINIDS).cost(1.0);
+        refuse(new(), "needs another that it spawns like, or a group");
+        refuse(like().group(Group::own("a")), "not both");
+        refuse(like().size(Size::Heavy), "has only its factions");
+        refuse(new().group(Group::own("a")).cost(1.0), "needs its factions and its cost");
+        for weight in [0.0, 1001.0, f32::NAN] {
+            refuse(like().weight(weight), "above 0 and at most 1000");
+        }
+        refuse(group().weights([0.0; 10]), "at some level");
+        refuse(group().weights([-1.0; 10]), "0 to 1000");
+        refuse(group().cost(f32::INFINITY), "0 to 100000");
+        refuse(group().budget(0.0), "budget");
+        refuse(group().alive_cap(0), "1 to 100000");
+        refuse(group().with_tags([DirectorTag::SEAF; 5]), "at most 4");
+        refuse(group().packages([Package::Id(1); 3]), "at most 2");
+        refuse(group().packages([Package::None]), "`Package::None`");
+        // With the mod's id before it.
+        let long = "a".repeat(91).leak();
+        refuse(group().group(Group::own(long)), "too long");
+    });
+    assert_eq!(calls, [""; 0]);
+}
+
+#[test]
+fn an_enemy_that_is_refused_or_not_known_yet_is_an_error() {
+    let enemy = || EnemyBuilder::new("it", own(&Heavy)).like(ResourceId::new(2));
+    load_with(16, |hf| {
+        let error = Error::Unsupported { call: "add_enemy", needs: 17, has: 16 };
+        assert_eq!(hf.add(&enemy()).unwrap_err(), error);
+        Err("done".into())
+    });
+    assert_eq!(CALLS.take(), [""; 0]);
+    REFUSED.set("add_enemy");
+    in_init(|hf| assert!(matches!(hf.add(&enemy()), Err(Error::Refused { call: "add_enemy", .. }))));
 }

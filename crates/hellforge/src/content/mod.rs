@@ -1,9 +1,9 @@
-//! New weapons, projectiles and what they do, and new stratagems and the entities they call in.
+//! New weapons, projectiles and what they do, new stratagems and the entities they call in, and new enemies.
 //!
 //! Each is a type that implements a trait: [`WeaponDef`], [`ProjectileDef`], [`DamageDef`], [`ExplosionDef`], [`BeamDef`],
-//! [`ArcDef`], [`EntityDef`], [`StratagemDef`], [`HeadingDef`], [`CountdownDef`] or [`AbilityDef`]. Most are a copy of
-//! something of the game's, and the trait's constants say what is different. One that is left out is `None`, which keeps the
-//! base's.
+//! [`ArcDef`], [`EntityDef`], [`StratagemDef`], [`HeadingDef`], [`CountdownDef`], [`AbilityDef`] or [`EnemyDef`]. Most are a
+//! copy of something of the game's, and the trait's constants say what is different. One that is left out is `None`, which
+//! keeps the base's.
 //!
 //! ```
 //! use hellforge::content::{DamageDef, GunDef, ProjectileDef, Resource, Unit, Use, WeaponDef, kind, own};
@@ -133,7 +133,13 @@
 //!
 //! The constants that are lists have macros that write them: [`parts!`](crate::parts), [`mounts!`](crate::mounts),
 //! [`set_fields!`](crate::set_fields), [`code!`](crate::code), [`editor_entities!`](crate::editor_entities),
-//! [`add_tags!`](crate::add_tags) and [`remove_tags!`](crate::remove_tags).
+//! [`add_tags!`](crate::add_tags) and [`remove_tags!`](crate::remove_tags). An enemy's are [`with_tags!`](crate::with_tags),
+//! [`without_tags!`](crate::without_tags) and [`packages!`](crate::packages).
+//!
+//! # Enemies
+//!
+//! An [`EnemyDef`] has the game send an entity as an enemy: beside one of its own enemies, or in a [`Group`] with its own
+//! weights, cost and difficulty levels.
 //!
 //! # Values from the init function
 //!
@@ -190,11 +196,13 @@ use crate::id::*;
 use crate::{Context, Error, Init, Mod};
 
 mod add;
+mod enemies;
 mod family;
 mod kinds;
 pub(crate) mod resource;
 mod values;
 
+pub use enemies::{DirectorTag, Enemy, EnemyBuilder, EnemyDef, Factions, Group, Levels, Size};
 pub use family::{
     EntityKind, EntityKindOf, EntityView, StratagemKind, StratagemKindOf, StratagemView, WeaponKind, WeaponKindOf,
     WeaponView, kind,
@@ -372,6 +380,7 @@ kinds! {
     Heading HeadingDef heading(HeadingId);
     Countdown CountdownDef countdown(CountdownId);
     Ability AbilityDef ability(AbilityId);
+    Enemy EnemyDef enemy(EnemyId);
 }
 
 /// Makes a kind of entity a definition of its own id too.

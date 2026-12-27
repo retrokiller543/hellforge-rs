@@ -605,6 +605,8 @@ content! {
     check(T) { check_name_of(T::NAME, NAME); }
 }
 
+pub(super) use content;
+
 /// Writes the two traits and the builder of a kind of content that extends those of its family, which [`content!`] made
 /// with `kinds`. The settings are written as there.
 macro_rules! kind_of {
