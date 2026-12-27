@@ -477,6 +477,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "stratagem-compendium"
+version = "0.1.0"
+dependencies = [
+ "hellforge",
+]
+
+[[package]]
 name = "symlink"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

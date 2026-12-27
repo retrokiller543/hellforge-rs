@@ -39,7 +39,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       - run: cargo test --locked --package hellforge-sys --package hellforge
-      - run: cargo build --locked --release --target x86_64-pc-windows-msvc --package hello-world --package event-log --package game-data --package talon-liberator --package heavy-sentry --package pelican-support --package shredder-silo --package team-score --package alpha-scavenger --package vampire --package hole-breaker --package killing-spree --package after-action --package tiger-stripe --package hell-forge --package session-report
+      - run: cargo build --locked --release --target x86_64-pc-windows-msvc --package hello-world --package event-log --package game-data --package talon-liberator --package heavy-sentry --package pelican-support --package shredder-silo --package team-score --package alpha-scavenger --package vampire --package hole-breaker --package killing-spree --package after-action --package tiger-stripe --package hell-forge --package session-report --package stratagem-compendium
 
   loader:
     runs-on: ubuntu-24.04
@@ -48,6 +48,6 @@ jobs:
       - run: rustup toolchain install stable --profile minimal --target x86_64-pc-windows-gnu && rustup default stable
       - run: sudo apt-get update && sudo apt-get install --yes gcc-mingw-w64-x86-64 clang lld wine64 wine
       - run: pip download ziglang==0.17.0 --no-deps --dest "$RUNNER_TEMP" && unzip -q "$RUNNER_TEMP"/ziglang-*.whl -d "$RUNNER_TEMP/zig" && chmod +x "$RUNNER_TEMP/zig/ziglang/zig"
-      - run: scripts/loader-test.sh hello-world && scripts/loader-test.sh event-log && scripts/loader-test.sh game-data && scripts/loader-test.sh talon-liberator && scripts/loader-test.sh heavy-sentry && scripts/loader-test.sh pelican-support && scripts/loader-test.sh shredder-silo && scripts/loader-test.sh team-score && scripts/loader-test.sh alpha-scavenger && scripts/loader-test.sh vampire && scripts/loader-test.sh hole-breaker && scripts/loader-test.sh killing-spree && scripts/loader-test.sh after-action && scripts/loader-test.sh tiger-stripe && scripts/loader-test.sh hell-forge && scripts/loader-test.sh session-report
+      - run: scripts/loader-test.sh hello-world && scripts/loader-test.sh event-log && scripts/loader-test.sh game-data && scripts/loader-test.sh talon-liberator && scripts/loader-test.sh heavy-sentry && scripts/loader-test.sh pelican-support && scripts/loader-test.sh shredder-silo && scripts/loader-test.sh team-score && scripts/loader-test.sh alpha-scavenger && scripts/loader-test.sh vampire && scripts/loader-test.sh hole-breaker && scripts/loader-test.sh killing-spree && scripts/loader-test.sh after-action && scripts/loader-test.sh tiger-stripe && scripts/loader-test.sh hell-forge && scripts/loader-test.sh session-report && scripts/loader-test.sh stratagem-compendium && scripts/ab-test.sh stratagem-compendium
         env:
           ZIG: ${{ runner.temp }}/zig/ziglang/zig
