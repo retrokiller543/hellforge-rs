@@ -1,10 +1,15 @@
 [package]
 name = "vampire"
-description = "Heals the Helldiver with every kill"
+description = "Every kill heals the Helldiver, and its helmet has Peak Physique when playing alone."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+
+[package.metadata.hellforge]
+author = "retrokiller543"
+name = "Vampire (Rust)"
+sdk = 11
 
 [lib]
 crate-type = ["cdylib"]

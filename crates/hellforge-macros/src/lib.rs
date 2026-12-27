@@ -164,7 +164,8 @@ pub fn register(arguments: TokenStream, item: TokenStream) -> TokenStream {
     register::expand(arguments.into(), item.into()).unwrap_or_else(syn::Error::into_compile_error).into()
 }
 
-/// Makes a typed constant for each name in the mod's `hellforge-data.json`, so that a misspelt one does not compile.
+/// Makes a typed constant for each name in the mod's `hellforge-data.json` and each of its icons, so that a misspelt one
+/// does not compile.
 ///
 /// ```ignore
 /// mod data {
@@ -179,6 +180,10 @@ pub fn register(arguments: TokenStream, item: TokenStream) -> TokenStream {
 ///
 /// The file is the one in the crate's folder, beside its `Cargo.toml`. Another path is relative to that folder:
 /// `resources!("mod/hellforge-data.json")`. When the file changes, Cargo builds the crate again.
+///
+/// **Icons.** With `icons = "images"` in the `[package.metadata.hellforge]` of the `Cargo.toml`, each PNG of that folder is an
+/// icon, without a line in `hellforge-data.json`: `images/eat_gas.png` is `icons::EAT_GAS`. A mod with only icons needs no
+/// `hellforge-data.json`. `cargo hellforge` writes them into the one that it builds.
 ///
 /// **Names.** Folders are modules, and `yourname/your_mod/` is left out when every name starts with it. So
 /// `yourname/your_mod/rifle/bolt_blue` is `rifle::BOLT_BLUE`. What Rust does not take in a name is `_`. If one name is for

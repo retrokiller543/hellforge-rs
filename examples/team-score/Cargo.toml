@@ -1,10 +1,15 @@
 [package]
 name = "team-score"
-description = "Counts the kills of the whole team in co-op"
+description = "Counts the kills of the whole team in co-op, in the mod's log."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+
+[package.metadata.hellforge]
+author = "retrokiller543"
+name = "Team Score (Rust)"
+sdk = 16
 
 [lib]
 crate-type = ["cdylib"]

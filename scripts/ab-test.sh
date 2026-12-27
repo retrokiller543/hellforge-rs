@@ -22,11 +22,11 @@ cp "$original/hellforge-mod.json" "$folder"
 "$zig" cc -std=c11 -target x86_64-windows-gnu -shared -O2 -Wall -Werror -Wno-unused-parameter -s \
     -I "$hellforge/native/mod-sdk" "$original"/src/*.c -o "$folder/$dll"
 
-cargo xtask dist "$example"
+cargo hellforge build --package "$example"
 cargo build --quiet --target "$target" --package loader-test
 session=$(mktemp -d "$work/ab-XXXXXX")
 for side in c rust; do
-    [ "$side" = c ] && from=$folder || from=dist/$example
+    [ "$side" = c ] && from=$folder || from=${CARGO_TARGET_DIR:-target}/hellforge/$example
     mkdir "$session/$side"
     load "$from" "$session/$side" "$session/$side.content" || { cat "$session/$side"/*.log; exit 1; }
     # From the first mission on, without the time, and the level and module of Rust's lines. What a mod writes before that

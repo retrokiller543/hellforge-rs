@@ -1,9 +1,0 @@
-{
-  "format": 1,
-  "id": "retrokiller543.hell-forge",
-  "name": "Hell Forge (Rust)",
-  "version": "0.1.0",
-  "description": "Difficulty 11, after Super Helldive: twice the map, far more enemies and objectives, and two missions in one that last 72 minutes.",
-  "gameplay": true,
-  "code": { "dll": "hell_forge.dll", "sdk": 6, "prebuilt": true }
-}

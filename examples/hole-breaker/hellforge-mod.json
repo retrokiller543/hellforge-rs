@@ -1,9 +1,0 @@
-{
-  "format": 1,
-  "id": "retrokiller543.hole-breaker",
-  "name": "Hole Breaker (Rust)",
-  "version": "0.1.0",
-  "description": "Every bug hole that closes goes up in an explosion.",
-  "gameplay": true,
-  "code": { "dll": "hole_breaker.dll", "sdk": 11, "prebuilt": true }
-}

@@ -1,10 +1,16 @@
 [package]
 name = "session-report"
-description = "A HellForge mod in Rust that lists the mods of the session and what they added"
+description = "Lists the mods of the session and what they added in its log."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+
+[package.metadata.hellforge]
+author = "retrokiller543"
+name = "Session Report (Rust)"
+gameplay = false
+sdk = 16
 
 [lib]
 crate-type = ["cdylib"]

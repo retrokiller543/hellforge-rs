@@ -1,9 +1,0 @@
-{
-  "format": 1,
-  "id": "retrokiller543.event-log",
-  "name": "Event Log (Rust)",
-  "version": "0.1.0",
-  "description": "Writes the game's events to its log: loading, missions, players and kills.",
-  "gameplay": false,
-  "code": { "dll": "event_log.dll", "sdk": 16, "prebuilt": true }
-}

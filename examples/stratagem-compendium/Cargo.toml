@@ -1,10 +1,17 @@
 [package]
 name = "stratagem-compendium"
-description = "Eleven new stratagems: a port of the Stratagem Compendium, HellForge's own example in C"
+description = "Eleven new stratagems under a heading of their own: four Pelicans, a heavy machine gun sentry, two orbital barrages, three expendable launchers and a silo."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+
+[package.metadata.hellforge]
+author = "retrokiller543"
+name = "Stratagem Compendium (Rust)"
+sdk = 8
+icon = "icon.png"
+icons = "images"
 
 [lib]
 crate-type = ["cdylib"]

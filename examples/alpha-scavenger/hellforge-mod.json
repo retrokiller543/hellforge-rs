@@ -1,9 +1,0 @@
-{
-  "format": 1,
-  "id": "retrokiller543.alpha-scavenger",
-  "name": "Alpha Scavenger (Rust)",
-  "version": "0.1.0",
-  "description": "A tougher Scavenger from difficulty 4, in patrols and bug breaches, and tougher yet on planets with predators.",
-  "gameplay": true,
-  "code": { "dll": "alpha_scavenger.dll", "sdk": 17, "prebuilt": true }
-}

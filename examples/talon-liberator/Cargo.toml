@@ -1,10 +1,15 @@
 [package]
 name = "talon-liberator"
-description = "A new weapon: a blue Liberator that fires a new projectile with a new damage type"
+description = "A new weapon in the armory: a blue Liberator that fires the Talon's bolts, with a damage type of its own."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+
+[package.metadata.hellforge]
+author = "retrokiller543"
+name = "AR-23T Liberator Talon (Rust)"
+sdk = 6
 
 [lib]
 crate-type = ["cdylib"]

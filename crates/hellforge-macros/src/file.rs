@@ -1,6 +1,6 @@
 //! The file in the crate's folder that a macro reads.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::{env, fs};
 
 use proc_macro2::{Span, TokenStream};
@@ -30,6 +30,11 @@ impl File {
 
     pub fn read_literal(literal: &LitStr) -> syn::Result<Self> {
         Self::read(literal.value(), literal.span())
+    }
+
+    /// The path of another file in the same folder.
+    pub fn beside(&self, name: &str) -> PathBuf {
+        Path::new(&self.path).with_file_name(name)
     }
 
     /// What is wrong in the file.

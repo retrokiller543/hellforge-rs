@@ -21,6 +21,7 @@ tracing-log = { version = "0.2", default-features = false, features = ["log-trac
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std", "tracing-log"] }
 hellforge = { path = "crates/hellforge" }
 hellforge-macros = { path = "crates/hellforge-macros" }
+hellforge-manifest = { path = "crates/hellforge-manifest" }
 hellforge-sys = { path = "crates/hellforge-sys" }
 
 [workspace.lints.rust]

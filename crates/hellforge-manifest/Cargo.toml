@@ -1,0 +1,15 @@
+[package]
+name = "hellforge-manifest"
+description = "What a mod says of itself in the [package.metadata.hellforge] of its Cargo.toml, for hellforge-macros and cargo-hellforge"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde = { workspace = true, features = ["derive", "std"] }
+serde_json = "1"
+
+[lints]
+workspace = true

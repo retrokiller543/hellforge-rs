@@ -1,10 +1,15 @@
 [package]
 name = "pelican-support"
-description = "A new stratagem: a Pelican that circles the beacon with a Gatling gun on its chin"
+description = "A new stratagem: a Pelican that circles the beacon for 90 seconds and fires a Gatling gun."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+
+[package.metadata.hellforge]
+author = "retrokiller543"
+name = "Pelican Gatling Support (Rust)"
+sdk = 7
 
 [lib]
 crate-type = ["cdylib"]

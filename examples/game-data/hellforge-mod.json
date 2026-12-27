@@ -1,8 +1,0 @@
-{
-  "format": 1,
-  "id": "retrokiller543.game-data",
-  "name": "Game Data (Rust)",
-  "version": "0.1.0",
-  "description": "Gives the Liberator a bigger magazine, and a faster rate of fire in missions.",
-  "code": { "dll": "game_data.dll", "sdk": 7, "prebuilt": true }
-}
