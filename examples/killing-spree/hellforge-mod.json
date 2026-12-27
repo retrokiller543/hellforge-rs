@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "retrokiller543.killing-spree",
+  "name": "Killing Spree (Rust)",
+  "version": "0.1.0",
+  "description": "The AR-23 Liberator's rounds home in on enemies, and get stronger with every kill of the mission.",
+  "gameplay": true,
+  "code": { "dll": "killing_spree.dll", "sdk": 11, "prebuilt": true }
+}

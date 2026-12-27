@@ -1,7 +1,7 @@
 /// Every reason with its text, which is a literal because the build shows it for a constant that is wrong.
 macro_rules! reasons {
     ($($reason:ident = $text:tt;)*) => {
-        /// What is wrong with new content that is [`Invalid`](crate::Error::Invalid).
+        /// What is wrong with new content, or with a rule for shots, that is [`Invalid`](crate::Error::Invalid).
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
         #[non_exhaustive]
         pub enum InvalidReason {
@@ -90,4 +90,15 @@ reasons! {
     SwapPriority = "a swap's priority is at most 1000";
     SwapBudget = "a swap's budget is above 0 and at most 1000";
     SwapCost = "a swap's cost is above 0 and at most 100";
+    ShotDamage = "a shot's damage is multiplied by 0.01 to 100";
+    ShotArmorPenetration = "a shot's armor penetration is multiplied by 0.1 to 10";
+    ShotSpeed = "a shot's speed is multiplied by 0.1 to 10";
+    ShotGravity = "a shot's gravity is multiplied by 0 to 20";
+    ShotDrag = "a shot's drag is multiplied by 0 to 20";
+    ShotWeaponCount = "a rule for shots lists at most 8 weapons";
+    HomingTurnRate = "a homing shot turns by 1 to 1440 degrees a second";
+    HomingCone = "a homing shot looks for targets within 1 to 180 degrees";
+    HomingRange = "a homing shot looks for targets within 1 to 500 metres";
+    HomingArmDistance = "a homing shot steers after 0 to 100 metres";
+    HomingAimHeight = "a homing shot aims -5 to 10 metres over the feet";
 }

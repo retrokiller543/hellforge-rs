@@ -6,10 +6,12 @@ use std::mem::{MaybeUninit, offset_of};
 use std::num::NonZeroU32;
 use std::time::Duration;
 
+use hellforge::content::InvalidReason;
 use hellforge::helldiver::{Limb, Passives};
-use hellforge::id::{EntityId, PassiveId};
+use hellforge::id::{EntityId, PassiveId, ProjectileId, ResourceId};
+use hellforge::shots::{Homing, HomingTarget, ShotRule};
 use hellforge::sys::{self, HfApi, HfMod};
-use hellforge::vanilla::{explosion, passive, projectile, status};
+use hellforge::vanilla::{entity, explosion, passive, projectile, status};
 use hellforge::world::{PelicanCall, SpawnState};
 use hellforge::{__private::run, Error, Game, Init, Mod, Result};
 
@@ -105,6 +107,31 @@ unsafe extern "C" fn spawn_pelican(_: *mut HfMod, pelican: *const sys::HfPelican
         pelican.position, pelican.hover_seconds, pelican.approach_distance, pelican.approach_height, pelican.facing
     ))
 }
+/// # Safety
+///
+/// `at` starts a list that ends with a 0.
+unsafe fn weapons(at: *const u64) -> Vec<u64> {
+    // SAFETY: the caller's promise.
+    (0..).map(|i| unsafe { *at.add(i) }).take_while(|&weapon| weapon != 0).collect()
+}
+unsafe extern "C" fn modify_shots(_: *mut HfMod, rule: *const sys::HfShotRule) -> u32 {
+    // SAFETY: the crate passes a rule.
+    let (it, weapons) = unsafe { (*rule, weapons((*rule).sources)) };
+    assert_eq!(it.size as usize, size_of::<sys::HfShotRule>());
+    let numbers = [it.damage, it.armor_penetration, it.speed, it.gravity, it.drag];
+    call(format!("modify_shots {} {numbers:?} of {weapons:?} flags {}", it.projectile, it.flags)) as u32
+}
+unsafe extern "C" fn homing(_: *mut HfMod, rule: *const sys::HfHoming) -> u32 {
+    // SAFETY: the crate passes a rule.
+    let (it, weapons) = unsafe { (*rule, weapons((*rule).sources)) };
+    assert_eq!(it.size as usize, size_of::<sys::HfHoming>());
+    let numbers = [it.turn_rate, it.cone, it.range, it.arm_distance, it.aim_height];
+    call(format!("homing {} {numbers:?} of {weapons:?} flags {}", it.projectile, it.flags)) as u32
+}
+unsafe extern "C" fn stop_shots(_: *mut HfMod, id: u32) -> c_int {
+    call(format!("stop_shots {id}"));
+    (id == 5).into()
+}
 unsafe extern "C" fn set_passives(_: *mut HfMod, armor: u32, second: u32) -> c_int {
     call(format!("set_passives {armor:x} {second:x}"))
 }
@@ -153,6 +180,9 @@ fn load_with(version: u32, size: usize, init: impl FnOnce(&Mod<Init>) -> Result)
         (*table).credit_to_player = Some(credit_to_player);
         (*table).freeze_mission_timer = Some(freeze_mission_timer);
         (*table).spawn_pelican = Some(spawn_pelican);
+        (*table).modify_shots = Some(modify_shots);
+        (*table).homing = Some(homing);
+        (*table).stop_shots = Some(stop_shots);
         (*table).set_passives = Some(set_passives);
         (*table).get_passives = Some(get_passives);
         run(table, module, init)
@@ -308,4 +338,68 @@ fn a_mission_can_be_changed() {
         assert_eq!(game.resume_mission_timer(), Ok(()));
     });
     assert_eq!(CALLS.take(), ["credit_to_player 9", "freeze_mission_timer 1", "freeze_mission_timer 0"]);
+}
+
+#[test]
+fn rules_for_shots_start_and_stop_at_any_time() {
+    const TALON: ProjectileId = projectile::LAS58_TALON;
+    load(|hf| {
+        ANSWER.set(5);
+        let weapons = &[entity::AR23_LIBERATOR];
+        let rule = hf.modify_shots(TALON, ShotRule { damage: 2.0, weapons, ..ShotRule::UNCHANGED })?;
+        assert!(hf.stop_shots(rule)?);
+        ANSWER.set(6);
+        let rule = hf.modify_shots(TALON, ShotRule { drag: 0.0, in_multiplayer: true, ..ShotRule::UNCHANGED })?;
+        assert!(!hf.stop_shots(rule)?);
+
+        hf.home_shots(TALON, Homing::ENEMIES)?;
+        let target = HomingTarget::Helldivers;
+        hf.home_shots(TALON, Homing { target, retarget: false, in_multiplayer: true, weapons, ..Homing::ENEMIES })?;
+        ANSWER.set(0);
+        assert_eq!(hf.home_shots(TALON, Homing::ENEMIES), Err(refused("homing", "heal: no Helldiver")));
+        Ok(())
+    });
+    let liberator = entity::AR23_LIBERATOR.get();
+    let expected = [
+        format!("modify_shots {TALON} [2.0, 1.0, 1.0, 1.0, 1.0] of [{liberator}] flags 0"),
+        "stop_shots 5".to_owned(),
+        format!("modify_shots {TALON} [1.0, 1.0, 1.0, 1.0, 0.0] of [] flags 1"),
+        "stop_shots 6".to_owned(),
+        format!("homing {TALON} [180.0, 30.0, 100.0, 5.0, 1.0] of [] flags 0"),
+        format!("homing {TALON} [180.0, 30.0, 100.0, 5.0, 1.0] of [{liberator}] flags 7"),
+        format!("homing {TALON} [180.0, 30.0, 100.0, 5.0, 1.0] of [] flags 0"),
+    ];
+    assert_eq!(CALLS.take(), expected);
+}
+
+#[test]
+fn a_rule_that_hellforge_would_refuse_says_what_is_wrong() {
+    load(|hf| {
+        let invalid = |reason| Err(Error::Invalid { content: "a rule for projectile 7".to_owned(), reason });
+        let nine = &[ResourceId::new(1); 9];
+        let same = ShotRule::UNCHANGED;
+        for (rule, reason) in [
+            (ShotRule { damage: 0.0, ..same }, InvalidReason::ShotDamage),
+            (ShotRule { armor_penetration: 11.0, ..same }, InvalidReason::ShotArmorPenetration),
+            (ShotRule { speed: f32::NAN, ..same }, InvalidReason::ShotSpeed),
+            (ShotRule { gravity: -1.0, ..same }, InvalidReason::ShotGravity),
+            (ShotRule { drag: 21.0, ..same }, InvalidReason::ShotDrag),
+            (ShotRule { weapons: nine, ..same }, InvalidReason::ShotWeaponCount),
+        ] {
+            assert_eq!(hf.modify_shots(ProjectileId(7), rule), invalid(reason));
+        }
+        let same = Homing::ENEMIES;
+        for (homing, reason) in [
+            (Homing { turn_rate: 0.5, ..same }, InvalidReason::HomingTurnRate),
+            (Homing { cone: 181.0, ..same }, InvalidReason::HomingCone),
+            (Homing { range: 501.0, ..same }, InvalidReason::HomingRange),
+            (Homing { arm_distance: -1.0, ..same }, InvalidReason::HomingArmDistance),
+            (Homing { aim_height: 11.0, ..same }, InvalidReason::HomingAimHeight),
+            (Homing { weapons: nine, ..same }, InvalidReason::ShotWeaponCount),
+        ] {
+            assert_eq!(hf.home_shots(ProjectileId(7), homing), invalid(reason));
+        }
+        Ok(())
+    });
+    assert_eq!(CALLS.take(), [""; 0]);
 }
