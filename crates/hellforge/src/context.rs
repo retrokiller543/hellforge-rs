@@ -151,7 +151,7 @@ impl<C: Context> Mod<C> {
 }
 
 /// The text in one of the SDK's fixed arrays, up to its NUL.
-fn array_text(array: &[c_char]) -> String {
+pub(crate) fn array_text(array: &[c_char]) -> String {
     let bytes: Vec<u8> = array.iter().map(|&c| c as u8).collect();
     let text = CStr::from_bytes_until_nul(&bytes).map_or(&bytes[..], CStr::to_bytes);
     String::from_utf8_lossy(text).into_owned()

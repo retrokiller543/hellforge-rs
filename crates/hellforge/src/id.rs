@@ -70,6 +70,8 @@ ids! {
     StatusId(u32), "{}";
     /// A booster: one of `sys::HF_BOOSTER_...`.
     BoosterId(u32), "{}";
+    /// A passive of an armor: one of [`vanilla::passive`](crate::vanilla::passive).
+    PassiveId(u32), "{}";
     /// A difficulty level, from 1.
     DifficultyLevel(u32), "{}";
     /// A row of a settings table that has no id type of its own. The table's [record](crate::fields) says how its rows
@@ -164,7 +166,7 @@ macro_rules! shared_ids {
 }
 shared_ids! {
     NetworkId ResourceId SentryId PelicanId PelicanTurretId EnemyId TagId PeerId StratagemId ExplosionId ProjectileId ItemId
-    DamageId ArcId BeamId StatusId BoosterId DifficultyLevel RowId
+    DamageId ArcId BeamId StatusId BoosterId PassiveId DifficultyLevel RowId
     SiloId SiloMissileId SiloRemoteId AbilityId CountdownId SoundId
 }
 

@@ -2,7 +2,7 @@
 
 Rust bindings for the [HellForge](https://github.com/SkyeShade/HellForge) mod SDK. Early days: a mod can load, write to
 its log, react to the game's events, change the game's data, add weapons, projectiles, damage types, stratagems, entities
-and enemies, and talk to its copies on the other players' machines.
+and enemies, act on the player's Helldiver, and talk to its copies on the other players' machines.
 
 ```rust
 use hellforge::event::Kill;
@@ -130,6 +130,24 @@ The other is a `GROUP`, one of the game's or the mod's own, with its own cost an
 mix of groups that the game sends as a patrol, a bug breach and so on, and an `EnemySwapDef` has one enemy spawn in place of
 another. `examples/alpha-scavenger` has all three.
 
+## Acting in the game
+
+On the game's thread, a mod can have the game do things:
+
+```rust
+#[on(stat)]
+fn killed(hf: &Mod<Game>, growth: &StatGrowth) -> Result {
+    if growth.stat == Stat::Kills {
+        hf.helldiver().heal(5.0)?;
+    }
+    Ok(())
+}
+```
+
+`hf.helldiver()` also mends and injures limbs, pushes the Helldiver and uses its Supply Pack. `hf.apply_status(entity,
+status::FIRE, 100.0)` sets something on fire, and `hf.set_passives(...)` gives the armor other passives.
+`examples/vampire` is a whole mod. The docs of `hellforge::helldiver` have the rest.
+
 ## Co-op
 
 The copies of a mod in a co-op lobby send each other values of the mod's own types, which derive `serde`'s traits:
@@ -168,6 +186,7 @@ table that the host keeps for everyone: `hf.set_row(champion, &Lives(3))`, and `
 | `examples/shredder-silo` | adds a silo with a bigger blast and a countdown, and the stratagem that calls it in |
 | `examples/team-score` | counts the kills of the whole team in co-op |
 | `examples/alpha-scavenger` | adds a tougher Scavenger to the enemies, with squads of its own |
+| `examples/vampire` | heals the Helldiver with every kill, and gives its helmet a passive |
 | `tests/library` | a library crate with a listener, for the tests |
 | `tests/loader` | loads a mod through HellForge's real mod loader and plays it a short mission, without the game |
 

@@ -2934,6 +2934,76 @@ pub mod silo {
     pub const REMOTE: SiloRemoteId = SiloRemoteId::new(sys::HF_ENTITY_SOLO_SILO_TARGETING_REMOTE);
 }
 
+/// Passives of armors.
+pub mod passive {
+    use crate::id::PassiveId;
+
+    /// Standard Issue.
+    pub const STANDARD_ISSUE: PassiveId = PassiveId(0);
+    /// Extra Padding.
+    pub const EXTRA_PADDING: PassiveId = PassiveId(1);
+    /// Scout.
+    pub const SCOUT: PassiveId = PassiveId(2);
+    /// Fortified.
+    pub const FORTIFIED: PassiveId = PassiveId(3);
+    /// Electrical Conduit.
+    pub const ELECTRICAL_CONDUIT: PassiveId = PassiveId(5);
+    /// Engineering Kit.
+    pub const ENGINEERING_KIT: PassiveId = PassiveId(6);
+    /// Med-Kit.
+    pub const MED_KIT: PassiveId = PassiveId(7);
+    /// Servo-Assisted.
+    pub const SERVO_ASSISTED: PassiveId = PassiveId(8);
+    /// Democracy Protects.
+    pub const DEMOCRACY_PROTECTS: PassiveId = PassiveId(9);
+    /// Reinforced Epaulettes.
+    pub const REINFORCED_EPAULETTES: PassiveId = PassiveId(10);
+    /// Inflammable.
+    pub const INFLAMMABLE: PassiveId = PassiveId(11);
+    /// Peak Physique.
+    pub const PEAK_PHYSIQUE: PassiveId = PassiveId(12);
+    /// Advanced Filtration.
+    pub const ADVANCED_FILTRATION: PassiveId = PassiveId(13);
+    /// Unflinching.
+    pub const UNFLINCHING: PassiveId = PassiveId(14);
+    /// Acclimated.
+    pub const ACCLIMATED: PassiveId = PassiveId(15);
+    /// Siege-Ready.
+    pub const SIEGE_READY: PassiveId = PassiveId(16);
+    /// Integrated Explosives.
+    pub const INTEGRATED_EXPLOSIVES: PassiveId = PassiveId(17);
+    /// Gunslinger.
+    pub const GUNSLINGER: PassiveId = PassiveId(18);
+    /// Adreno-Defibrillator.
+    pub const ADRENO_DEFIBRILLATOR: PassiveId = PassiveId(19);
+    /// Ballistic Padding.
+    pub const BALLISTIC_PADDING: PassiveId = PassiveId(20);
+    /// Desert Stormer.
+    pub const DESERT_STORMER: PassiveId = PassiveId(21);
+    /// Feet First.
+    pub const FEET_FIRST: PassiveId = PassiveId(31);
+    /// Reduced Signature.
+    pub const REDUCED_SIGNATURE: PassiveId = PassiveId(32);
+    /// Rock-Solid.
+    pub const ROCK_SOLID: PassiveId = PassiveId(33);
+    /// Supplemental Adrenaline.
+    pub const SUPPLEMENTAL_ADRENALINE: PassiveId = PassiveId(34);
+    /// Concussive Padding, Reinforced.
+    pub const CONCUSSIVE_PADDING_REINFORCED: PassiveId = PassiveId(35);
+    /// Concussive Padding, Grenadier.
+    pub const CONCUSSIVE_PADDING_GRENADIER: PassiveId = PassiveId(36);
+    /// Concussive Padding, Hazmat.
+    pub const CONCUSSIVE_PADDING_HAZMAT: PassiveId = PassiveId(37);
+    /// Oxygenator.
+    pub const OXYGENATOR: PassiveId = PassiveId(38);
+    /// Kinetic Displacement Mitigation.
+    pub const KINETIC_DISPLACEMENT_MITIGATION: PassiveId = PassiveId(39);
+    /// Blunt-Force Mitigation.
+    pub const BLUNT_FORCE_MITIGATION: PassiveId = PassiveId(40);
+    /// True Grit.
+    pub const TRUE_GRIT: PassiveId = PassiveId(41);
+}
+
 /// Abilities.
 pub mod ability {
     use crate::{id::AbilityId, sys};
