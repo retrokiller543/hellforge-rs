@@ -152,6 +152,17 @@ The host of a mission can put things into it: `hf.spawn_explosion(...)`, `hf.spa
 `hf.call_pelican(...)`, or stop its timer. `examples/hole-breaker` sets off an explosion in every bug hole that closes, and
 waits for the game to load it. The docs of `hellforge::world` have the rest.
 
+Rules change the shots of the player's own weapons, from any thread and for as long as the mod wants:
+
+```rust
+let rule = ShotRule { damage: 1.5, weapons: &[entity::AR23_LIBERATOR], ..ShotRule::UNCHANGED };
+let rule = hf.modify_shots(projectile::AR23_LIBERATOR, rule)?;
+hf.home_shots(projectile::AR23_LIBERATOR, Homing { range: 60.0, ..Homing::ENEMIES })?;
+hf.stop_shots(rule)?;
+```
+
+`examples/killing-spree` uses both, and the docs of `hellforge::shots` have the rest.
+
 ## Co-op
 
 The copies of a mod in a co-op lobby send each other values of the mod's own types, which derive `serde`'s traits:
@@ -192,6 +203,7 @@ table that the host keeps for everyone: `hf.set_row(champion, &Lives(3))`, and `
 | `examples/alpha-scavenger` | adds a tougher Scavenger to the enemies, with squads of its own |
 | `examples/vampire` | heals the Helldiver with every kill, and gives its helmet a passive |
 | `examples/hole-breaker` | sets off an explosion in every bug hole that closes |
+| `examples/killing-spree` | has the Liberator's rounds home in on enemies, and get stronger with every kill |
 | `tests/library` | a library crate with a listener, for the tests |
 | `tests/loader` | loads a mod through HellForge's real mod loader and plays it a short mission, without the game |
 

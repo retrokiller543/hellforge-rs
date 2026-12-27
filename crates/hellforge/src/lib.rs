@@ -35,7 +35,7 @@
 //! [`StratagemDef`](content::StratagemDef), which [`#[register]`](macro@register) adds: see [`content`].
 //!
 //! On the game's thread, a mod can also act on the player's [Helldiver](helldiver), such as heal it, and put explosions,
-//! projectiles and Pelicans into [the mission](world).
+//! projectiles and Pelicans into [the mission](world). Its rules for [`shots`] change how the player's fly.
 //!
 //! In co-op, the copies of the mod on the players' machines send each other [messages](coop).
 //!
@@ -85,6 +85,7 @@ mod macros;
 mod module;
 mod panics;
 mod queue;
+pub mod shots;
 #[rustfmt::skip]
 pub mod vanilla;
 pub mod world;
