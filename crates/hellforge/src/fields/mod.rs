@@ -44,6 +44,13 @@ pub trait Record: Sealed + 'static {
     const LAYOUT: u32;
 }
 
+/// A [`Record`] that entities have, not a table.
+pub trait Component: Record<Id = ResourceId> {
+    /// The game's number for it.
+    #[doc(hidden)]
+    const NUMBER: u16;
+}
+
 /// The type of a field: a [`Value`], or an array of them.
 pub trait FieldType: Sealed + Copy + 'static {
     #[doc(hidden)]
@@ -147,6 +154,11 @@ impl<R: Record, T: FieldType> Field<R, T> {
         Self { offset: offset as u16, of: PhantomData }
     }
 
+    /// Where it is in its record, in bytes.
+    pub(crate) const fn offset(self) -> u16 {
+        self.offset
+    }
+
     fn to_raw(self, line: u32) -> HfField {
         HfField {
             component: R::NAME.as_ptr(),
@@ -186,7 +198,7 @@ impl<R: Record, T> fmt::Debug for Field<R, T> {
 }
 
 macro_rules! records {
-    ($($(#[$doc:meta])* $name:ident($raw:ident, $component:literal, $layout:literal, $id:ident) {
+    ($($(#[$doc:meta])* $name:ident($raw:ident, $component:literal, $layout:literal, $id:ident $(, $number:literal)?) {
         $($(#[$field_doc:meta])* $field:ident: $type:ty = $member:ident;)*
     })*) => {$(
         $(#[$doc])*
@@ -200,6 +212,9 @@ macro_rules! records {
             const NAME: &'static CStr = $component;
             const LAYOUT: u32 = $layout;
         }
+        $(impl Component for $name {
+            const NUMBER: u16 = $number;
+        })?
 
         impl $name {$(
             $(#[$field_doc])*
@@ -275,7 +290,7 @@ pub enum Applies {
 
 impl Applies {
     /// `None` for HellForge's 0, a refusal.
-    fn new(applies: i32) -> Option<Self> {
+    pub(crate) fn new(applies: i32) -> Option<Self> {
         match applies as u32 {
             0 => None,
             sys::HF_APPLIES_NOW => Some(Self::Now),
@@ -475,7 +490,7 @@ impl Shared<'_> {
 /// # Safety
 ///
 /// `id` is null or a NUL-terminated string.
-unsafe fn mod_id(id: *const c_char) -> Option<String> {
+pub(crate) unsafe fn mod_id(id: *const c_char) -> Option<String> {
     // SAFETY: the caller's promise.
     (!id.is_null()).then(|| unsafe { CStr::from_ptr(id) }.to_string_lossy().into_owned())
 }

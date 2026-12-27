@@ -1162,7 +1162,7 @@ fn stratagems_pass_every_setting() {
             .editor_page(StratagemId(7))
             .editor_entities([EditorEntity::new(pelican.into(), entity::PELICAN_TRANSPORT)]);
         hf.add(&call).unwrap();
-        call = StratagemBuilder::new("other", StratagemId(1)).uses(Uses::times(3)).package(Package::Id(0xf));
+        call = StratagemBuilder::new("other", StratagemId(1)).uses(Uses::times(3)).package(Package::Id(PackageId(0xf)));
         for payload in [
             Payload::direct(ResourceId::new(5).into()),
             Payload::hellpod(ResourceId::new(5).into()),
@@ -1279,7 +1279,7 @@ impl CountdownDef for Seconds {
     const START_SOUND: Option<SoundId> = Some(SoundId(1));
     const SECOND_SOUND: Option<SoundId> = Some(SoundId(2));
     const END_SOUND: Option<SoundId> = Some(SoundId(3));
-    const SOUND_PACKAGE: Option<Package> = Some(Package::Id(0xc));
+    const SOUND_PACKAGE: Option<Package> = Some(Package::Id(PackageId(0xc)));
 }
 
 struct Blast;
@@ -1513,7 +1513,7 @@ fn an_enemy_spawns_like_another_or_in_a_group() {
             .size(Size::Largest)
             .always_loaded(true)
             .without_tags([DirectorTag::vanilla("New")])
-            .packages([Package::Id(0xf)]);
+            .packages([Package::Id(PackageId(0xf))]);
         hf.add(&all).unwrap();
     });
     let ones = [1.0f32; 10];
@@ -1558,7 +1558,7 @@ fn enemies_that_hellforge_would_change_are_errors() {
         refuse(group().budget(0.0), "budget");
         refuse(group().alive_cap(0), "1 to 100000");
         refuse(group().with_tags([DirectorTag::SEAF; 5]), "at most 4");
-        refuse(group().packages([Package::Id(1); 3]), "at most 2");
+        refuse(group().packages([Package::Id(PackageId(1)); 3]), "at most 2");
         refuse(group().packages([Package::None]), "`Package::None`");
         // With the mod's id before it.
         let long = "a".repeat(91).leak();

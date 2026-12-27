@@ -92,10 +92,12 @@ mod listen;
 mod logger;
 mod macros;
 mod module;
+mod package;
 mod panics;
 mod queue;
 pub mod session;
 pub mod shots;
+pub mod stats;
 pub mod ui;
 #[rustfmt::skip]
 pub mod vanilla;
@@ -107,6 +109,7 @@ pub use error::Error;
 pub use hellforge_macros::{mod_entry, on, register, resources, xaml};
 pub use init_cell::InitCell;
 pub use module::Mod;
+pub use package::PackageState;
 pub use queue::GameQueue;
 
 #[cfg(feature = "log")]

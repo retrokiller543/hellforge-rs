@@ -68,15 +68,15 @@ impl Uses {
 pub enum Package {
     /// None at all.
     None,
-    /// The one with this id, such as [`HF_PACKAGE_PELICAN_GUNSHIP`](sys::HF_PACKAGE_PELICAN_GUNSHIP).
-    Id(u64),
+    /// This one, such as [`package::PELICAN_GUNSHIP`](crate::vanilla::package::PELICAN_GUNSHIP).
+    Id(PackageId),
 }
 
 impl Package {
     pub(super) fn to_raw(self) -> u64 {
         match self {
             Self::None => u64::MAX,
-            Self::Id(id) => id,
+            Self::Id(id) => id.0,
         }
     }
 }

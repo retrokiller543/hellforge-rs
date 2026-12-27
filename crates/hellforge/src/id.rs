@@ -6,6 +6,7 @@
 use std::fmt;
 use std::num::NonZeroU64;
 
+use crate::content::resource::hash;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 #[cfg(doc)]
@@ -78,6 +79,9 @@ ids! {
     BoosterId(u32), "{}";
     /// A passive of an armor: one of [`vanilla::passive`](crate::vanilla::passive).
     PassiveId(u32), "{}";
+    /// A package of resources that the game loads together, such as
+    /// [`vanilla::package::PELICAN_GUNSHIP`](crate::vanilla::package::PELICAN_GUNSHIP).
+    PackageId(u64), "{:016x}";
     /// A difficulty level, from 1.
     DifficultyLevel(u32), "{}";
     /// A row of a settings table that has no id type of its own. The table's [record](crate::fields) says how its rows
@@ -173,7 +177,7 @@ macro_rules! shared_ids {
 shared_ids! {
     NetworkId ResourceId SentryId PelicanId PelicanTurretId EnemyId TagId PeerId StratagemId ExplosionId ProjectileId ItemId
     DamageId ArcId BeamId StatusId BoosterId PassiveId AttachmentId PaintId SkinId DifficultyLevel RowId
-    SiloId SiloMissileId SiloRemoteId AbilityId CountdownId SoundId
+    SiloId SiloMissileId SiloRemoteId AbilityId CountdownId SoundId PackageId
 }
 
 impl EntityId {
@@ -212,6 +216,14 @@ macro_rules! kinds_of_entity {
     )*};
 }
 kinds_of_entity!(SentryId PelicanId PelicanTurretId SiloId SiloMissileId SiloRemoteId EnemyId);
+
+impl PackageId {
+    /// The one with this name, such as `packages/generated/loadout/oil_rig`, or the `package` of a mod's
+    /// `hellforge-data.json`.
+    pub const fn named(name: &str) -> Self {
+        Self(hash(name))
+    }
+}
 
 impl PeerId {
     pub(crate) fn new(id: u64) -> Option<Self> {

@@ -10,7 +10,7 @@ use hellforge::content::{
     CountdownDef, EntityDef, Package, SiloDef, SiloMissileDef, SiloRemoteDef, SiloStratagemDef, StratagemDef, Use,
     Uses, kind, own, vanilla,
 };
-use hellforge::id::{CountdownId, ExplosionId, SiloId, SiloMissileId, SiloRemoteId, SoundId, StratagemId};
+use hellforge::id::{CountdownId, ExplosionId, PackageId, SiloId, SiloMissileId, SiloRemoteId, SoundId, StratagemId};
 use hellforge::vanilla::{silo, stratagem};
 use hellforge::{Init, Mod, Result, code, register};
 
@@ -20,7 +20,7 @@ struct TenSeconds;
 impl CountdownDef for TenSeconds {
     const HOLD: Duration = Duration::from_secs(10);
     const START_SOUND: Option<SoundId> = Some(SoundId(0x88AD_D4DA));
-    const SOUND_PACKAGE: Option<Package> = Some(Package::Id(0x20BD_EC2A_5106_5E1F));
+    const SOUND_PACKAGE: Option<Package> = Some(Package::Id(PackageId(0x20BD_EC2A_5106_5E1F)));
 }
 
 struct Missile;

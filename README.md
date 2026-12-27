@@ -200,6 +200,18 @@ hf.stop_shots(rule)?;
 
 `examples/killing-spree` uses both, and the docs of `hellforge::shots` have the rest.
 
+What an attachment changes on its weapon is a stat, whose numbers are in HellForge's `mappings/attachments.json`. The field
+that it changes says what type it has:
+
+```rust
+const MAGAZINE: Attachment = Attachment::new(ResourceId::new(0x16AB_263B_C03B_4F96), 153);
+const CAPACITY: Stat<u32> = MAGAZINE.stat(WeaponMagazine::CAPACITY, 170592);
+
+hf.set_stat(CAPACITY, 80)?;
+```
+
+`hf.load_package(...)` loads a package of the game's resources, for a mod that uses what another weapon has.
+
 ## Screens
 
 A mod's screen is XAML, which the game draws with its own styles and controls. `xaml!` makes a constant of each element that

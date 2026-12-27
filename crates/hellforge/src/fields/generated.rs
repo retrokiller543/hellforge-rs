@@ -4,7 +4,7 @@ use super::*;
 
 records! {
     #[doc = "A component of an entity: a weapon that fires projectiles: what, how fast, its casings and firing sounds."]
-    ProjectileWeapon(HfProjectileWeapon, c"ProjectileWeaponComponentData", 25480438, ResourceId) {
+    ProjectileWeapon(HfProjectileWeapon, c"ProjectileWeaponComponentData", 25480438, ResourceId, 321) {
         #[doc = "The projectile type it fires (HF\\_PROJECTILE\\_...).\n\nApplies: [`Respawn`](Applies::Respawn)."]
         PROJECTILE: u32 = projectile;
         #[doc = "Rounds per minute in its rate slots; the middle one is the default, seeding the live rate at spawn.\n\nApplies: [`Respawn`](Applies::Respawn)."]
@@ -97,7 +97,7 @@ records! {
         WEAPON_FUNCTION_PROJECTILE_TYPE: u32 = weapon_function_projectile_type;
     }
     #[doc = "A component of an entity: a weapon's handling: recoil, spread, sway, fire modes (the live per-entity copy has another layout)."]
-    WeaponData(HfWeaponData, c"WeaponDataComponentData", 25480438, ResourceId) {
+    WeaponData(HfWeaponData, c"WeaponDataComponentData", 25480438, ResourceId, 236) {
         #[doc = "Recoil block A, sideways.\n\nApplies: [`Respawn`](Applies::Respawn)."]
         RECOIL_DRIFT_HORIZONTAL: f32 = recoil_drift_horizontal;
         #[doc = "Recoil block A, up.\n\nApplies: [`Respawn`](Applies::Respawn)."]
@@ -142,7 +142,7 @@ records! {
         FIRE_ABILITY_FUNCTION: u32 = fire_ability_function;
     }
     #[doc = "A component of an entity: a weapon's magazine: what it loads, how many rounds, spare magazines."]
-    WeaponMagazine(HfWeaponMagazine, c"WeaponMagazineComponentData", 25480438, ResourceId) {
+    WeaponMagazine(HfWeaponMagazine, c"WeaponMagazineComponentData", 25480438, ResourceId, 5) {
         #[doc = "1: rounds follow pattern (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         MAGAZINE_TYPE: u32 = magazine_type;
         #[doc = "Projectile types of successive rounds; with magazine\\_type 1, round n fires entry (n - 1) % count (game.dll 0x7456D0); never 0 inside the count, which is fixed at spawn.\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -163,14 +163,14 @@ records! {
         CHAMBERED: u8 = chambered;
     }
     #[doc = "A component of an entity: what an entity is, as single-bit tags the game tests (kill credit, targeting...)."]
-    Tag(HfTag, c"TagComponentData", 25480438, ResourceId) {
+    Tag(HfTag, c"TagComponentData", 25480438, ResourceId, 3) {
         #[doc = "Its tags, a list ending in 0 (the game ORs them into its live mask).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         TAGS: [u64; 64] = tags;
         #[doc = "Tags given when it is destroyed (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ON_DESTROYED_TAGS: [u64; 4] = on_destroyed_tags;
     }
     #[doc = "A component of an entity: what an entity carries: five 24-byte slots, each made a child entity at spawn."]
-    Mount(HfMount, c"MountComponentData", 25480438, ResourceId) {
+    Mount(HfMount, c"MountComponentData", 25480438, ResourceId, 283) {
         #[doc = "Slot 0: the entity it carries (its Path; 0: none).\n\nApplies: [`Respawn`](Applies::Respawn)."]
         SLOT0_ENTITY: u64 = slot0_entity;
         #[doc = "Slot 0: the node it attaches to (name hash) (unverified).\n\nApplies: [`Respawn`](Applies::Respawn)."]
@@ -193,7 +193,7 @@ records! {
         SLOT4_ATTACH_NODE: u32 = slot4_attach_node;
     }
     #[doc = "A component of an entity: the behaviour an entity runs."]
-    Behavior(HfBehavior, c"BehaviorComponentData", 25480438, ResourceId) {
+    Behavior(HfBehavior, c"BehaviorComponentData", 25480438, ResourceId, 284) {
         #[doc = "The behaviour (HF\\_BEHAVIOUR\\_...; read at creation, 0x510BB0).\n\nApplies: [`Respawn`](Applies::Respawn)."]
         BEHAVIOR_ID: u32 = behavior_id;
         #[doc = "Task cooldown (20 s in every record) (unverified).\n\nApplies: [`Respawn`](Applies::Respawn)."]
@@ -202,7 +202,7 @@ records! {
         TASK_USER: u32 = task_user;
     }
     #[doc = "A component of an entity: the package an entity's call-in loads."]
-    LoadoutPackage(HfLoadoutPackage, c"LoadoutPackageComponentData", 25480438, ResourceId) {
+    LoadoutPackage(HfLoadoutPackage, c"LoadoutPackageComponentData", 25480438, ResourceId, 28) {
         #[doc = "The package's bundle tag (unverified).\n\nApplies: [`Mission`](Applies::Mission), which is not confirmed."]
         BUNDLE_TAG: u32 = bundle_tag;
         #[doc = "The package resource (both Pelicans: HF\\_PACKAGE\\_PELICAN\\_GUNSHIP).\n\nApplies: [`Mission`](Applies::Mission), which is not confirmed."]
@@ -213,7 +213,7 @@ records! {
         INCLUDE_DEFAULT_CUSTOMIZATIONS: u8 = include_default_customizations;
     }
     #[doc = "A component of an entity: what a backpack or drone pack holds: ammunition or magazines."]
-    Deposit(HfDeposit, c"DepositComponentData", 25480438, ResourceId) {
+    Deposit(HfDeposit, c"DepositComponentData", 25480438, ResourceId, 177) {
         #[doc = "Most it holds (backpack ammunition, or drone magazines) (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         CAPACITY: u32 = capacity;
         #[doc = "What it holds at call-in (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -446,7 +446,7 @@ records! {
         DURATION: f32 = duration;
     }
     #[doc = "A component of an entity: (from the stats schema)."]
-    Health(HfHealth, c"HealthComponentData", 25480438, ResourceId) {
+    Health(HfHealth, c"HealthComponentData", 25480438, ResourceId, 224) {
         #[doc = "Entity.health (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         HEALTH: i32 = health;
         #[doc = "Health change rate (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -1267,7 +1267,7 @@ records! {
         ELEMENT_3_MULTIPLIER: f32 = element_3_multiplier;
     }
     #[doc = "A component of an entity: (from the stats schema)."]
-    Jumppack(HfJumppack, c"JumppackComponentData", 25480438, ResourceId) {
+    Jumppack(HfJumppack, c"JumppackComponentData", 25480438, ResourceId, 264) {
         #[doc = "Jump.vertical\\_launch\\_velocity (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         VERTICAL_LAUNCH_VELOCITY: f32 = vertical_launch_velocity;
         #[doc = "Jump.launch\\_duration (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -1312,12 +1312,12 @@ records! {
         TAKEOFF_SPEED_ALTERNATE_STANCE: f32 = takeoff_speed_alternate_stance;
     }
     #[doc = "A component of an entity: (from the stats schema)."]
-    Recharge(HfRecharge, c"RechargeComponentData", 25480438, ResourceId) {
+    Recharge(HfRecharge, c"RechargeComponentData", 25480438, ResourceId, 99) {
         #[doc = "Recharge.time (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         TIME: f32 = time;
     }
     #[doc = "A component of an entity: (from the stats schema)."]
-    Shield(HfShield, c"ShieldComponentData", 25480438, ResourceId) {
+    Shield(HfShield, c"ShieldComponentData", 25480438, ResourceId, 94) {
         #[doc = "Shield.radius (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         RADIUS: f32 = radius;
         #[doc = "Shield.durability (unverified).\n\nApplies: [`Now`](Applies::Now), which is not confirmed."]
@@ -1336,12 +1336,12 @@ records! {
         BLOCKS_ENEMIES: u8 = blocks_enemies;
     }
     #[doc = "A component of an entity: (from the stats schema)."]
-    HellpodPayload(HfHellpodPayload, c"HellpodPayloadComponentData", 25480438, ResourceId) {
+    HellpodPayload(HfHellpodPayload, c"HellpodPayloadComponentData", 25480438, ResourceId, 164) {
         #[doc = "Deployed lifetime (seconds) (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         LIFETIME: f32 = lifetime;
     }
     #[doc = "A component of an entity: (from the stats schema)."]
-    SensorEye(HfSensorEye, c"SensorEyeComponentData", 25480438, ResourceId) {
+    SensorEye(HfSensorEye, c"SensorEyeComponentData", 25480438, ResourceId, 191) {
         #[doc = "Targeting range (meters) (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         RANGE: f32 = range;
         #[doc = "Side targeting range (meters) (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -1350,7 +1350,7 @@ records! {
         REAR_RANGE: f32 = rear_range;
     }
     #[doc = "A component of an entity: (from the stats schema)."]
-    Turret(HfTurret, c"TurretComponentData", 25480438, ResourceId) {
+    Turret(HfTurret, c"TurretComponentData", 25480438, ResourceId, 248) {
         #[doc = "Vertical turn speed (degrees\\_per\\_second) (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         PITCH_SPEED: f32 = pitch_speed;
         #[doc = "Horizontal turn speed (degrees\\_per\\_second) (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -1367,14 +1367,14 @@ records! {
         YAW_MAX: f32 = yaw_max;
     }
     #[doc = "A component of an entity: (from the stats schema)."]
-    WeaponWindUp(HfWeaponWindUp, c"WeaponWindUpComponentData", 25480438, ResourceId) {
+    WeaponWindUp(HfWeaponWindUp, c"WeaponWindUpComponentData", 25480438, ResourceId, 70) {
         #[doc = "Wind-up time (seconds) (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         WIND_UP_SECONDS: f32 = wind_up_seconds;
         #[doc = "Wind-down time (seconds) (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         WIND_DOWN_SECONDS: f32 = wind_down_seconds;
     }
     #[doc = "A component of an entity: (from the stats schema)."]
-    BeamWeapon(HfBeamWeapon, c"BeamWeaponComponentData", 25480438, ResourceId) {
+    BeamWeapon(HfBeamWeapon, c"BeamWeaponComponentData", 25480438, ResourceId, 270) {
         #[doc = "Beam fire mode (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         FIRE_MODE: u32 = fire_mode;
         #[doc = "Beam fire rate (rpm) (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -1385,7 +1385,7 @@ records! {
         PULSE_SECONDS: f32 = pulse_seconds;
     }
     #[doc = "A component of an entity: (from the stats schema)."]
-    WeaponHeat(HfWeaponHeat, c"WeaponHeatComponentData", 25480438, ResourceId) {
+    WeaponHeat(HfWeaponHeat, c"WeaponHeatComponentData", 25480438, ResourceId, 266) {
         #[doc = "Heat level 1 threshold (heat\\_units) (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         LEVEL_1_THRESHOLD: f32 = level_1_threshold;
         #[doc = "The projectile a shot at heat level 1 fires (passed to the fire function as its explicit type) (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -1444,7 +1444,7 @@ records! {
         RESET_CHARGE_AFTER_SHOT: u8 = reset_charge_after_shot;
     }
     #[doc = "A component of an entity: (from the stats schema)."]
-    Eagle(HfEagle, c"EagleComponentData", 25480438, ResourceId) {
+    Eagle(HfEagle, c"EagleComponentData", 25480438, ResourceId, 320) {
         #[doc = "Bomb landing pattern (pattern) (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         AIRSTRIKE_PATTERN: i32 = airstrike_pattern;
         #[doc = "Approach angle (degrees) (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -1459,14 +1459,14 @@ records! {
         ATTACK_SWEEP_LENGTH: f32 = attack_sweep_length;
     }
     #[doc = "A component of an entity: (from the stats schema)."]
-    Thrower(HfThrower, c"ThrowerComponentData", 25480438, ResourceId) {
+    Thrower(HfThrower, c"ThrowerComponentData", 25480438, ResourceId, 258) {
         #[doc = "Mine salvos (count) (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         SALVOS: u32 = salvos;
         #[doc = "Mines per salvo (count) (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         MINES_PER_SALVO: u32 = mines_per_salvo;
     }
     #[doc = "A component of an entity: (from the stats schema)."]
-    Bombardment(HfBombardment, c"BombardmentComponentData", 25480438, ResourceId) {
+    Bombardment(HfBombardment, c"BombardmentComponentData", 25480438, ResourceId, 193) {
         #[doc = "Shells per salvo (count) (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         SHELLS_PER_SALVO: u32 = shells_per_salvo;
         #[doc = "Time between shells (seconds) (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -1493,7 +1493,7 @@ records! {
         WALKING_SPEED: f32 = walking_speed;
     }
     #[doc = "A component of an entity: (from the stats schema)."]
-    Explosive(HfExplosive, c"ExplosiveComponentData", 25480438, ResourceId) {
+    Explosive(HfExplosive, c"ExplosiveComponentData", 25480438, ResourceId, 255) {
         #[doc = "Arming delay (seconds) (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ARMING_DELAY: f32 = arming_delay;
         #[doc = "Fuse (explosion delay) (seconds) (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -1506,7 +1506,7 @@ records! {
         ARMED_ABILITY: u32 = armed_ability;
     }
     #[doc = "A component of an entity: (from the stats schema)."]
-    Throwable(HfThrowable, c"ThrowableComponentData", 25480438, ResourceId) {
+    Throwable(HfThrowable, c"ThrowableComponentData", 25480438, ResourceId, 259) {
         #[doc = "Launch curve minimum distance (meters) (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         LAUNCH_DISTANCE_MIN: f32 = launch_distance_min;
         #[doc = "Launch curve maximum distance (meters) (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -1537,12 +1537,12 @@ records! {
         LAUNCH_SPEED_OVERRIDE: f32 = launch_speed_override;
     }
     #[doc = "A component of an entity: (from the stats schema)."]
-    VehicleMotion(HfVehicleMotion, c"VehicleMotionComponentData", 25480438, ResourceId) {
+    VehicleMotion(HfVehicleMotion, c"VehicleMotionComponentData", 25480438, ResourceId, 225) {
         #[doc = "Vehicle.steering\\_response\\_speed (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         STEERING_RESPONSE_SPEED: f32 = steering_response_speed;
     }
     #[doc = "A component of an entity: (from the stats schema)."]
-    WeaponCharge(HfWeaponCharge, c"WeaponChargeComponentData", 25480438, ResourceId) {
+    WeaponCharge(HfWeaponCharge, c"WeaponChargeComponentData", 25480438, ResourceId, 204) {
         #[doc = "Minimum charge time (seconds) (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         LEVEL_1: f32 = level_1;
         #[doc = "The projectile a release at charge level 1 fires (passed to the fire function as its explicit type) (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -1585,7 +1585,7 @@ records! {
         OVERCHARGE_LIMIT_SECONDS: f32 = overcharge_limit_seconds;
     }
     #[doc = "A component of an entity: (from the stats schema)."]
-    WeaponReload(HfWeaponReload, c"WeaponReloadComponentData", 25480438, ResourceId) {
+    WeaponReload(HfWeaponReload, c"WeaponReloadComponentData", 25480438, ResourceId, 113) {
         #[doc = "1: a jam is cleared by hand (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         MANUAL_CLEARING: u8 = manual_clearing;
         #[doc = "1: may move while reloading.\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -1630,7 +1630,7 @@ records! {
         VO_NO_MAGAZINES_NO_BACKPACK: u32 = vo_no_magazines_no_backpack;
     }
     #[doc = "A component of an entity: (from the stats schema)."]
-    WeaponRounds(HfWeaponRounds, c"WeaponRoundsComponentData", 25480438, ResourceId) {
+    WeaponRounds(HfWeaponRounds, c"WeaponRoundsComponentData", 25480438, ResourceId, 117) {
         #[doc = "The projectile type its primary rounds fire.\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         PRIMARY_PROJECTILE: u32 = primary_projectile;
         #[doc = "The projectile type its alternate rounds fire (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -1649,12 +1649,12 @@ records! {
         ROUNDS_PER_RELOAD: u32 = rounds_per_reload;
     }
     #[doc = "A component of an entity: (from the stats schema)."]
-    ArcWeapon(HfArcWeapon, c"ArcWeaponComponentData", 25480438, ResourceId) {
+    ArcWeapon(HfArcWeapon, c"ArcWeaponComponentData", 25480438, ResourceId, 265) {
         #[doc = "Fire rate (rpm) (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         FIRE_RATE: f32 = fire_rate;
     }
     #[doc = "A component of an entity: a spray weapon (flamethrowers, the Sterilizer, enemy sprays): the damage its spray deals and the projectiles an enemy spray throws, all in the weapon's own record (no shared settings row)."]
-    SprayWeapon(HfSprayWeapon, c"SprayWeaponComponentData", 25480438, ResourceId) {
+    SprayWeapon(HfSprayWeapon, c"SprayWeaponComponentData", 25480438, ResourceId, 315) {
         #[doc = "Radius of the capsule joining consecutive spray projectiles (metres; 0: none, as on every player flamer) (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         LINK_RADIUS: f32 = link_radius;
         #[doc = "The projectile type an enemy spray throws (0 on every player flamer: the spray is its particle effect).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -1682,7 +1682,7 @@ records! {
         MUL: f32 = mul;
     }
     #[doc = "A component of an entity: a mission's enemy director: the mission's authored launch timer (HD2Runtime's domains/missions.lua)."]
-    HiveMind(HfHiveMind, c"HiveMindComponentData", 25480438, ResourceId) {
+    HiveMind(HfHiveMind, c"HiveMindComponentData", 25480438, ResourceId, 212) {
         #[doc = "Mission timer in seconds (60 to 2500; the game cuts longer countdowns to 2500). Set it aboard the ship before launch (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         MISSION_DURATION: f32 = mission_duration;
         #[doc = "Patrol clock rate players 1 (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -1875,7 +1875,7 @@ records! {
         SHARED_COOLDOWN_DURATION_SECONDARY_PROGRESS_5: f32 = shared_cooldown_duration_secondary_progress_5;
     }
     #[doc = "A component of an entity: OrbitalAbilityComponentData (fields from the stats schema)."]
-    OrbitalAbility(HfOrbitalAbility, c"OrbitalAbilityComponentData", 25480438, ResourceId) {
+    OrbitalAbility(HfOrbitalAbility, c"OrbitalAbilityComponentData", 25480438, ResourceId, 308) {
         #[doc = "Orbital attack duration (unverified).\n\nApplies: [`Respawn`](Applies::Respawn)."]
         DURATION: f32 = duration;
         #[doc = "Orbital tracking speed (unverified).\n\nApplies: [`Now`](Applies::Now)."]
@@ -1890,7 +1890,7 @@ records! {
         RETARGET_INTERVAL: f32 = retarget_interval;
     }
     #[doc = "A component of an entity: RotationComponentData (fields from the stats schema)."]
-    Rotation(HfRotation, c"RotationComponentData", 25480438, ResourceId) {
+    Rotation(HfRotation, c"RotationComponentData", 25480438, ResourceId, 310) {
         #[doc = "Turn speed (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ROTATION_TURN_SPEED: f32 = rotation_turn_speed;
         #[doc = "Acceleration (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -1899,7 +1899,7 @@ records! {
         ROTATION_DECELERATION: f32 = rotation_deceleration;
     }
     #[doc = "A component of an entity: DisplacementComponentData (fields from the stats schema)."]
-    Displacement(HfDisplacement, c"DisplacementComponentData", 25480438, ResourceId) {
+    Displacement(HfDisplacement, c"DisplacementComponentData", 25480438, ResourceId, 274) {
         #[doc = "Warp.distance (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         DISTANCE: f32 = distance;
         #[doc = "Warp.upward\\_bias (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -1926,7 +1926,7 @@ records! {
         RIGHT_LEG_INJURY_DAMAGE: f32 = right_leg_injury_damage;
     }
     #[doc = "A component of an entity: SeekingMissileComponentData: a seeking missile's flight (speeds, turn rates, guidance) and its spread."]
-    SeekingMissile(HfSeekingMissile, c"SeekingMissileComponentData", 25480438, ResourceId) {
+    SeekingMissile(HfSeekingMissile, c"SeekingMissileComponentData", 25480438, ResourceId, 196) {
         #[doc = "Function missile guidance delay (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         GUIDANCE_DELAY: f32 = guidance_delay;
         #[doc = "Missile max lifetime (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -1973,7 +1973,7 @@ records! {
         DEVIATION_RETURN_TURN_RATE: f32 = deviation_return_turn_rate;
     }
     #[doc = "A component of an entity: LoadoutEntryComponentData (fields from the stats schema)."]
-    LoadoutEntry(HfLoadoutEntry, c"LoadoutEntryComponentData", 25480438, ResourceId) {
+    LoadoutEntry(HfLoadoutEntry, c"LoadoutEntryComponentData", 25480438, ResourceId, 29) {
         #[doc = "Trait 1 (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         TRAITS_1: u32 = traits_1;
         #[doc = "Trait 2 (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -1986,7 +1986,7 @@ records! {
         TRAITS_5: u32 = traits_5;
     }
     #[doc = "A component of an entity: a call-in's hellpod rack: eight 64-byte slots (the item each delivers), and how many spawn (+556)."]
-    HellpodRack(HfHellpodRack, c"HellpodRackComponentData", 25480438, ResourceId) {
+    HellpodRack(HfHellpodRack, c"HellpodRackComponentData", 25480438, ResourceId, 155) {
         #[doc = "Slot 0: the entity it delivers (0: none); a vanilla rack takes a reviewed pickup (mappings/references.json pickups) in slots 0-3.\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         SLOT0_ITEM: u64 = slot0_item;
         #[doc = "Slot 1: the entity it delivers (0: none); a vanilla rack takes a reviewed pickup (mappings/references.json pickups) in slots 0-3.\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -2007,7 +2007,7 @@ records! {
         SPAWN_COUNT: u32 = spawn_count;
     }
     #[doc = "A component of an entity: AvatarComponentData (fields from the stats schema)."]
-    Avatar(HfAvatar, c"AvatarComponentData", 25480438, ResourceId) {
+    Avatar(HfAvatar, c"AvatarComponentData", 25480438, ResourceId, 232) {
         #[doc = "Strafe and backpedal factor (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         DIRECTION_FACTOR: f32 = direction_factor;
         #[doc = "Aiming (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -2052,7 +2052,7 @@ records! {
         COST_SLIDE: f32 = cost_slide;
     }
     #[doc = "A component of an entity: InventoryComponentData (fields from the stats schema)."]
-    Inventory(HfInventory, c"InventoryComponentData", 25480438, ResourceId) {
+    Inventory(HfInventory, c"InventoryComponentData", 25480438, ResourceId, 241) {
         #[doc = "Stims from supply (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         STIMS_FROM_SUPPLY: u32 = stims_from_supply;
     }
@@ -2074,12 +2074,12 @@ records! {
         REPEAT_HIT_INTERVAL: f32 = repeat_hit_interval;
     }
     #[doc = "A component of an entity: MeleeWeaponComponentData (fields from the stats schema)."]
-    MeleeWeapon(HfMeleeWeapon, c"MeleeWeaponComponentData", 25480438, ResourceId) {
+    MeleeWeapon(HfMeleeWeapon, c"MeleeWeaponComponentData", 25480438, ResourceId, 268) {
         #[doc = "Stamina cost per attack (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         STAMINA_COST: f32 = stamina_cost;
     }
     #[doc = "A component of an entity: an ability weapon's two fire modes: the ability each starts on the weapon when it fires (the C4 detonator's, the silo's targeting remote's)."]
-    AbilityWeapon(HfAbilityWeapon, c"AbilityWeaponComponentData", 25480438, ResourceId) {
+    AbilityWeapon(HfAbilityWeapon, c"AbilityWeaponComponentData", 25480438, ResourceId, 267) {
         #[doc = "Fire mode 0: the ability it starts on the weapon when it fires (0: none).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         MODE0_ABILITY: u32 = mode0_ability;
         #[doc = "Fire mode 0: 1, starting it spends a round (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -2169,7 +2169,7 @@ records! {
         MAXIMUM_PLAYERS: u32 = maximum_players;
     }
     #[doc = "A component of an entity: UnitComponentData (fields from the stats schema)."]
-    Unit(HfUnit, c"UnitComponentData", 25480438, ResourceId) {
+    Unit(HfUnit, c"UnitComponentData", 25480438, ResourceId, 88) {
         #[doc = "Its unit resource (name hash); add\\_weapon sets it from HfWeapon.unit.\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         UNIT: u64 = unit;
         #[doc = "Scale min (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -2178,7 +2178,7 @@ records! {
         RADIUS: f32 = radius;
     }
     #[doc = "A component of an entity: SquadTransportFormationComponentData (fields from the stats schema)."]
-    SquadTransportFormation(HfSquadTransportFormation, c"SquadTransportFormationComponentData", 25480438, ResourceId) {
+    SquadTransportFormation(HfSquadTransportFormation, c"SquadTransportFormationComponentData", 25480438, ResourceId, 122) {
         #[doc = "Passenger formation 0 dimension 0 (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         PASSENGER_FORMATION_0_DIMENSION_0: u32 = passenger_formation_0_dimension_0;
         #[doc = "Passenger formation 0 dimension 1 (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -2189,19 +2189,19 @@ records! {
         PASSENGER_FORMATION_1_DIMENSION_1: u32 = passenger_formation_1_dimension_1;
     }
     #[doc = "A component of an entity: SquadTransportComponentData (fields from the stats schema)."]
-    SquadTransport(HfSquadTransport, c"SquadTransportComponentData", 25480438, ResourceId) {
+    SquadTransport(HfSquadTransport, c"SquadTransportComponentData", 25480438, ResourceId, 97) {
         #[doc = "Grid dimension 0 (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         GRID_DIMENSION_0: u32 = grid_dimension_0;
         #[doc = "Grid dimension 1 (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         GRID_DIMENSION_1: u32 = grid_dimension_1;
     }
     #[doc = "A component of an entity: GoreComponentData (fields from the stats schema)."]
-    Gore(HfGore, c"GoreComponentData", 25480438, ResourceId) {
+    Gore(HfGore, c"GoreComponentData", 25480438, ResourceId, 230) {
         #[doc = "Whole body gib damage (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         WHOLE_BODY_GIB_DAMAGE: f32 = whole_body_gib_damage;
     }
     #[doc = "A component of an entity: AiSpawnerComponentData (fields from the stats schema)."]
-    AiSpawner(HfAiSpawner, c"AiSpawnerComponentData", 25480438, ResourceId) {
+    AiSpawner(HfAiSpawner, c"AiSpawnerComponentData", 25480438, ResourceId, 182) {
         #[doc = "Initial release delay (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         INITIAL_RELEASE_DELAY: f32 = initial_release_delay;
         #[doc = "Queue limit (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -2222,14 +2222,14 @@ records! {
         ALTERNATE_ROSTER: u8 = alternate_roster;
     }
     #[doc = "A component of an entity: StratagemBlockerComponentData (fields from the stats schema)."]
-    StratagemBlocker(HfStratagemBlocker, c"StratagemBlockerComponentData", 25480438, ResourceId) {
+    StratagemBlocker(HfStratagemBlocker, c"StratagemBlockerComponentData", 25480438, ResourceId, 25) {
         #[doc = "Radius (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         RADIUS: f32 = radius;
         #[doc = "Initially enabled (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         INITIALLY_ENABLED: u8 = initially_enabled;
     }
     #[doc = "A component of an entity: BugholeComponentData (fields from the stats schema)."]
-    Bughole(HfBughole, c"BugholeComponentData", 25480438, ResourceId) {
+    Bughole(HfBughole, c"BugholeComponentData", 25480438, ResourceId, 216) {
         #[doc = "Emission radius (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         EMISSION_RADIUS: f32 = emission_radius;
     }
@@ -2268,7 +2268,7 @@ records! {
         DESPAWN_DISTANCE: f32 = despawn_distance;
     }
     #[doc = "A component of an entity: how a held item is wielded, holstered and dropped: nodes, timings, the Helldiver's animations and grip."]
-    Equipment(HfEquipment, c"EquipmentComponentData", 25480438, ResourceId) {
+    Equipment(HfEquipment, c"EquipmentComponentData", 25480438, ResourceId, 233) {
         #[doc = "The hand joint it is held at (thin hash of the name: attach\\_hand\\_r).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         WIELD_NODE: u32 = wield_node;
         #[doc = "Rotation offset at the wield node (degrees) (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -2341,7 +2341,7 @@ records! {
         LEFT_HAND_NODE: u32 = left_hand_node;
     }
     #[doc = "A component of an entity: aiming down sights and the events of taking it in hand."]
-    Wieldable(HfWieldable, c"WieldableComponentData", 25480438, ResourceId) {
+    Wieldable(HfWieldable, c"WieldableComponentData", 25480438, ResourceId, 111) {
         #[doc = "1: may aim down sights.\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ALLOW_ADS: u8 = allow_ads;
         #[doc = "The Helldiver's animation event when taken in hand (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -2356,7 +2356,7 @@ records! {
         SELF_EXIT_EVENT: u32 = self_exit_event;
     }
     #[doc = "A component of an entity: how it attaches to a Helldiver or other unit, and its physics actor."]
-    Attachable(HfAttachable, c"AttachableComponentData", 25480438, ResourceId) {
+    Attachable(HfAttachable, c"AttachableComponentData", 25480438, ResourceId, 262) {
         #[doc = "The unit's physics actor used while it is loose (thin hash: collision).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         DYNAMIC_ACTOR: u32 = dynamic_actor;
         #[doc = "The physics actor used while it is attached (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -2381,7 +2381,7 @@ records! {
         INHERIT_ANGULAR_MOMENTUM: u8 = inherit_angular_momentum;
     }
     #[doc = "A component of an entity: a weapon's attachment slots, default attachments and the attachment units it names itself."]
-    WeaponCustomization(HfWeaponCustomization, c"WeaponCustomizationComponentData", 25480438, ResourceId) {
+    WeaponCustomization(HfWeaponCustomization, c"WeaponCustomizationComponentData", 25480438, ResourceId, 271) {
         #[doc = "Up to 10 default attachments, {slot, item id} pairs (slots: 1 underbarrel, 2 optics, 3 paint, 4 muzzle, 5 magazine, 6 ammunition, 8 internals, 9 triggers).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         DEFAULTS: [u32; 20] = defaults;
         #[doc = "The slots the player may change in the armory (0: none).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -2404,7 +2404,7 @@ records! {
         MAGAZINE_ADJUSTING_NODES: [u32; 24] = magazine_adjusting_nodes;
     }
     #[doc = "A component of an entity: an enemy's AI behaviours: each state's movement settings, its charge."]
-    AiEnemy(HfAiEnemy, c"AiEnemyComponentData", 25480438, ResourceId) {
+    AiEnemy(HfAiEnemy, c"AiEnemyComponentData", 25480438, ResourceId, 302) {
         #[doc = "Patrol behaviour: move speed in m/s (used unless both random ends are above 0) (unverified).\n\nApplies: [`Now`](Applies::Now), which is not confirmed."]
         PATROL_SPEED: f32 = patrol_speed;
         #[doc = "Patrol behaviour: random move speed, lowest (unverified).\n\nApplies: [`Now`](Applies::Now), which is not confirmed."]
@@ -2441,14 +2441,14 @@ records! {
         CHARGE_TRACKING_ANGLE: f32 = charge_tracking_angle;
     }
     #[doc = "A component of an entity: how an enemy's legs move it: eight locomotion sets (animation speed bands, turn animations), its acceleration and deceleration."]
-    Locomotion(HfLocomotion, c"LocomotionComponentData", 25480438, ResourceId) {
+    Locomotion(HfLocomotion, c"LocomotionComponentData", 25480438, ResourceId, 311) {
         #[doc = "Acceleration (m/s^2; -1 the default) (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ACCELERATION: f32 = acceleration;
         #[doc = "Deceleration (m/s^2; -1 the default) (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         DECELERATION: f32 = deceleration;
     }
     #[doc = "A component of an entity: the statuses an entity takes: 8 zones of 33 susceptibility entries (0xB0 each, packed up to the first type 0; zone 0 at +8) and 8 duration multipliers at +0xB5C8."]
-    StatusEffectReceiver(HfStatusEffectReceiver, c"StatusEffectReceiverComponentData", 25480438, ResourceId) {
+    StatusEffectReceiver(HfStatusEffectReceiver, c"StatusEffectReceiverComponentData", 25480438, ResourceId, 307) {
         #[doc = "Zone 0 entry 0: susceptibility type (0 ends the list) (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ENTRY_0_TYPE: u32 = entry_0_type;
         #[doc = "Zone 0 entry 0: buildup below which it never applies (unverified).\n\nApplies: [`Now`](Applies::Now), which is not confirmed."]

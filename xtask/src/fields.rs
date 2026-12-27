@@ -71,7 +71,15 @@ fn open(out: &mut String, record: &Record) -> Result<()> {
     let (_, what) = comment.split_once("): ").with_context(|| format!("{name} has no description"))?;
     let kind = if is_component { "A component of an entity" } else { "A row of a settings table" };
     writeln!(out, "    #[doc = {:?}]", format!("{kind}: {}.", escape(what)))?;
-    writeln!(out, "    {name}(Hf{name}, c{component:?}, {layout}, {id}) {{")?;
+    // The number that the game knows the component by.
+    let number = if is_component {
+        let (_, rest) = comment.split_once("(component ").with_context(|| format!("{name} has no number"))?;
+        let (number, _) = rest.split_once(',').with_context(|| format!("{name} has no number"))?;
+        format!(", {}", number.parse::<u16>()?)
+    } else {
+        String::new()
+    };
+    writeln!(out, "    {name}(Hf{name}, c{component:?}, {layout}, {id}{number}) {{")?;
     Ok(())
 }
 

@@ -172,13 +172,13 @@ macro_rules! without_tags {
     };
 }
 
-/// Sets the [`PACKAGES`](crate::content::EnemyDef::PACKAGES) of an enemy: `packages! { Package::Id(sys::HF_PACKAGE_...) }`.
+/// Sets the [`PACKAGES`](crate::content::EnemyDef::PACKAGES) of an enemy: `packages! { Package::Id(package::...) }`.
 ///
 /// ```
 /// use hellforge::content::{DirectorTag, EnemyDef, Factions, Group, Package, Use, vanilla};
 /// use hellforge::id::ResourceId;
-/// use hellforge::vanilla::entity;
-/// use hellforge::{packages, sys, with_tags, without_tags};
+/// use hellforge::vanilla::{entity, package};
+/// use hellforge::{packages, with_tags, without_tags};
 ///
 /// struct Charger;
 ///
@@ -189,7 +189,7 @@ macro_rules! without_tags {
 ///     const COST: Option<f32> = Some(40.0);
 ///     with_tags! { DirectorTag::BUG_ACID }
 ///     without_tags! { DirectorTag::BUG_PREDATORS }
-///     packages! { Package::Id(sys::HF_PACKAGE_PELICAN_GUNSHIP) }
+///     packages! { Package::Id(package::PELICAN_GUNSHIP) }
 /// }
 /// ```
 #[macro_export]

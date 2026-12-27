@@ -1127,7 +1127,7 @@ fn held(
             final_event: end,
             // Here 0 is none, and not the base's.
             package: match package {
-                Some(Package::Id(id)) => id,
+                Some(Package::Id(id)) => id.0,
                 Some(Package::None) | None => 0,
             },
             flags: flags,

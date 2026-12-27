@@ -300,6 +300,7 @@ named! {
     BeamId: HF_KIND_WEAPON_BEAM, |id| some(id, BeamId);
     ArcId: HF_KIND_ARC, |id| some(id, ArcId);
     StratagemId: HF_KIND_STRATAGEM, |id| some(id, StratagemId);
+    PackageId: HF_KIND_PACKAGE, |id: u64| (id != 0).then_some(PackageId(id));
     BoosterId: HF_KIND_BOOSTER, |id| some(id, BoosterId);
     TagId: HF_KIND_TAG, |id: u64| (id != 0).then_some(TagId(id));
 }
@@ -396,7 +397,7 @@ impl<C: Context> Mod<C> {
     /// ```
     ///
     /// The game's own have the names of HellForge's catalogue, which the docs of `vanilla`'s constants have before any ` - `. What a
-    /// mod added has the [name](AddedContent::name) it was added under. Boosters and tags are only the game's own.
+    /// mod added has the [name](AddedContent::name) it was added under. Boosters, packages and tags are only the game's own.
     ///
     /// An id of something else is not found:
     ///
