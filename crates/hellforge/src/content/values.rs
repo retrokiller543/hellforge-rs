@@ -97,6 +97,15 @@ pub enum Category {
     Special = sys::HF_CATEGORY_SPECIAL,
 }
 
+impl Category {
+    /// `None` for 0, which HellForge has for the base's, and for one this crate does not know.
+    pub(crate) fn from_raw(category: u32) -> Option<Self> {
+        [Self::Offensive, Self::Mission, Self::Supply, Self::Defensive, Self::Special]
+            .into_iter()
+            .find(|&known| known as u32 == category)
+    }
+}
+
 /// The colour of the beam over a stratagem's beacon.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(u32)]

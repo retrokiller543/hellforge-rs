@@ -1,0 +1,16 @@
+[package]
+name = "session-report"
+description = "A HellForge mod in Rust that lists the mods of the session and what they added"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+hellforge.workspace = true
+
+[lints]
+workspace = true

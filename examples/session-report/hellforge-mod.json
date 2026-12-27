@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "retrokiller543.session-report",
+  "name": "Session Report (Rust)",
+  "version": "0.1.0",
+  "description": "Lists the mods of the session and what they added in its log.",
+  "gameplay": false,
+  "code": { "dll": "session_report.dll", "sdk": 16, "prebuilt": true }
+}

@@ -94,6 +94,7 @@ mod macros;
 mod module;
 mod panics;
 mod queue;
+pub mod session;
 pub mod shots;
 pub mod ui;
 #[rustfmt::skip]
