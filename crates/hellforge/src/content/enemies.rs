@@ -11,6 +11,7 @@ use hellforge_sys as sys;
 use super::Use;
 use super::add::{c_name, c_text, check_name_of, name_or, valid};
 use super::kinds::content;
+use super::reason::InvalidReason;
 use super::resource::{UNIT_NAME, check_name};
 use super::values::Package;
 use crate::id::*;
@@ -66,7 +67,7 @@ impl Group {
 
     const fn new(name: &'static str, own: bool) -> Self {
         if let Err(reason) = check_name(name, GROUP_NAME) {
-            panic!("{}", reason);
+            panic!("{}", reason.text());
         }
         Self { name, own }
     }
@@ -188,7 +189,7 @@ impl DirectorTag {
     /// When the name is empty or has a NUL. In a `const`, that is a compile error.
     pub const fn vanilla(name: &'static str) -> Self {
         if let Err(reason) = check_name(name, usize::MAX) {
-            panic!("{}", reason);
+            panic!("{}", reason.text());
         }
         Self(name)
     }
@@ -427,21 +428,19 @@ content! {
                 || T::WITHOUT_TAGS.is_some()
         );
         check_enemy_numbers(T::WEIGHT, T::WEIGHTS, T::COST, T::BUDGET, T::ALIVE_CAP);
-        check_count(T::WITH_TAGS, 4, "an enemy has at most 4 tags of each sort");
-        check_count(T::WITHOUT_TAGS, 4, "an enemy has at most 4 tags of each sort");
+        check_count(T::WITH_TAGS, 4, InvalidReason::EnemyTagCount);
+        check_count(T::WITHOUT_TAGS, 4, InvalidReason::EnemyTagCount);
         check_packages(T::PACKAGES);
     }
 }
 
 /// HellForge ignores the settings of a group when there is `like`.
-const fn check_place(like: bool, group: bool, has_needed: bool, has_groups: bool) -> Result<(), &'static str> {
+const fn check_place(like: bool, group: bool, has_needed: bool, has_groups: bool) -> Result<(), InvalidReason> {
     match (like, group) {
-        (true, true) => Err("an enemy spawns like another or has a group, not both"),
-        (false, false) => Err("an enemy needs another that it spawns like, or a group"),
-        (true, false) if has_groups => {
-            Err("an enemy that spawns like another has only its factions, levels, weight and packages to set")
-        }
-        (false, true) if !has_needed => Err("an enemy with a group needs its factions and its cost"),
+        (true, true) => Err(InvalidReason::EnemyLikeAndGroup),
+        (false, false) => Err(InvalidReason::EnemyWithoutPlace),
+        (true, false) if has_groups => Err(InvalidReason::EnemyLikeWithGroupSettings),
+        (false, true) if !has_needed => Err(InvalidReason::EnemyGroupSettings),
         _ => Ok(()),
     }
 }
@@ -453,33 +452,33 @@ const fn check_enemy_numbers(
     cost: Option<f32>,
     budget: Option<f32>,
     alive_cap: Option<u32>,
-) -> Result<(), &'static str> {
+) -> Result<(), InvalidReason> {
     if !above_zero(weight, 1000.0) {
-        return Err("an enemy's weight is above 0 and at most 1000");
+        return Err(InvalidReason::EnemyWeight);
     }
     if let Some(weights) = weights {
         let (mut level, mut spawns) = (0, false);
         while level < weights.len() {
             if !(weights[level] >= 0.0 && weights[level] <= 1000.0) {
-                return Err("an enemy's weight at a level is 0 to 1000");
+                return Err(InvalidReason::EnemyLevelWeight);
             }
             spawns |= weights[level] > 0.0;
             level += 1;
         }
         if !spawns {
-            return Err("an enemy needs a weight above 0 at some level");
+            return Err(InvalidReason::EnemyWithoutWeight);
         }
     }
     match cost {
-        Some(cost) if !(cost >= 0.0 && cost <= 100_000.0) => return Err("an enemy costs 0 to 100000 points"),
+        Some(cost) if !(cost >= 0.0 && cost <= 100_000.0) => return Err(InvalidReason::EnemyCost),
         _ => {}
     }
     if !above_zero(budget, 1000.0) {
-        return Err("an enemy's budget is above 0 and at most 1000");
+        return Err(InvalidReason::EnemyBudget);
     }
     match alive_cap {
         Some(1..=100_000) | None => Ok(()),
-        Some(_) => Err("of an enemy, 1 to 100000 can be alive"),
+        Some(_) => Err(InvalidReason::EnemyAliveCap),
     }
 }
 
@@ -490,22 +489,22 @@ const fn above_zero(number: Option<f32>, most: f32) -> bool {
     }
 }
 
-const fn check_count<T>(list: Option<&[T]>, most: usize, reason: &'static str) -> Result<(), &'static str> {
+const fn check_count<T>(list: Option<&[T]>, most: usize, reason: InvalidReason) -> Result<(), InvalidReason> {
     match list {
         Some(list) if list.len() > most => Err(reason),
         _ => Ok(()),
     }
 }
 
-const fn check_packages(packages: Option<&[Package]>) -> Result<(), &'static str> {
+const fn check_packages(packages: Option<&[Package]>) -> Result<(), InvalidReason> {
     let Some(packages) = packages else { return Ok(()) };
     let mut i = 0;
     while i < packages.len() {
         if i == 2 {
-            return Err("an enemy has at most 2 packages");
+            return Err(InvalidReason::EnemyPackageCount);
         }
         if matches!(packages[i], Package::None) {
-            return Err("`Package::None` is none that an enemy can need");
+            return Err(InvalidReason::EnemyNoPackage);
         }
         i += 1;
     }
@@ -537,7 +536,7 @@ pub(super) fn enemy(hf: &Mod<Init>, enemy: &(impl Enemy + ?Sized)) -> Result<Ene
     let (weight, weights) = (enemy.weight(), enemy.weights());
     valid(name, check_enemy_numbers(weight, weights, enemy.cost(), enemy.budget(), enemy.alive_cap()))?;
     for tags in [enemy.with_tags(), enemy.without_tags()] {
-        valid(name, check_count(tags, 4, "an enemy has at most 4 tags of each sort"))?;
+        valid(name, check_count(tags, 4, InvalidReason::EnemyTagCount))?;
     }
     valid(name, check_packages(enemy.packages()))?;
     let group = enemy.group().map(|group| group.to_raw(hf)).transpose()?;
@@ -741,7 +740,7 @@ content! {
     check(T) {
         check_name_of(T::NAME, UNIT_NAME);
         check_squad(T::KIND, T::MEMBERS, T::WEIGHT, T::COST);
-        check_count(T::WITH_TAGS, 8, "a squad has at most 8 tags");
+        check_count(T::WITH_TAGS, 8, InvalidReason::SquadTagCount);
     }
 }
 
@@ -750,15 +749,15 @@ const fn check_squad(
     members: Members,
     weight: Option<f32>,
     cost: Option<f32>,
-) -> Result<(), &'static str> {
+) -> Result<(), InvalidReason> {
     if members.total() > 32 && !matches!(kind, SquadKind::Outpost) {
-        return Err("a squad has at most 32 enemies, unless it is an outpost's");
+        return Err(InvalidReason::SquadSize);
     }
     if !above_zero(weight, 1000.0) {
-        return Err("a squad's weight is above 0 and at most 1000");
+        return Err(InvalidReason::SquadWeight);
     }
     if !above_zero(cost, 100.0) {
-        return Err("a squad's cost is above 0 and at most 100");
+        return Err(InvalidReason::SquadCost);
     }
     Ok(())
 }
@@ -768,7 +767,7 @@ pub(super) fn enemy_squad(hf: &Mod<Init>, squad: &(impl EnemySquad + ?Sized)) ->
     let c_name = c_name(hf, name, UNIT_NAME)?;
     let Members(members) = squad.members();
     valid(name, check_squad(squad.kind(), squad.members(), squad.weight(), squad.cost()))?;
-    valid(name, check_count(squad.with_tags(), 8, "a squad has at most 8 tags"))?;
+    valid(name, check_count(squad.with_tags(), 8, InvalidReason::SquadTagCount))?;
     let groups = members.iter().flatten().map(|(group, _)| group.to_raw(hf)).collect::<Result<Vec<_>, _>>()?;
 
     let add_enemy_squad = hf.require("add_enemy_squad", 17, api_fn!(hf, add_enemy_squad))?;
@@ -867,15 +866,15 @@ content! {
 }
 
 /// HellForge ignores a cost that it does not take.
-const fn check_swap(priority: Option<u32>, budget: Option<f32>, cost: Option<f32>) -> Result<(), &'static str> {
+const fn check_swap(priority: Option<u32>, budget: Option<f32>, cost: Option<f32>) -> Result<(), InvalidReason> {
     if matches!(priority, Some(1001..)) {
-        return Err("a swap's priority is at most 1000");
+        return Err(InvalidReason::SwapPriority);
     }
     if !above_zero(budget, 1000.0) {
-        return Err("a swap's budget is above 0 and at most 1000");
+        return Err(InvalidReason::SwapBudget);
     }
     if !above_zero(cost, 100.0) {
-        return Err("a swap's cost is above 0 and at most 100");
+        return Err(InvalidReason::SwapCost);
     }
     Ok(())
 }
@@ -887,7 +886,7 @@ pub(super) fn enemy_swap(hf: &Mod<Init>, swap: &(impl EnemySwap + ?Sized)) -> Re
 
     let add_enemy_swap = hf.require("add_enemy_swap", 17, api_fn!(hf, add_enemy_swap))?;
     let (unit, replacement) = (swap.unit().id(hf)?, swap.replacement().id(hf)?);
-    let differ = if unit == replacement { Err("a swap needs two different entities") } else { Ok(()) };
+    let differ = if unit == replacement { Err(InvalidReason::SwapOfSame) } else { Ok(()) };
     valid(name, differ)?;
     let tag = swap.tag().map(|DirectorTag(tag)| c_text(tag));
     let definition = sys::HfEnemySwap {
