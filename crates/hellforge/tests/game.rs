@@ -255,7 +255,7 @@ fn the_session_and_the_entities_are_known() {
             ROLE.set(role as u32);
             assert_eq!(game.session(), Ok(expected));
         }
-        let authority = [0, 1, 2].map(|entity| game.is_authority(EntityId(entity)).unwrap());
+        let authority = [0, 1, 2].map(|entity| game.entity(EntityId(entity)).is_authority().unwrap());
         assert_eq!(authority, [None, Some(false), Some(true)]);
         assert_eq!(game.entity_of_network(NetworkId(4)), Ok(Some(EntityId(40))));
         assert_eq!(game.entity_of_network(NetworkId(5)), Ok(None));

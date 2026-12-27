@@ -187,13 +187,13 @@ fn a_mod_acts_on_the_helldiver() {
     in_game(|game| {
         let helldiver = game.helldiver();
         assert_eq!(helldiver.heal(12.5), Ok(()));
-        assert_eq!(helldiver.heal_limb(Limb::RightLeg), Ok(()));
-        assert_eq!(helldiver.injure(Limb::Head, NonZeroU32::MIN), Ok(()));
-        assert_eq!(helldiver.injure(Limb::Chest, NonZeroU32::MAX), Ok(()));
+        assert_eq!(helldiver.limb(Limb::RightLeg).heal(), Ok(()));
+        assert_eq!(helldiver.limb(Limb::Head).injure(NonZeroU32::MIN), Ok(()));
+        assert_eq!(helldiver.limb(Limb::Chest).injure(NonZeroU32::MAX), Ok(()));
         ANSWER.set(sys::HF_ACT_REQUESTED);
         assert_eq!(helldiver.push([1.0, 2.0, 3.0]), Ok(()));
         assert_eq!(helldiver.resupply_from_pack(), Ok(()));
-        assert_eq!(game.apply_status(EntityId(9), status::FIRE, 100.0), Ok(()));
+        assert_eq!(game.entity(EntityId(9)).apply_status(status::FIRE, 100.0), Ok(()));
     });
     let expected = [
         "heal 12.5",
@@ -227,10 +227,10 @@ fn an_older_hellforge_has_no_actions() {
 #[test]
 fn a_limb_is_known_of_a_helldiver_only() {
     in_game(|game| {
-        let limb = game.limb(EntityId(7), Limb::Chest).unwrap().unwrap();
+        let limb = game.entity(EntityId(7)).limb_state(Limb::Chest).unwrap().unwrap();
         assert_eq!((limb.health, limb.max_health, limb.injured), (-3, 45, true));
-        assert!(!game.limb(EntityId(7), Limb::Head).unwrap().unwrap().injured);
-        assert_eq!(game.limb(EntityId(8), Limb::Head), Ok(None));
+        assert!(!game.entity(EntityId(7)).limb_state(Limb::Head).unwrap().unwrap().injured);
+        assert_eq!(game.entity(EntityId(8)).limb_state(Limb::Head), Ok(None));
     });
 }
 
@@ -303,7 +303,7 @@ fn a_pelican_comes_as_it_is_called() {
 #[test]
 fn a_mission_can_be_changed() {
     in_game(|game| {
-        assert_eq!(game.credit_to_player(EntityId(9)), Ok(()));
+        assert_eq!(game.entity(EntityId(9)).credit_to_player(), Ok(()));
         assert_eq!(game.pause_mission_timer(), Ok(()));
         assert_eq!(game.resume_mission_timer(), Ok(()));
     });
