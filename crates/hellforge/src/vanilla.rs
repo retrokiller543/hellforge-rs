@@ -2902,6 +2902,14 @@ pub mod status {
     pub const FLAMER_SLOWED: StatusId = StatusId(sys::HF_STATUS_FLAMER_SLOWED);
 }
 
+/// Packages of resources.
+pub mod package {
+    use crate::{id::PackageId, sys};
+
+    #[doc = "Pelican Gunship - the extraction Pelican's model (its LoadoutPackage record's package)"]
+    pub const PELICAN_GUNSHIP: PackageId = PackageId(sys::HF_PACKAGE_PELICAN_GUNSHIP);
+}
+
 /// Sentries that fire projectiles from a magazine.
 pub mod sentry {
     use crate::{id::SentryId, sys};

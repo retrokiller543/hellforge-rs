@@ -10,7 +10,7 @@ pub fn path() -> PathBuf {
 }
 
 /// A module for each kind: its name, the constants' prefix, the type in `hellforge::id`, and what it is.
-const KINDS: [(&str, &str, &str, &str); 10] = [
+const KINDS: [(&str, &str, &str, &str); 11] = [
     ("item", "HF_ITEM_", "ItemId", "Weapons and other items of a loadout"),
     ("entity", "HF_ENTITY_", "ResourceId", "What entities are"),
     ("projectile", "HF_PROJECTILE_", "ProjectileId", "Projectiles"),
@@ -21,6 +21,7 @@ const KINDS: [(&str, &str, &str, &str); 10] = [
     ("stratagem", "HF_STRATAGEM_", "StratagemId", "Stratagems"),
     ("tag", "HF_TAG_", "TagId", "Tags of entities"),
     ("status", "HF_STATUS_", "StatusId", "Status effects"),
+    ("package", "HF_PACKAGE_", "PackageId", "Packages of resources"),
 ];
 
 /// The sentries that HellForge's own mods and mappings show to have a gun and a magazine: the constants' names here and in
@@ -115,6 +116,10 @@ pub fn generate(headers: &[&str]) -> Result<String> {
         for line in headers.iter().flat_map(|header| header.lines()) {
             let Some(rest) = line.strip_prefix("#define ").filter(|rest| rest.starts_with(prefix)) else { continue };
             let (constant, rest) = rest.split_once(' ').with_context(|| format!("no value: {line}"))?;
+            // The answers of `load_package` are named as if they were packages.
+            if ["HF_PACKAGE_LOADING", "HF_PACKAGE_RESIDENT"].contains(&constant) {
+                continue;
+            }
             let comment = match rest.split_once("/* ") {
                 Some((_, comment)) => {
                     comment.trim_end().strip_suffix("*/").with_context(|| format!("cut: {line}"))?.trim_end()
