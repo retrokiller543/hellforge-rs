@@ -291,7 +291,7 @@ pub(crate) fn process_is_exiting() -> bool {
 /// # Safety
 ///
 /// `text` is null or a NUL-terminated string that lasts for `'a`.
-unsafe fn text<'a>(text: *const c_char) -> Cow<'a, str> {
+pub(crate) unsafe fn text<'a>(text: *const c_char) -> Cow<'a, str> {
     if text.is_null() {
         return Cow::Borrowed("");
     }

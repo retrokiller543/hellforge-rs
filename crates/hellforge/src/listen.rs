@@ -273,7 +273,8 @@ macro_rules! load_events {
         /// # Load events
         ///
         /// The points of the game's start, in no promised order but for [`on_game_loaded`](Mod::on_game_loaded), which
-        /// is first. A listener registered after its event is called at once, inside the registering call.
+        /// is first. A listener registered after its event is called at once, inside the registering call. What comes later, while
+        /// the game runs, is [`on_mods_changed`](Mod::on_mods_changed) and [`on_session_end`](Mod::on_session_end).
         impl Mod<Init> {$(
             $(#[$doc])*
             pub fn $name(&self, listener: impl Fn(&Mod<Loader>) + Send + Sync + 'static) -> Result<(), Error> {
@@ -295,6 +296,13 @@ load_events! {
     ///
     /// Needs mod SDK 3.
     on_projectiles_ready: HF_EVENT_PROJECTILES_READY, 3;
+    /// Calls the listener when mods came or went while the game runs, so that [`mods`](Mod::mods) and
+    /// [`added_content`](Mod::added_content) answer anew. HellForge has one such change at a time, on a thread of its own.
+    ///
+    /// It is not called as the game starts, nor for a change from before it was registered.
+    ///
+    /// Needs mod SDK 16.
+    on_mods_changed: HF_EVENT_MODS_CHANGED, 16;
     /// Calls the listener once when the session ends, to save files.
     ///
     /// It has 2 seconds. When the game itself quits, its other threads are already gone, and Windows is unloading the

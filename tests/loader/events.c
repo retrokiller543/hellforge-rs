@@ -78,5 +78,7 @@ __declspec(dllexport) void loader_test_events(void)
     CloseBughole();
     Message();
     UpdateIn(game, HF_STATE_SHIP);
+    /* As at the end of a live change of the session's mods, though nothing changed. */
+    Deliver(HF_EVENT_MODS_CHANGED);
     g_eventsGame = 0;
 }

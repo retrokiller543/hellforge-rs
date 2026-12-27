@@ -219,6 +219,18 @@ screen.on_click(hf, shop::BUY, move |hf| {
 `hf.open_overlay(...)` opens one over the game, such as for a counter. `examples/after-action` has both. The docs of
 `hellforge::ui` have the rest.
 
+## Other mods
+
+`hf.mods()` lists the mods of the session, and `hf.added_content()` what they added to the game, as typed ids. A name from a
+file that the player writes becomes an id with `find`, and the type says what to look for:
+
+```rust
+let pelican: Option<ResourceId> = hf.find("Pelican Transport")?;
+```
+
+`#[on(mods_changed)]` tells of a mod that came or went while the game runs. `examples/session-report` writes all of it to its
+log. The docs of `Mod`, under "The session", have the rest.
+
 ## Co-op
 
 The copies of a mod in a co-op lobby send each other values of the mod's own types, which derive `serde`'s traits:
@@ -269,6 +281,7 @@ takes, and `hellforge::sys` has the types. The docs of `Mod`, under "The raw SDK
 | `examples/after-action` | counts kills on the screen, and shows them in a menu after the mission |
 | `examples/tiger-stripe` | adds a paint for weapons, and a skin for the Pelican |
 | `examples/hell-forge` | adds a difficulty level after Super Helldive |
+| `examples/session-report` | lists the mods of the session and what they added |
 | `tests/library` | a library crate with a listener, for the tests |
 | `tests/loader` | loads a mod through HellForge's real mod loader and plays it a short mission, without the game |
 

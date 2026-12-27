@@ -448,6 +448,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "session-report"
+version = "0.1.0"
+dependencies = [
+ "hellforge",
+]
+
+[[package]]
 name = "sharded-slab"
 version = "0.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
