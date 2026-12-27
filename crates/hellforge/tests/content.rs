@@ -873,6 +873,7 @@ fn a_stratagem_brings_its_sentry_with_all_its_settings() {
         // As any entity, it is the same one.
         assert_eq!(hf.id_of(&Heavy), Some(ResourceId::new(1003)));
         assert_eq!(hf.add(&Heavy), Ok(ResourceId::new(1003)));
+        assert_eq!(hf.add_entity(&Heavy), Ok(SentryId::new(1003)));
     });
     let magazine = |offset: usize, value: u32| format!("set 1003 WeaponMagazineComponentData +{offset} = {value}");
     let gun = |offset: usize, value: u32| format!("set 1003 ProjectileWeaponComponentData +{offset} = {value}");
@@ -1049,12 +1050,12 @@ fn pelicans_with_the_same_flight_share_a_behaviour() {
     let calls = in_init(|hf| {
         hf.add(&pelican("as the game's").face_target(false)).unwrap();
         hf.add(&pelican("one").hold(Duration::from_secs(30))).unwrap();
-        let two = hf.add(&pelican("two").hold(Duration::from_secs(30)).turret(PelicanTurretId::new(3))).unwrap();
+        let two: PelicanId =
+            hf.add_entity(&pelican("two").hold(Duration::from_secs(30)).turret(PelicanTurretId::new(3))).unwrap();
         hf.add(&pelican("three").hold(Duration::from_secs(31))).unwrap();
         hf.add(&turret("bursts").burst(Burst::For(Duration::from_secs(2))).aim_height(0.5)).unwrap();
         hf.add(&turret("always").burst(Burst::WhileTargeting)).unwrap();
-        let call =
-            PelicanStratagemBuilder::new("call", StratagemId(27), PelicanId::new(two.get())).cargo(ResourceId::new(9));
+        let call = PelicanStratagemBuilder::new("call", StratagemId(27), two).cargo(ResourceId::new(9));
         hf.add(&call).unwrap();
     });
     let entity = |name: &str, base, behaviour| {

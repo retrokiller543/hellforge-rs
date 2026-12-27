@@ -159,15 +159,54 @@ impl<R: Record, T: FieldType> Field<R, T> {
         self.offset
     }
 
+    const fn untyped(self) -> Untyped {
+        Untyped { offset: self.offset, size: size_of::<T>() as u16, type_: T::TYPE }
+    }
+
     fn to_raw(self, line: u32) -> HfField {
-        HfField {
-            component: R::NAME.as_ptr(),
-            layout: R::LAYOUT,
-            offset: self.offset,
-            size: size_of::<T>() as u16,
-            type_: T::TYPE,
-            line,
-        }
+        self.untyped().to_raw::<R>(line)
+    }
+}
+
+/// A [`Field`] whose type is a value.
+#[derive(Debug, Clone, Copy)]
+struct Untyped {
+    offset: u16,
+    size: u16,
+    type_: u32,
+}
+
+impl Untyped {
+    fn to_raw<R: Record>(self, line: u32) -> HfField {
+        let Self { offset, size, type_ } = self;
+        HfField { component: R::NAME.as_ptr(), layout: R::LAYOUT, offset, size, type_, line }
+    }
+}
+
+/// Fields of a record `R` that belong together, such as [`ProjectileWeapon::FIRING_SOUNDS`], for [`Mod::copy_all`].
+pub struct FieldGroup<R> {
+    fields: &'static [Untyped],
+    of: PhantomData<fn(R)>,
+}
+
+impl<R> FieldGroup<R> {
+    const fn new(fields: &'static [Untyped]) -> Self {
+        Self { fields, of: PhantomData }
+    }
+}
+
+impl<R> Clone for FieldGroup<R> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<R> Copy for FieldGroup<R> {}
+
+impl<R: Record> fmt::Debug for FieldGroup<R> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", R::NAME.to_string_lossy())?;
+        f.debug_list().entries(self.fields.iter().map(|field| field.offset)).finish()
     }
 }
 
@@ -200,6 +239,7 @@ impl<R: Record, T> fmt::Debug for Field<R, T> {
 macro_rules! records {
     ($($(#[$doc:meta])* $name:ident($raw:ident, $component:literal, $layout:literal, $id:ident $(, $number:literal)?) {
         $($(#[$field_doc:meta])* $field:ident: $type:ty = $member:ident;)*
+        $([$($(#[$group_doc:meta])* $group:ident = $($grouped:ident)+;)*])?
     })*) => {$(
         $(#[$doc])*
         #[derive(Debug)]
@@ -223,7 +263,11 @@ macro_rules! records {
                 // SAFETY: never called.
                 |record: *const sys::$raw| unsafe { &raw const (*record).$member },
             );
-        )*}
+        )*
+        $($(
+            $(#[$group_doc])*
+            pub const $group: FieldGroup<Self> = FieldGroup::new(&[$(Self::$grouped.untyped()),+]);
+        )*)?}
     )*
 
         /// The fields of a whole record, to set together.
@@ -384,10 +428,30 @@ impl Mod<Init> {
     /// Needs mod SDK 6.
     #[track_caller]
     pub fn copy<R: Record, T: FieldType>(&self, to: R::Id, from: R::Id, field: Field<R, T>) -> Result<(), Error> {
+        self.copy_field(to, from, &field.to_raw(Location::caller().line()))
+    }
+
+    /// Gives a group of fields the values they have in another record of the same kind.
+    ///
+    /// ```
+    /// # use hellforge::{Error, Init, Mod, fields::ProjectileWeapon, id::ResourceId, vanilla::entity};
+    /// # fn example(hf: &Mod<Init>, gun: ResourceId) -> Result<(), Error> {
+    /// hf.copy_all(gun, entity::MG206_HEAVY_MACHINE_GUN, ProjectileWeapon::FIRING_SOUNDS)?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    ///
+    /// It stops at the first field that is refused. Needs mod SDK 6.
+    #[track_caller]
+    pub fn copy_all<R: Record>(&self, to: R::Id, from: R::Id, group: FieldGroup<R>) -> Result<(), Error> {
+        let line = Location::caller().line();
+        group.fields.iter().try_for_each(|field| self.copy_field(to, from, &field.to_raw::<R>(line)))
+    }
+
+    fn copy_field<Id: Into<u64>>(&self, to: Id, from: Id, field: &HfField) -> Result<(), Error> {
         let copy_field = self.require("copy_field", 6, api_fn!(self, copy_field))?;
-        let field = field.to_raw(Location::caller().line());
         // SAFETY: as in `set_field`.
-        let refused = unsafe { copy_field(self.raw().as_ptr(), to.into(), from.into(), &field) } != 0;
+        let refused = unsafe { copy_field(self.raw().as_ptr(), to.into(), from.into(), field) } != 0;
         if refused { Err(Error::refused(self, "copy_field")) } else { Ok(()) }
     }
 }

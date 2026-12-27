@@ -7,11 +7,11 @@ use hellforge::content::{
     PelicanStratagemBuilder, PelicanTurretBuilder, ProjectileBuilder, Resource, Traits, Uses, own,
 };
 use hellforge::fields::ProjectileWeapon;
-use hellforge::id::{ExplosionId, PelicanId, PelicanTurretId, ResourceId, StratagemId};
+use hellforge::id::{ExplosionId, PelicanTurretId, ResourceId, StratagemId};
 use hellforge::vanilla::{damage, entity, explosion, item, pelican, projectile, stratagem, tag};
 use hellforge::{Error, Init, Mod};
 
-use crate::{Compendium, gun, icons, order};
+use crate::{Compendium, icons, order};
 
 pub struct Pelican {
     name: &'static str,
@@ -110,11 +110,11 @@ pub fn add(hf: &Mod<Init>, pelican: &Pelican) -> Result<StratagemId, Error> {
     let turret = add_turret(hf, pelican)?;
     let support = PelicanBuilder::new(name, pelican::TRANSPORT)
         .model_from(entity::PELICAN_GUNSHIP)
-        .turret(PelicanTurretId::new(turret.get()))
+        .turret(turret)
         .hold(Duration::from_secs(90))
         .orbit(Orbit { radius: 40.0, height: 60.0 })
         .face_target(true);
-    let support = PelicanId::new(hf.add(&support)?.get());
+    let support = hf.add_entity(&support)?;
 
     let (page, like) = pelican.editor;
     // Its base is a vehicle, which has another colour and is one per loadout.
@@ -139,12 +139,12 @@ pub fn add(hf: &Mod<Init>, pelican: &Pelican) -> Result<StratagemId, Error> {
 }
 
 /// The turret on its chin. Without the tag its kills count for the players.
-fn add_turret(hf: &Mod<Init>, pelican: &Pelican) -> Result<ResourceId, Error> {
+fn add_turret(hf: &Mod<Init>, pelican: &Pelican) -> Result<PelicanTurretId, Error> {
     let name = pelican.name;
     let turret = PelicanTurretBuilder::new(format!("{name}_turret"), pelican::TURRET)
         .own_records(true)
         .remove_tags([tag::NO_KILL_CREDIT]);
-    let Some(gun) = pelican.gun else { return hf.add(&turret) };
+    let Some(gun) = pelican.gun else { return hf.add_entity(&turret) };
 
     let damage = DamageBuilder::new(format!("{name}_round_damage")).base(damage::FRV_AND_5_OTHERS); // and the MG-206
     let round =
@@ -158,16 +158,16 @@ fn add_turret(hf: &Mod<Init>, pelican: &Pelican) -> Result<ResourceId, Error> {
         .aim_height(0.15); // from 60 m up, the game's own aim goes over the target
     match gun {
         Gun::Gatling => {
-            let turret = hf.add(&turret.projectile(hf.add(&round)?))?;
-            hf.copy(turret, entity::GATLING_SENTRY, ProjectileWeapon::FIRE_RATE)?;
-            gun::copy_casings(hf, turret, entity::MG206_HEAVY_MACHINE_GUN)?;
-            gun::copy_sounds(hf, turret, entity::MG206_HEAVY_MACHINE_GUN)?;
+            let turret = hf.add_entity(&turret.projectile(hf.add(&round)?))?;
+            hf.copy(turret.into(), entity::GATLING_SENTRY, ProjectileWeapon::FIRE_RATE)?;
+            hf.copy_all(turret.into(), entity::MG206_HEAVY_MACHINE_GUN, ProjectileWeapon::CASINGS)?;
+            hf.copy_all(turret.into(), entity::MG206_HEAVY_MACHINE_GUN, ProjectileWeapon::FIRING_SOUNDS)?;
             Ok(turret)
         }
         Gun::Mortar { impact, fire_rate, sounds } => {
             let round = hf.add(&round.impact(impact))?;
-            let turret = hf.add(&turret.projectile(round).fire_rate(fire_rate))?;
-            gun::copy_sounds(hf, turret, sounds)?;
+            let turret = hf.add_entity(&turret.projectile(round).fire_rate(fire_rate))?;
+            hf.copy_all(turret.into(), sounds, ProjectileWeapon::FIRING_SOUNDS)?;
             Ok(turret)
         }
     }

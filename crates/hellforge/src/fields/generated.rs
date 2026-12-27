@@ -95,6 +95,12 @@ records! {
         SILENCED: u8 = silenced;
         #[doc = "The projectile type it fires with programmable ammunition on.\n\nApplies: [`Respawn`](Applies::Respawn)."]
         WEAPON_FUNCTION_PROJECTILE_TYPE: u32 = weapon_function_projectile_type;
+        [
+            #[doc = "The casings it ejects: their effect and sounds."]
+            CASINGS = CASING_EFFECT CASING_IMPACT_TYPE CASING_AUDIO_EVENT CASING_PLAYBACKS;
+            #[doc = "Every firing sound, silenced or not (HfWeapon.sound\\_from copies the same)."]
+            FIRING_SOUNDS = USE_MIDI_EVENT_SYSTEM MIDI_TIMING_RANDOMIZATION MIDI_STOP_DELAY FIRE_LOOP_START_AUDIO_EVENT FIRE_LOOP_STOP_AUDIO_EVENT FIRE_SINGLE_AUDIO_EVENT AUDIO_EVENT_108 FIRE_SINGLE_AUDIO_EVENT_MODE4 FIRE_SINGLE_AUDIO_EVENT_MODE7 HAPTICS_LOOP_STOP_EVENT HAPTICS_SINGLE_EVENT SILENCED_FIRE_LOOP_START_AUDIO_EVENT SILENCED_FIRE_LOOP_STOP_AUDIO_EVENT SILENCED_FIRE_SINGLE_AUDIO_EVENT SILENCED;
+        ]
     }
     #[doc = "A component of an entity: a weapon's handling: recoil, spread, sway, fire modes (the live per-entity copy has another layout)."]
     WeaponData(HfWeaponData, c"WeaponDataComponentData", 25480438, ResourceId, 236) {
@@ -140,6 +146,12 @@ records! {
         FIRE_ABILITY_2: u32 = fire_ability_2;
         #[doc = "Fire\\_ability's stand-in while weapon function 8 is on (the W.A.S.P.'s 2679).\n\nApplies: [`Respawn`](Applies::Respawn)."]
         FIRE_ABILITY_FUNCTION: u32 = fire_ability_function;
+        [
+            #[doc = "Both recoil blocks, sideways and up."]
+            RECOIL = RECOIL_DRIFT_HORIZONTAL RECOIL_DRIFT_VERTICAL RECOIL_CLIMB_HORIZONTAL RECOIL_CLIMB_VERTICAL;
+            #[doc = "Spread sideways and up and down."]
+            SPREAD = HORIZONTAL_SPREAD VERTICAL_SPREAD;
+        ]
     }
     #[doc = "A component of an entity: a weapon's magazine: what it loads, how many rounds, spare magazines."]
     WeaponMagazine(HfWeaponMagazine, c"WeaponMagazineComponentData", 25480438, ResourceId, 5) {
@@ -1971,6 +1983,10 @@ records! {
         DEVIATION_RETURN_TIME: f32 = deviation_return_time;
         #[doc = "Its turn rate while it swings back, as a multiple of the usual blended turn rate (+0x58 / +0x5C); past about 60 / that turn rate a step overshoots (the slerp fraction passes 1) and the missile swings wildly (unverified).\n\nApplies: [`Now`](Applies::Now), which is not confirmed."]
         DEVIATION_RETURN_TURN_RATE: f32 = deviation_return_turn_rate;
+        [
+            #[doc = "The missile spread: its veer off the launch line, its curve and its return onto the target."]
+            SPREAD = DEVIATION_ENABLED DEVIATION_DIRECTION_MIN DEVIATION_DIRECTION_MAX DEVIATION_ANGLE_MIN DEVIATION_ANGLE_MAX DEVIATION_CURVE_MIN DEVIATION_CURVE_MAX DEVIATION_CURVE_EITHER_WAY DEVIATION_CURVE_SPEED DEVIATION_VEER_END DEVIATION_VEER_START DEVIATION_RETURN_TIME DEVIATION_RETURN_TURN_RATE;
+        ]
     }
     #[doc = "A component of an entity: LoadoutEntryComponentData (fields from the stats schema)."]
     LoadoutEntry(HfLoadoutEntry, c"LoadoutEntryComponentData", 25480438, ResourceId, 29) {

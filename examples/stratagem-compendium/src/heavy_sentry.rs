@@ -15,7 +15,7 @@ use hellforge::id::{DamageId, HeadingId, ItemId, ProjectileId, ResourceId, Sentr
 use hellforge::vanilla::{damage, entity, item, projectile, sentry, stratagem};
 use hellforge::{Error, Game, GameQueue, Init, InitCell, Loader, Mod, Result, code, on, tracing};
 
-use crate::{Compendium, gun, icons, order};
+use crate::{Compendium, icons, order};
 
 const TITLE: &str = "Heavy MG Sentry";
 const DESCRIPTION: &str = "An automated sentry turret firing with the prowess of an heavy machine gun. More sluggish than \
@@ -48,8 +48,8 @@ impl EntityDef for HeavySentry {
     const OWN_RECORDS: Option<bool> = Some(true);
 
     fn tune(hf: &Mod<Init>, sentry: ResourceId) -> Result<(), Error> {
-        gun::copy_casings(hf, sentry, entity::MG206_HEAVY_MACHINE_GUN)?;
-        gun::copy_sounds(hf, sentry, entity::MG206_HEAVY_MACHINE_GUN)
+        hf.copy_all(sentry, entity::MG206_HEAVY_MACHINE_GUN, ProjectileWeapon::CASINGS)?;
+        hf.copy_all(sentry, entity::MG206_HEAVY_MACHINE_GUN, ProjectileWeapon::FIRING_SOUNDS)
     }
 }
 
