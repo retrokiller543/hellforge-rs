@@ -1,13 +1,17 @@
-//! The attribute macros of the `hellforge` crate, which re-exports them. Mods use them from there.
+//! The macros of the `hellforge` crate, which re-exports them. Mods use them from there.
 #![warn(missing_docs)]
+
+extern crate proc_macro;
 
 use proc_macro::TokenStream;
 
+mod define;
 mod entry;
 mod file;
 mod on;
 mod register;
 mod resources;
+mod settings;
 mod xaml;
 
 /// Makes the function the mod's entry point, `hellforge_mod_init`.
@@ -67,10 +71,44 @@ pub fn mod_entry(arguments: TokenStream, item: TokenStream) -> TokenStream {
 /// `priority = ...` is for the methods that take one, such as `Mod::on_damage_pre`, and those need it.
 ///
 /// ```compile_fail,E0308
+/// use hellforge::event::Kill;
+/// use hellforge::{Loader, Mod, on};
+///
+/// #[on(kill)] // calls its listeners with a `&Mod<Game>`
+/// fn killed(_: &Mod<Loader>, _: &Kill) {}
+/// # fn main() {}
+/// ```
+///
+/// **On the game's thread.** The events of the game's start come on a thread of HellForge's, with a `&Mod<Loader>`. A
+/// listener that takes a `&Mod<Game>` instead is called in the game's next update, where it can read and change the running
+/// game. That needs mod SDK 6.
+///
+/// ```
 /// use hellforge::{Game, Mod, on};
 ///
-/// #[on(entities_ready)] // calls its listeners with a `&Mod<Loader>`
-/// fn ready(_: &Mod<Game>) {}
+/// #[on(entities_ready)]
+/// fn ready(hf: &Mod<Game>) {
+///     hf.log(format_args!("{:?}", hf.game_state()));
+/// }
+/// # fn main() {}
+/// ```
+///
+/// **About the mod's own content.** With `of = ...`, only the events about one of the mod's definitions call it: a `spawn`
+/// of an entity, a `stratagem` that is called in, or a `weapon` that the player takes in hand.
+///
+/// ```
+/// use hellforge::event::Spawn;
+/// use hellforge::vanilla::sentry;
+/// use hellforge::{Game, Mod, define, on};
+///
+/// define! {
+///     HeavySentry: Sentry(sentry::AMG43_MACHINE_GUN) { magazine: 300 }
+/// }
+///
+/// #[on(spawn, of = HeavySentry)]
+/// fn landed(hf: &Mod<Game>, spawn: &Spawn) {
+///     hf.log(format_args!("a heavy sentry is down: {}", spawn.entity));
+/// }
 /// # fn main() {}
 /// ```
 ///
@@ -116,8 +154,9 @@ pub fn on(arguments: TokenStream, item: TokenStream) -> TokenStream {
 ///
 /// It is added when the [`mod_entry`](macro@mod_entry) function has returned `Ok`, before the listeners are registered, in
 /// the order of the modules' paths, and by line within a module. So the init function cannot change it: the trait's `tune`
-/// can. If it cannot be added, the mod's log says why and the mod is not loaded. For content that the mod adds only
-/// sometimes, or can do without, call `Mod::add` in the init function instead.
+/// can. If it cannot be added, the mod's log says why and the mod is not loaded. With `#[register(optional)]` the mod's log
+/// says why too, and the mod goes on without it. For content that the mod adds only sometimes, call `Mod::add` in the init
+/// function instead.
 ///
 /// The content of a library crate is found as its listeners are: the mod must refer to the crate.
 #[proc_macro_attribute]
@@ -189,4 +228,116 @@ pub fn resources(arguments: TokenStream) -> TokenStream {
 #[proc_macro]
 pub fn xaml(arguments: TokenStream) -> TokenStream {
     xaml::expand(arguments.into()).unwrap_or_else(syn::Error::into_compile_error).into()
+}
+
+/// Makes definitions of new content from their settings alone, without the types of the constants.
+///
+/// ```
+/// use hellforge::define;
+/// use hellforge::vanilla::{entity, item, projectile, sentry, stratagem};
+///
+/// define! {
+///     Round: Projectile(projectile::MG206_HEAVY_MACHINE_GUN) {}
+///
+///     /// It has the sound of the gun whose rounds it fires.
+///     pub HeavySentry: Sentry(sentry::AMG43_MACHINE_GUN) {
+///         title: "Heavy Sentry",
+///         projectile: own(Round),
+///         fire_rate: 400.0,
+///         magazine: 300,
+///         copy: [entity::MG206_HEAVY_MACHINE_GUN => ProjectileWeapon::FIRING_SOUNDS],
+///     }
+///
+///     #[register]
+///     CallHeavySentry: SentryStratagem(stratagem::AMG43_MACHINE_GUN_SENTRY) {
+///         name: "heavy_sentry",
+///         code: [Down, Up, Right, Right, Right, Left],
+///         cooldown: Duration::from_secs(150),
+///         traits: [HELLPOD, SENTRY, ARMOR_PIERCING],
+///         loads_item: item::MG206_HEAVY_MACHINE_GUN,
+///         sentry: own(HeavySentry),
+///     }
+/// }
+/// # fn main() {}
+/// ```
+///
+/// Each is a unit struct with the traits of `hellforge::content`, as if it were written by hand: `Sentry(...)` implements
+/// `EntityDef`, of `kind::Sentry`, and `SentryDef`. So the same mistakes do not build, `hf.id_of(&HeavySentry)` finds it,
+/// and it can be used together with definitions that are written out.
+///
+/// **Kinds** are the traits' names without `Def`. In parentheses is the base. `Entity`, `Weapon` and `Stratagem` are of
+/// `kind::Any`, and `Parts` is an entity without a base.
+///
+/// **Settings** are the traits' constants in lowercase, whose docs say what they do. In a value,
+///
+/// - `own(Round)` is a definition of the mod's, and an id is one of the game's.
+/// - the setting's own type needs no import, as `Duration` above, nor do the variants of an enum such as `Direction`.
+/// - `traits` and `factions` are lists of flags, which can stand alone.
+/// - `editor_entities` has `own(Sentry) => entity::OTHER`, `mounts` has `0 => own(Turret)`, `parts` has
+///   `Locomotion => entity::CHARGER`, and `swaps` has `0x6C93_BF50_B44E_FBEE => data::TEXTURE`.
+/// - a group of fields has only those that change: `handling: WeaponData { sway: Some(0.5) }`.
+///
+/// An entity and a weapon also have these, which run in this order, after the other settings:
+///
+/// - `copy: [entity::OTHER => WeaponMagazine::CAPACITY]` gives it a field, or a group of them, of another one.
+/// - `set: [WeaponMagazine::CAPACITY => 60]` sets any other field. A field that has an id can be `own(Round)`.
+/// - `tune: |hf, entity| ...` is the trait's function of that name.
+///
+/// # Variants
+///
+/// Content that differs in a few values is written once, for a table of them:
+///
+/// ```
+/// use hellforge::define;
+/// use hellforge::vanilla::{explosion, projectile, sentry};
+///
+/// define! {
+///     variants {
+///         Slow { fire_rate: 200.0, impact: explosion::G4_GAS_DETONATION }
+///         Fast { fire_rate: 900.0 }
+///     }
+///
+///     Round: Projectile(projectile::MG206_HEAVY_MACHINE_GUN) {
+///         impact: $impact,
+///     }
+///
+///     Gun: Sentry(sentry::AMG43_MACHINE_GUN) {
+///         projectile: own(Round),
+///         fire_rate: $fire_rate,
+///     }
+/// }
+/// # fn example(hf: &hellforge::Mod<hellforge::Init>) -> Result<(), hellforge::Error> {
+/// let slow: hellforge::id::SentryId = hf.add_entity(&SlowGun)?;
+/// let fast = hf.add_entity(&FastGun)?;
+/// # Ok(())
+/// # }
+/// ```
+///
+/// Each variant has types of its own: `SlowRound`, `SlowGun`, `FastRound` and `FastGun`. In the block they have their short
+/// names. A setting whose `$value` a variant leaves out is not set for it, and in a list only that item is left out. A value
+/// that no variant has, or that nothing uses, does not build. Text is put together with
+/// `concat!($name, "_round")`.
+///
+/// `Gun: Sentry(...) for Slow { ... }` is only for the variants that it names, with commas between them.
+///
+/// # What does not build
+///
+/// A setting that the kind does not have, for which the error has the nearest name:
+///
+/// ```compile_fail
+/// hellforge::define! {
+///     Gun: Sentry(hellforge::vanilla::sentry::AMG43_MACHINE_GUN) { fire_rat: 400.0 }
+/// }
+/// ```
+///
+/// A value of another type, and what the traits refuse:
+///
+/// ```compile_fail,E0308
+/// hellforge::define! {
+///     Gun: Sentry(hellforge::vanilla::sentry::AMG43_MACHINE_GUN) { fire_rate: "fast" }
+/// }
+/// ```
+#[proc_macro]
+pub fn define(input: TokenStream) -> TokenStream {
+    define::expand(input.into()).unwrap_or_else(syn::Error::into_compile_error).into()
 }

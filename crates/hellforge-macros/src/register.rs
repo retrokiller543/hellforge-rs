@@ -1,22 +1,29 @@
 use proc_macro2::TokenStream;
 use quote::quote;
-use syn::{Error, ItemImpl, Result};
+use syn::{Attribute, Error, Ident, ItemImpl, Result};
 
-pub fn expand(arguments: TokenStream, item: TokenStream) -> Result<TokenStream> {
-    if !arguments.is_empty() {
-        return Err(Error::new_spanned(arguments, "`register` takes no arguments"));
+/// Whether the mod loads without the content: `register`, or `register(optional)`.
+pub fn is_optional(arguments: TokenStream) -> Result<bool> {
+    if arguments.is_empty() {
+        return Ok(false);
     }
-    let item: ItemImpl = syn::parse2(item)?;
-    if !item.generics.params.is_empty() {
-        return Err(Error::new_spanned(item.generics, "`register` adds one type: implement the trait for that one"));
+    match syn::parse2::<Ident>(arguments.clone()) {
+        Ok(option) if option == "optional" => Ok(true),
+        _ => Err(Error::new_spanned(arguments, "the only option is `optional`")),
     }
-    let content = &item.self_ty;
-    let cfgs = item.attrs.iter().filter(|attribute| attribute.path().is_ident("cfg"));
+}
 
-    // The macro knows no kinds of content. The compiler finds the one whose trait the type has.
-    Ok(quote! {
-        #item
-
+/// The entry of a type in the list of content. Those of one line are added by their `index`.
+///
+/// The macro knows no kinds of content. The compiler finds the one whose trait the type has.
+pub fn entry(
+    content: &TokenStream,
+    line: &TokenStream,
+    index: u32,
+    optional: bool,
+    cfgs: &[&Attribute],
+) -> TokenStream {
+    quote! {
         #(#cfgs)*
         const _: () = {
             #[::hellforge::__private::linkme::distributed_slice(::hellforge::__private::CONTENT)]
@@ -24,10 +31,27 @@ pub fn expand(arguments: TokenStream, item: TokenStream) -> Result<TokenStream> 
             static CONTENT: ::hellforge::__private::Registered = ::hellforge::__private::Registered {
                 module: ::core::module_path!(),
                 name: ::core::stringify!(#content),
-                line: ::core::line!(),
+                line: #line,
+                index: #index,
+                optional: #optional,
                 add: |hf| ::hellforge::__private::register(hf, &#content),
             };
         };
+    }
+}
+
+pub fn expand(arguments: TokenStream, item: TokenStream) -> Result<TokenStream> {
+    let optional = is_optional(arguments)?;
+    let item: ItemImpl = syn::parse2(item)?;
+    if !item.generics.params.is_empty() {
+        return Err(Error::new_spanned(item.generics, "`register` adds one type: implement the trait for that one"));
+    }
+    let content = &item.self_ty;
+    let cfgs: Vec<_> = item.attrs.iter().filter(|attribute| attribute.path().is_ident("cfg")).collect();
+    let entry = entry(&quote!(#content), &quote!(::core::line!()), 0, optional, &cfgs);
+    Ok(quote! {
+        #item
+        #entry
     })
 }
 
@@ -45,7 +69,7 @@ mod tests {
                     impl WeaponDef for Rifle {}
                 )
             ),
-            "`register` takes no arguments"
+            "the only option is `optional`"
         );
         assert_eq!(
             error(

@@ -12,6 +12,13 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 #[cfg(doc)]
 use hellforge_sys as sys;
 
+/// An id as a field of the game's data has it, for the `set` of `define!`.
+#[doc(hidden)]
+pub trait Number {
+    type Number;
+    fn number(self) -> Self::Number;
+}
+
 macro_rules! ids {
     ($($(#[$doc:meta])* $name:ident($inner:ty), $format:literal;)*) => {$(
         $(#[$doc])*
@@ -21,6 +28,14 @@ macro_rules! ids {
         impl fmt::Display for $name {
             fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
                 write!(f, $format, self.0)
+            }
+        }
+
+        impl Number for $name {
+            type Number = $inner;
+
+            fn number(self) -> $inner {
+                self.0
             }
         }
 
@@ -124,6 +139,14 @@ macro_rules! entity_ids {
         impl fmt::Display for $name {
             fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
                 write!(f, "{:016x}", self.0)
+            }
+        }
+
+        impl Number for $name {
+            type Number = u64;
+
+            fn number(self) -> u64 {
+                self.get()
             }
         }
 
