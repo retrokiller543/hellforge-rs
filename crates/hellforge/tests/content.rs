@@ -6,7 +6,7 @@ use std::fmt::Display;
 use std::mem::MaybeUninit;
 
 use hellforge::content::*;
-use hellforge::fields::{Health, WeaponMagazine, settings};
+use hellforge::fields::{Health, Settings, WeaponMagazine, settings};
 use hellforge::id::*;
 use hellforge::sys::{self, HfApi, HfEvent, HfField, HfMod, HfValue};
 use hellforge::vanilla::{beam, damage, entity, explosion, item, projectile, sentry, status, stratagem, tag};
@@ -172,6 +172,7 @@ fn load_with(version: u32, init: impl FnOnce(&Mod<Init>) -> Result) -> c_int {
 fn in_init(code: impl FnOnce(&Mod<Init>)) -> Vec<String> {
     let mut calls = Vec::new();
     let code = load_with(sys::HF_MOD_SDK_VERSION, |hf| {
+        CALLS.take(); // of an earlier mod in the same test
         code(hf);
         calls = CALLS.take();
         Ok(())
@@ -207,6 +208,7 @@ mod registered {
     pub struct First;
     #[register]
     impl WeaponDef for First {
+        type Kind = kind::Any;
         const BASE: ItemId = ItemId(0xa);
         const UNIT: Resource<Unit> = Resource::new("emil/talon/flamer");
         const PROJECTILE: Option<Use<ProjectileId>> = Some(own(&Bolt));
@@ -343,6 +345,172 @@ fn the_traits_are_for_the_mods_own_types_and_for_objects() {
     );
 }
 
+/// A gun with a setting of each sort, and `tune`.
+struct Rifle;
+impl WeaponDef for Rifle {
+    type Kind = kind::Gun;
+    const BASE: ItemId = ItemId(0xa);
+    const UNIT: Resource<Unit> = Resource::new("a/rifle");
+    const PROJECTILE: Option<Use<ProjectileId>> = Some(vanilla(projectile::LAS58_TALON));
+    const HANDLING: Option<settings::WeaponData> =
+        Some(settings::WeaponData { ergonomics: Some(70.0), ..settings::WeaponData::BASE });
+    const FIELDS: Option<&'static [&'static dyn Settings<ResourceId>]> =
+        Some(&[&settings::Health { health: Some(9), ..settings::Health::BASE }]);
+
+    fn tune(hf: &Mod<Init>, entity: ResourceId) -> Result<(), Error> {
+        hf.set(entity, WeaponMagazine::CAPACITY, 61)
+    }
+}
+impl GunDef for Rifle {
+    const FIRE_RATE: Option<f32> = Some(900.0);
+    const MAGAZINE: Option<u32> = Some(60);
+    const SPREAD: Option<f32> = Some(2.0);
+    const RECOIL: Option<f32> = Some(0.0);
+    const WIND_UP: Option<settings::WeaponWindUp> =
+        Some(settings::WeaponWindUp { wind_up_seconds: Some(0.5), ..settings::WeaponWindUp::BASE });
+}
+
+#[test]
+fn a_gun_sets_what_every_weapon_has_and_what_guns_have() {
+    let calls = in_init(|hf| {
+        let id = hf.add(&Rifle).unwrap();
+        assert_eq!((id.entity, hf.id_of(&Rifle)), (Rifle::ENTITY, Some(id)));
+    });
+    let set = |what: &str| format!("set {} {what}", Rifle::ENTITY.0);
+    assert_eq!(
+        calls,
+        [
+            format!(
+                "add_weapon: a/rifle of a text -|-|- projectile {} sounds 0 own 0 beam 0 arc 0 spray 0",
+                projectile::LAS58_TALON.0
+            ),
+            set("WeaponDataComponentData +356 = 70"),
+            set("ProjectileWeaponComponentData +8 = 900"),
+            set("WeaponMagazineComponentData +136 = 60"),
+            set("WeaponDataComponentData +84 = 2"),
+            set("WeaponDataComponentData +88 = 2"),
+            set("WeaponDataComponentData +0 = 0"),
+            set("WeaponDataComponentData +4 = 0"),
+            set("WeaponDataComponentData +28 = 0"),
+            set("WeaponDataComponentData +32 = 0"),
+            set("WeaponWindUpComponentData +0 = 0.5"),
+            set("HealthComponentData +0 = 9"),
+            set("WeaponMagazineComponentData +136 = 61"),
+        ]
+    );
+}
+
+#[test]
+fn builders_set_the_fields_of_each_kind_of_weapon() {
+    let unit = || Resource::new("a/built");
+    let sets = |weapon: &dyn Weapon| -> Vec<String> {
+        let calls = in_init(|hf| {
+            hf.add(weapon).unwrap();
+        });
+        assert!(calls[0].starts_with("add_weapon: a/built of 1 "));
+        let set = format!("set {} ", unit().hash());
+        calls[1..].iter().map(|call| call.strip_prefix(&set).unwrap().to_owned()).collect()
+    };
+    let magazine = settings::WeaponMagazine { chambered: Some(1), ..settings::WeaponMagazine::BASE };
+    let reload = settings::WeaponReload { duration: Some(2.0), ..settings::WeaponReload::BASE };
+    let heat = settings::WeaponHeat { capacity: Some(3.0), ..settings::WeaponHeat::BASE };
+    let charge = settings::WeaponCharge { level_1: Some(4.0), ..settings::WeaponCharge::BASE };
+    let rounds = settings::WeaponRounds { spare_rounds: Some(5), ..settings::WeaponRounds::BASE };
+    let records = |sets: &[String]| -> Vec<String> {
+        sets.iter()
+            .map(|set| {
+                let (record, value) = (set.split("ComponentData").next().unwrap(), set.rsplit(' ').next().unwrap());
+                format!("{record} {value}")
+            })
+            .collect()
+    };
+
+    let gun = GunBuilder::new(ItemId(1), unit())
+        .gun(settings::ProjectileWeapon { fire_rate: [None, Some(1.0), None], ..settings::ProjectileWeapon::BASE })
+        .magazine_fields(magazine)
+        .rounds(rounds)
+        .reload(reload)
+        .heat(heat)
+        .charge(charge)
+        .equipment(settings::Equipment::BASE);
+    assert_eq!(
+        records(&sets(&gun)),
+        [
+            "ProjectileWeapon 1",
+            "WeaponMagazine 1",
+            "WeaponRounds 5",
+            "WeaponReload 2",
+            "WeaponHeat 3",
+            "WeaponCharge 4"
+        ]
+    );
+    let firing = settings::BeamWeapon { fire_rate: Some(6), ..settings::BeamWeapon::BASE };
+    let laser = BeamWeaponBuilder::new(ItemId(1), unit())
+        .beam(BeamId(1))
+        .firing(firing)
+        .heat(heat)
+        .reload(reload)
+        .magazine_fields(magazine)
+        .charge(charge);
+    assert_eq!(
+        records(&sets(&laser)),
+        ["BeamWeapon 6", "WeaponHeat 3", "WeaponReload 2", "WeaponMagazine 1", "WeaponCharge 4"]
+    );
+    let arc = ArcWeaponBuilder::new(ItemId(1), unit()).arc(ArcId(1)).fire_rate(7.0).charge(charge);
+    assert_eq!(records(&sets(&arc)), ["ArcWeapon 7", "WeaponCharge 4"]);
+    let spray = settings::SprayWeapon { link_radius: Some(8.0), ..settings::SprayWeapon::BASE };
+    let flamer = SprayWeaponBuilder::new(ItemId(1), unit())
+        .spray_damage(DamageId(1))
+        .magazine(9)
+        .spray(spray)
+        .magazine_fields(magazine)
+        .reload(reload);
+    assert_eq!(records(&sets(&flamer)), ["WeaponMagazine 9", "SprayWeapon 8", "WeaponMagazine 1", "WeaponReload 2"]);
+    let throwing = settings::Throwable { count_from_supply: Some(12), ..settings::Throwable::BASE };
+    let grenade = ThrowableBuilder::new(ItemId(1), unit()).starting(10).capacity(11).throwing(throwing);
+    assert_eq!(records(&sets(&grenade)), ["Throwable 10", "Throwable 11", "Throwable 12"]);
+    let hatchet = MeleeWeaponBuilder::new(ItemId(1), unit()).stamina_cost(0.5);
+    assert_eq!(records(&sets(&hatchet)), ["MeleeWeapon 0.5"]);
+}
+
+#[test]
+fn a_weapon_that_does_not_fit_its_kind_is_an_error() {
+    let unit = || Resource::new("a/built");
+    let calls = in_init(|hf| {
+        let refused = |weapon: &dyn Weapon| match hf.add(weapon).unwrap_err() {
+            Error::Invalid { reason, .. } => reason,
+            error => panic!("{error}"),
+        };
+        let gun = || GunBuilder::new(ItemId(1), unit());
+        assert!(refused(&gun().beam(BeamId(1))).contains("`kind::Beam`"));
+        assert!(refused(&gun().arc(ArcId(1))).contains("`kind::Arc`"));
+        assert!(refused(&gun().spray_damage(DamageId(1))).contains("`kind::Spray`"));
+        let bolt = ProjectileId(1);
+        assert!(refused(&BeamWeaponBuilder::new(ItemId(1), unit()).projectile(bolt)).contains("`kind::Gun`"));
+        assert!(refused(&ArcWeaponBuilder::new(ItemId(1), unit()).projectile(bolt)).contains("`kind::Gun`"));
+        assert!(refused(&ThrowableBuilder::new(ItemId(1), unit()).projectile(bolt)).contains("`kind::Gun`"));
+        assert!(refused(&MeleeWeaponBuilder::new(ItemId(1), unit()).projectile(bolt)).contains("`kind::Gun`"));
+
+        let fields = settings::ProjectileWeapon { projectile: Some(1), ..settings::ProjectileWeapon::BASE };
+        assert!(refused(&gun().projectile(bolt).gun(fields)).starts_with("the projectile is set twice"));
+        let handling = settings::WeaponData { recoil_climb_vertical: Some(1.0), ..settings::WeaponData::BASE };
+        assert!(refused(&gun().recoil(0.0).handling(handling)).starts_with("the recoil is set twice"));
+        let handling = settings::WeaponData { horizontal_spread: Some(1.0), ..settings::WeaponData::BASE };
+        assert!(refused(&gun().spread(0.0).handling(handling)).starts_with("the spread is set twice"));
+        let magazine = settings::WeaponMagazine { capacity: Some(1), ..settings::WeaponMagazine::BASE };
+        assert!(refused(&gun().magazine(1).magazine_fields(magazine)).starts_with("the magazine's rounds"));
+        let spray = SprayWeaponBuilder::new(ItemId(1), unit());
+        assert!(refused(&spray.clone().magazine(1).magazine_fields(magazine)).starts_with("the magazine's rounds"));
+        let damage = settings::SprayWeapon { damage: Some(1), ..settings::SprayWeapon::BASE };
+        assert!(refused(&spray.spray_damage(DamageId(1)).spray(damage)).starts_with("the spray's damage"));
+        let throwing = settings::Throwable { max_count: Some(1), ..settings::Throwable::BASE };
+        let grenade = ThrowableBuilder::new(ItemId(1), unit());
+        assert!(refused(&grenade.clone().capacity(1).throwing(throwing)).starts_with("how many there are"));
+        assert!(hf.add(&grenade.starting(1).throwing(throwing)).is_ok());
+    });
+    assert_eq!(calls.iter().filter(|call| call.starts_with("add_")).count(), 1);
+}
+
 #[test]
 fn builders_pass_every_setting() {
     let calls = in_init(|hf| {
@@ -461,6 +629,7 @@ fn an_older_hellforge_is_an_error_before_anything_is_added() {
     for (needs, weapon) in [
         (2, weapon()),
         (3, weapon().projectile(own(&Bolt))),
+        (6, weapon().handling(settings::WeaponData::BASE)),
         (16, weapon().own_records(true)),
         (17, weapon().beam(BeamId(1)).projectile(own(&Bolt))),
         (20, weapon().spray_damage(own(&HeavyBolt)).beam(BeamId(1))),

@@ -43,11 +43,20 @@ struct Rifle;
 
 #[register]
 impl WeaponDef for Rifle {
+    type Kind = kind::Gun;
     const BASE: ItemId = item::AR23_LIBERATOR;
     const UNIT: Resource<Unit> = data::RIFLE;
     const PROJECTILE: Option<Use<ProjectileId>> = Some(own(&Bolt));
 }
+
+impl GunDef for Rifle {
+    const FIRE_RATE: Option<f32> = Some(900.0);
+    const MAGAZINE: Option<u32> = Some(60);
+}
 ```
+
+`Kind` says what a weapon is, and the trait of that kind has the settings that only it has. There is one for guns, beams, arcs,
+sprays, throwables and melee weapons. `kind::Any` fits every weapon and needs no other trait.
 
 `examples/talon-liberator` is the whole of it, and the docs of `hellforge::content` have the rest: explosions, beams and arcs,
 damage types without a base, and builders for values that are only known when the mod loads.

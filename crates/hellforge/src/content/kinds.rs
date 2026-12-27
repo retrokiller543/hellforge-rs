@@ -4,9 +4,9 @@ use std::any::{TypeId, type_name};
 use std::borrow::Cow;
 
 use super::add::{
-    Fields, NAME, SetFields, check_code, check_cooldown, check_editor, check_gun, check_health, check_magazine,
-    check_model, check_mounts, check_name_of, check_payload, check_scale, check_size, check_spread, check_status,
-    check_text, check_title,
+    Fields, Fires, NAME, SetFields, check_capacity, check_code, check_cooldown, check_count, check_editor, check_gun,
+    check_health, check_magazine, check_model, check_mounts, check_name_of, check_payload, check_recoil, check_scale,
+    check_size, check_spray, check_spread, check_status, check_text, check_title, check_weapon,
 };
 use super::family::*;
 use super::resource::{UNIT_NAME, check_name};
@@ -241,15 +241,28 @@ content! {
     trait Weapon;
     /// A weapon in the armory whose settings are known when the mod is built.
     ///
+    /// These are the settings that every weapon has. [`Kind`](Self::Kind) says what it is more precisely, and that kind's
+    /// trait has more, such as [`GunDef`]. The type then implements both. With [`kind::Any`](super::kind::Any) it can copy
+    /// any weapon.
+    ///
+    /// The settings with a type of [`fields::settings`](crate::fields::settings) are all the fields of one component. They
+    /// need mod SDK 6. At most 8 components can change, unless the weapon has [records of its own](Self::OWN_RECORDS). The
+    /// fields say which of them HellForge has not confirmed.
+    ///
     /// [`WeaponIds`](super::WeaponIds) has its ids, which are known then too.
     ///
     /// Needs mod SDK 2, or what its settings need.
     def WeaponDef;
-    /// A [`Weapon`] whose settings are worked out in the init function: `WeaponBuilder::new(base, unit)`.
-    builder WeaponBuilder(base: ItemId, unit: Resource<Unit>);
-    required {
+    /// A [`Weapon`] whose settings are worked out in the init function, of the kind `K`: see [`WeaponBuilder`] and
+    /// [`GunBuilder`].
+    builder WeaponBuilderOf;
+    kinds K: WeaponKind, WeaponKindOf, WeaponView {
+        /// What it is, such as [`kind::Gun`](super::kind::Gun).
+        kind;
         /// The weapon it copies, such as [`item::AR23_LIBERATOR`](crate::vanilla::item::AR23_LIBERATOR).
-        BASE base: ItemId;
+        BASE base: ItemId
+    }
+    required {
         /// Its model, which the mod's data provides. The name also tells the weapon from others: when it changes, players
         /// start again with the weapon's level and unlocks.
         UNIT unit: Resource<Unit>;
@@ -272,6 +285,12 @@ content! {
         /// What its spray deals, for a base that sprays, such as a flamethrower. Needs mod SDK 20.
         SPRAY_DAMAGE spray_damage: DamageId;
     }
+    lists {
+        /// Any other of its fields, by component:
+        /// `&[&settings::WeaponWindUp { wind_up_seconds: Some(0.2), ..settings::WeaponWindUp::BASE }]`. They are set after the
+        /// other settings, so they win over those. Needs mod SDK 6.
+        FIELDS fields: &'static dyn Settings<ResourceId>;
+    }
     settings {
         /// Another of the game's weapons whose firing sounds it makes. The mod's data must load them. Needs mod SDK 3.
         SOUNDS sounds: ItemId;
@@ -279,10 +298,21 @@ content! {
         /// this weapon where it has no record of its own. Setting a field in the init function gives it one. The running
         /// game cannot, so a weapon that a `Mod<Game>` changes needs this. Needs mod SDK 16.
         OWN_RECORDS own_records: bool;
+        /// How it handles: its ergonomics, sway, recoil, spread and fire modes.
+        HANDLING handling: settings::WeaponData;
+        /// How it is held, holstered and dropped.
+        EQUIPMENT equipment: settings::Equipment;
+        /// Aiming down its sights, and taking it in hand.
+        WIELDING wielding: settings::Wieldable;
+        /// How it attaches to a Helldiver.
+        ATTACHING attaching: settings::Attachable;
+        /// What players can change on it in the armory, and what it has there at first.
+        CUSTOMIZATION customization: settings::WeaponCustomization;
     }
     fields {}
-    /// Changes more of it, with [`Mod::set`] and the [fields](crate::fields) of an entity's components: at most 8
-    /// components, unless it has records of its own.
+    /// Changes more of it, with [`Mod::set`] and the [fields](crate::fields) of an entity's components. It runs last, after
+    /// all the settings. A weapon can have at most 8 components changed, those of its settings included, unless it has
+    /// records of its own.
     tune(entity: ResourceId);
     check(T) { check_text(T::NAME, T::DESIGNATION, T::DESCRIPTION); }
 }
@@ -578,7 +608,7 @@ content! {
 macro_rules! kind_of {
     (
         $trait:ident $def:ident $builder_of:ident<$Kind:ident, $KindOf:ident, $View:ident>;
-        kind $kind:ident($base:ident: $Base:ty);
+        kind $kind:ident[$($name:ident)?]($base:ident: $Base:ty $(, $start:ident: $Start:ty)*);
         $(#[$kind_trait_doc:meta])* trait $kind_trait:ident;
         $(#[$kind_def_doc:meta])* def $kind_def:ident;
         $(#[$builder_doc:meta])* builder $builder:ident;
@@ -638,13 +668,18 @@ macro_rules! kind_of {
 
         impl $builder_of<kind::$kind> {
             /// With all it must have. The rest is the base's until it is set.
-            pub fn new(name: impl Into<Cow<'static, str>>, $base: $Base, $($required: impl Into<$Required>),*) -> Self {
+            pub fn new(
+                $($name: impl Into<Cow<'static, str>>,)?
+                $base: $Base,
+                $($start: $Start,)*
+                $($required: impl Into<$Required>,)*
+            ) -> Self {
                 let more = $more {
                     $($required: $required.into(),)*
                     $($uses: None,)*
                     $($setting: None,)*
                 };
-                Self::start(name.into(), $base, more)
+                Self::start($($name.into(),)? $base, more, $($start),*)
             }
 
             $($(#[$uses_doc])* pub fn $uses(mut self, $uses: impl Into<Use<$Uses>>) -> Self {
@@ -663,6 +698,300 @@ macro_rules! kind_of {
             $(fn $setting(&self) -> Option<$Setting> { self.more.$setting })*
         }
     };
+}
+
+/// A [`Weapon`] whose settings are worked out in the init function: `WeaponBuilder::new(base, unit)`.
+pub type WeaponBuilder = WeaponBuilderOf<kind::Any>;
+
+impl WeaponBuilderOf<kind::Any> {
+    /// With all it must have. The rest is the base's until it is set.
+    pub fn new(base: ItemId, unit: Resource<Unit>) -> Self {
+        Self::start(base, (), unit)
+    }
+}
+
+kind_of! {
+    Weapon WeaponDef WeaponBuilderOf<WeaponKind, WeaponKindOf, WeaponView>;
+    kind Gun[](base: ItemId, unit: Resource<Unit>);
+    /// A weapon that fires projectiles, as HellForge gets it.
+    ///
+    /// A type with a [`GunDef`] has it, and so does [`GunBuilder`]. A type that implements it itself also needs [`Weapon`] with
+    /// a [`kind`](Weapon::kind) that returns `WeaponView::Gun(self)`: without that, it is added as any weapon, and these
+    /// settings are not used.
+    trait Gun;
+    /// The settings that a weapon that fires projectiles has besides those of every [`WeaponDef`].
+    ///
+    /// ```
+    /// use hellforge::content::{GunDef, Resource, Unit, WeaponDef, kind};
+    /// use hellforge::fields::settings;
+    /// use hellforge::id::ItemId;
+    /// use hellforge::register;
+    /// use hellforge::vanilla::item;
+    ///
+    /// struct Rifle;
+    ///
+    /// #[register]
+    /// impl WeaponDef for Rifle {
+    ///     type Kind = kind::Gun;
+    ///     const BASE: ItemId = item::AR23_LIBERATOR;
+    ///     const UNIT: Resource<Unit> = Resource::new("yourname/your_mod/rifle");
+    ///     const HANDLING: Option<settings::WeaponData> =
+    ///         Some(settings::WeaponData { ergonomics: Some(70.0), sway: Some(0.5), ..settings::WeaponData::BASE });
+    /// }
+    ///
+    /// impl GunDef for Rifle {
+    ///     const FIRE_RATE: Option<f32> = Some(900.0);
+    ///     const MAGAZINE: Option<u32> = Some(60);
+    /// }
+    /// # fn main() {}
+    /// ```
+    ///
+    /// What it fires is its [`PROJECTILE`](WeaponDef::PROJECTILE). One with a beam, or with a setting in two places, does not
+    /// build:
+    ///
+    /// ```compile_fail,E0080
+    /// # use hellforge::{Init, Mod, content::{GunDef, Resource, Unit, WeaponDef, kind}, fields::settings, id::ItemId, vanilla::item};
+    /// # struct Rifle;
+    /// # impl WeaponDef for Rifle {
+    /// #     type Kind = kind::Gun;
+    /// #     const BASE: ItemId = item::AR23_LIBERATOR;
+    /// #     const UNIT: Resource<Unit> = Resource::new("yourname/your_mod/rifle");
+    /// # }
+    /// impl GunDef for Rifle {
+    ///     const MAGAZINE: Option<u32> = Some(60);
+    ///     const MAGAZINE_FIELDS: Option<settings::WeaponMagazine> =
+    ///         Some(settings::WeaponMagazine { capacity: Some(45), ..settings::WeaponMagazine::BASE });
+    /// }
+    /// # fn example(hf: &Mod<Init>) { let _ = hf.add(&Rifle); }
+    /// # fn main() { example as fn(&Mod<Init>); }
+    /// ```
+    ///
+    /// Guns are fed in different ways: from [magazines](Self::MAGAZINE_FIELDS), with [single rounds](Self::ROUNDS) or by
+    /// [heat](Self::HEAT). Set what the base has: HellForge says in the mod's log when it has no such component. Needs mod
+    /// SDK 6.
+    def GunDef;
+    /// A [`Gun`] whose settings are worked out in the init function: `GunBuilder::new(base, unit)`.
+    builder GunBuilder;
+    more GunSettings;
+    required {}
+    uses {}
+    settings {
+        /// How many rounds a minute it fires.
+        FIRE_RATE fire_rate: f32;
+        /// How many rounds a magazine has.
+        MAGAZINE magazine: u32;
+        /// How far its shots spread, in thousandths of a radian from side to side and from top to bottom.
+        SPREAD spread: f32;
+        /// All four of its recoil fields: 0 for no recoil. [`HANDLING`](WeaponDef::HANDLING) has each by itself.
+        RECOIL recoil: f32;
+        /// More about how it fires.
+        GUN gun: settings::ProjectileWeapon;
+        /// More about its magazines.
+        MAGAZINE_FIELDS magazine_fields: settings::WeaponMagazine;
+        /// Its rounds, for a base that loads them one by one or as a clip. They name projectiles of their own, which
+        /// [`PROJECTILE`](WeaponDef::PROJECTILE) does not change.
+        ROUNDS rounds: settings::WeaponRounds;
+        /// How it reloads.
+        RELOAD reload: settings::WeaponReload;
+        /// How it winds up, for a base that does.
+        WIND_UP wind_up: settings::WeaponWindUp;
+        /// How it heats up and cools, and its heat sinks, for a base such as the LAS-16 Sickle.
+        HEAT heat: settings::WeaponHeat;
+        /// How it charges, for a base that does. Its levels can name projectiles of their own.
+        CHARGE charge: settings::WeaponCharge;
+    }
+    check(T) {
+        check_weapon(Fires::Projectile, [T::PROJECTILE.is_some(), T::BEAM.is_some(), T::ARC.is_some(), T::SPRAY_DAMAGE.is_some()]);
+        check_gun(T::PROJECTILE.is_some(), T::FIRE_RATE.is_some(), T::GUN);
+        check_capacity(T::MAGAZINE.is_some(), T::MAGAZINE_FIELDS);
+        check_spread(T::SPREAD.is_some(), T::HANDLING);
+        check_recoil(T::RECOIL.is_some(), T::HANDLING);
+    }
+}
+
+kind_of! {
+    Weapon WeaponDef WeaponBuilderOf<WeaponKind, WeaponKindOf, WeaponView>;
+    kind Beam[](base: ItemId, unit: Resource<Unit>);
+    /// A weapon that fires a beam, as HellForge gets it.
+    ///
+    /// A type with a [`BeamWeaponDef`] has it, and so does [`BeamWeaponBuilder`]. A type that implements it itself also needs [`Weapon`] with
+    /// a [`kind`](Weapon::kind) that returns `WeaponView::Beam(self)`: without that, it is added as any weapon, and these
+    /// settings are not used.
+    trait BeamWeapon;
+    /// The settings that a weapon that fires a beam has besides those of every [`WeaponDef`].
+    ///
+    /// ```
+    /// use hellforge::content::{BeamDef, BeamWeaponDef, Resource, Unit, Use, WeaponDef, kind, own};
+    /// use hellforge::fields::settings;
+    /// use hellforge::id::{BeamId, ItemId};
+    /// use hellforge::vanilla::{beam, item};
+    ///
+    /// struct Ray;
+    /// impl BeamDef for Ray {
+    ///     const BASE: BeamId = beam::LAS5_SCYTHE;
+    ///     const LENGTH: Option<f32> = Some(100.0);
+    /// }
+    ///
+    /// struct Laser;
+    /// impl WeaponDef for Laser {
+    ///     type Kind = kind::Beam;
+    ///     const BASE: ItemId = item::LAS5_SCYTHE;
+    ///     const UNIT: Resource<Unit> = Resource::new("yourname/your_mod/laser");
+    ///     const BEAM: Option<Use<BeamId>> = Some(own(&Ray));
+    /// }
+    /// impl BeamWeaponDef for Laser {
+    ///     const HEAT: Option<settings::WeaponHeat> =
+    ///         Some(settings::WeaponHeat { heat_per_second: Some(5.0), ..settings::WeaponHeat::BASE });
+    /// }
+    /// ```
+    ///
+    /// Its beam is its [`BEAM`](WeaponDef::BEAM). With a projectile it does not build. Needs mod SDK 6.
+    def BeamWeaponDef;
+    /// A [`BeamWeapon`] whose settings are worked out in the init function: `BeamWeaponBuilder::new(base, unit)`.
+    builder BeamWeaponBuilder;
+    more BeamWeaponSettings;
+    required {}
+    uses {}
+    settings {
+        /// How it fires its beam.
+        FIRING firing: settings::BeamWeapon;
+        /// How it heats up and cools, and its heat sinks.
+        HEAT heat: settings::WeaponHeat;
+        /// How it reloads.
+        RELOAD reload: settings::WeaponReload;
+        /// Its magazines, for a base that has them.
+        MAGAZINE_FIELDS magazine_fields: settings::WeaponMagazine;
+        /// How it charges, for a base that does.
+        CHARGE charge: settings::WeaponCharge;
+    }
+    check(T) {
+        check_weapon(Fires::Beam, [T::PROJECTILE.is_some(), T::BEAM.is_some(), T::ARC.is_some(), T::SPRAY_DAMAGE.is_some()]);
+    }
+}
+
+kind_of! {
+    Weapon WeaponDef WeaponBuilderOf<WeaponKind, WeaponKindOf, WeaponView>;
+    kind Arc[](base: ItemId, unit: Resource<Unit>);
+    /// A weapon that fires an arc, as HellForge gets it.
+    ///
+    /// A type with an [`ArcWeaponDef`] has it, and so does [`ArcWeaponBuilder`]. A type that implements it itself also needs [`Weapon`] with
+    /// a [`kind`](Weapon::kind) that returns `WeaponView::Arc(self)`: without that, it is added as any weapon, and these
+    /// settings are not used.
+    trait ArcWeapon;
+    /// The settings that a weapon that fires an arc has besides those of every [`WeaponDef`], such as the ARC-3 Arc Thrower.
+    ///
+    /// Its arc is its [`ARC`](WeaponDef::ARC). With a projectile it does not build. Needs mod SDK 6.
+    def ArcWeaponDef;
+    /// An [`ArcWeapon`] whose settings are worked out in the init function: `ArcWeaponBuilder::new(base, unit)`.
+    builder ArcWeaponBuilder;
+    more ArcWeaponSettings;
+    required {}
+    uses {}
+    settings {
+        /// How many arcs a minute it fires, in a field that HellForge has not confirmed.
+        FIRE_RATE fire_rate: f32;
+        /// How it charges, for a base that does.
+        CHARGE charge: settings::WeaponCharge;
+    }
+    check(T) {
+        check_weapon(Fires::Arc, [T::PROJECTILE.is_some(), T::BEAM.is_some(), T::ARC.is_some(), T::SPRAY_DAMAGE.is_some()]);
+    }
+}
+
+kind_of! {
+    Weapon WeaponDef WeaponBuilderOf<WeaponKind, WeaponKindOf, WeaponView>;
+    kind Spray[](base: ItemId, unit: Resource<Unit>);
+    /// A weapon that sprays, such as a flamethrower, as HellForge gets it.
+    ///
+    /// A type with a [`SprayWeaponDef`] has it, and so does [`SprayWeaponBuilder`]. A type that implements it itself also needs [`Weapon`] with
+    /// a [`kind`](Weapon::kind) that returns `WeaponView::Spray(self)`: without that, it is added as any weapon, and these
+    /// settings are not used.
+    trait SprayWeapon;
+    /// The settings that a weapon that sprays has besides those of every [`WeaponDef`], such as the FLAM-40 Flamethrower.
+    ///
+    /// What its spray deals is its [`SPRAY_DAMAGE`](WeaponDef::SPRAY_DAMAGE). With a projectile it does not build. Needs mod
+    /// SDK 6.
+    def SprayWeaponDef;
+    /// A [`SprayWeapon`] whose settings are worked out in the init function: `SprayWeaponBuilder::new(base, unit)`.
+    builder SprayWeaponBuilder;
+    more SprayWeaponSettings;
+    required {}
+    uses {}
+    settings {
+        /// How many rounds a magazine has.
+        MAGAZINE magazine: u32;
+        /// More about its spray.
+        SPRAY spray: settings::SprayWeapon;
+        /// More about its magazines.
+        MAGAZINE_FIELDS magazine_fields: settings::WeaponMagazine;
+        /// How it reloads.
+        RELOAD reload: settings::WeaponReload;
+    }
+    check(T) {
+        check_weapon(Fires::Spray, [T::PROJECTILE.is_some(), T::BEAM.is_some(), T::ARC.is_some(), T::SPRAY_DAMAGE.is_some()]);
+        check_capacity(T::MAGAZINE.is_some(), T::MAGAZINE_FIELDS);
+        check_spray(T::SPRAY_DAMAGE.is_some(), T::SPRAY);
+    }
+}
+
+kind_of! {
+    Weapon WeaponDef WeaponBuilderOf<WeaponKind, WeaponKindOf, WeaponView>;
+    kind Throwable[](base: ItemId, unit: Resource<Unit>);
+    /// A weapon that is thrown, such as a grenade, as HellForge gets it.
+    ///
+    /// A type with a [`ThrowableDef`] has it, and so does [`ThrowableBuilder`]. A type that implements it itself also needs [`Weapon`] with
+    /// a [`kind`](Weapon::kind) that returns `WeaponView::Throwable(self)`: without that, it is added as any weapon, and these
+    /// settings are not used.
+    trait Throwable;
+    /// The settings that a weapon that is thrown has besides those of every [`WeaponDef`], such as the G-16 Impact.
+    ///
+    /// With a projectile, a beam, an arc or a spray it does not build. Needs mod SDK 6.
+    def ThrowableDef;
+    /// A [`Throwable`] whose settings are worked out in the init function: `ThrowableBuilder::new(base, unit)`.
+    builder ThrowableBuilder;
+    more ThrowableSettings;
+    required {}
+    uses {}
+    settings {
+        /// How many players start a mission with.
+        STARTING starting: u32;
+        /// How many players can carry.
+        CAPACITY capacity: u32;
+        /// How far and how fast it flies, how it spins, and how many there are.
+        THROWING throwing: settings::Throwable;
+    }
+    check(T) {
+        check_weapon(Fires::Nothing, [T::PROJECTILE.is_some(), T::BEAM.is_some(), T::ARC.is_some(), T::SPRAY_DAMAGE.is_some()]);
+        check_count(T::STARTING.is_some(), T::CAPACITY.is_some(), T::THROWING);
+    }
+}
+
+kind_of! {
+    Weapon WeaponDef WeaponBuilderOf<WeaponKind, WeaponKindOf, WeaponView>;
+    kind Melee[](base: ItemId, unit: Resource<Unit>);
+    /// A weapon that strikes, such as a hatchet, as HellForge gets it.
+    ///
+    /// A type with a [`MeleeWeaponDef`] has it, and so does [`MeleeWeaponBuilder`]. A type that implements it itself also needs [`Weapon`] with
+    /// a [`kind`](Weapon::kind) that returns `WeaponView::Melee(self)`: without that, it is added as any weapon, and these
+    /// settings are not used.
+    trait MeleeWeapon;
+    /// The settings that a weapon that strikes has besides those of every [`WeaponDef`], such as the CQC-19 Stun Lance.
+    ///
+    /// With a projectile, a beam, an arc or a spray it does not build. HellForge has no setting for the damage of a strike.
+    /// Needs mod SDK 6.
+    def MeleeWeaponDef;
+    /// A [`MeleeWeapon`] whose settings are worked out in the init function: `MeleeWeaponBuilder::new(base, unit)`.
+    builder MeleeWeaponBuilder;
+    more MeleeWeaponSettings;
+    required {}
+    uses {}
+    settings {
+        /// The stamina that each strike takes, in a field that HellForge has not confirmed.
+        STAMINA_COST stamina_cost: f32;
+    }
+    check(T) {
+        check_weapon(Fires::Nothing, [T::PROJECTILE.is_some(), T::BEAM.is_some(), T::ARC.is_some(), T::SPRAY_DAMAGE.is_some()]);
+    }
 }
 
 content! {
@@ -763,7 +1092,7 @@ impl EntityBuilderOf<kind::Any> {
 
 kind_of! {
     Entity EntityDef EntityBuilderOf<EntityKind, EntityKindOf, EntityView>;
-    kind Sentry(base: SentryId);
+    kind Sentry[name](base: SentryId);
     /// A sentry that fires projectiles from a magazine, as HellForge gets it.
     ///
     /// A type with a [`SentryDef`] has it, and so does [`SentryBuilder`]. A type that implements it itself also needs
@@ -963,7 +1292,7 @@ impl StratagemBuilderOf<kind::Any> {
 
 kind_of! {
     Stratagem StratagemDef StratagemBuilderOf<StratagemKind, StratagemKindOf, StratagemView>;
-    kind Sentry(base: StratagemId);
+    kind Sentry[name](base: StratagemId);
     /// A stratagem that calls in a sentry, as HellForge gets it.
     ///
     /// A type with a [`SentryStratagemDef`] has it, and so does [`SentryStratagemBuilder`]. A type that implements it itself

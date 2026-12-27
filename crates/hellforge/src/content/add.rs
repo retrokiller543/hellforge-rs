@@ -10,9 +10,11 @@ use super::resource::{UNIT_NAME, check_name};
 use super::values::{Direction, EditorEntity, Mount, Package, Payload, Traits, Uses};
 use super::{
     Arc, Beam, Damage, Entity, EntityView, Explosion, Heading, Projectile, Resource, Sentry, Stratagem, StratagemView,
-    Use, Weapon, WeaponId,
+    Use, Weapon, WeaponId, WeaponView,
 };
-use crate::fields::{DamageInfo, Field, Health, ProjectileWeapon, WeaponData, WeaponMagazine, settings};
+use crate::fields::{
+    self, DamageInfo, Field, Health, ProjectileWeapon, Record, Settings, Value, WeaponData, WeaponMagazine, settings,
+};
 use crate::id::*;
 use crate::module::api_fn;
 use crate::{Context, Error, Init, Mod, vanilla};
@@ -174,16 +176,90 @@ pub(super) const fn check_gun(
     }
 }
 
+/// What a kind of weapon fires.
+#[derive(Clone, Copy)]
+pub(super) enum Fires {
+    Projectile,
+    Beam,
+    Arc,
+    Spray,
+    Nothing,
+}
+
+/// A weapon's kind says which of these it can have: a projectile, a beam, an arc and a spray's damage.
+pub(super) const fn check_weapon(fires: Fires, [projectile, beam, arc, spray]: [bool; 4]) -> Result<(), &'static str> {
+    if projectile && !matches!(fires, Fires::Projectile) {
+        Err("only a weapon of `kind::Gun` or `kind::Any` can have a projectile")
+    } else if beam && !matches!(fires, Fires::Beam) {
+        Err("only a weapon of `kind::Beam` or `kind::Any` can have a beam")
+    } else if arc && !matches!(fires, Fires::Arc) {
+        Err("only a weapon of `kind::Arc` or `kind::Any` can have an arc")
+    } else if spray && !matches!(fires, Fires::Spray) {
+        Err("only a weapon of `kind::Spray` or `kind::Any` can have a spray's damage")
+    } else {
+        Ok(())
+    }
+}
+
+pub(super) const fn check_capacity(
+    rounds: bool,
+    magazine: Option<settings::WeaponMagazine>,
+) -> Result<(), &'static str> {
+    match magazine {
+        Some(magazine) if rounds && magazine.capacity.is_some() => {
+            Err("the magazine's rounds are set twice: by themselves and in its fields")
+        }
+        _ => Ok(()),
+    }
+}
+
+pub(super) const fn check_recoil(recoil: bool, handling: Option<settings::WeaponData>) -> Result<(), &'static str> {
+    match handling {
+        Some(handling)
+            if recoil
+                && (handling.recoil_drift_horizontal.is_some()
+                    || handling.recoil_drift_vertical.is_some()
+                    || handling.recoil_climb_horizontal.is_some()
+                    || handling.recoil_climb_vertical.is_some()) =>
+        {
+            Err("the recoil is set twice: by itself and in the handling's fields")
+        }
+        _ => Ok(()),
+    }
+}
+
+pub(super) const fn check_spray(damage: bool, spray: Option<settings::SprayWeapon>) -> Result<(), &'static str> {
+    match spray {
+        Some(spray) if damage && spray.damage.is_some() => {
+            Err("the spray's damage is set twice: by itself and in the spray's fields")
+        }
+        _ => Ok(()),
+    }
+}
+
+pub(super) const fn check_count(
+    starting: bool,
+    capacity: bool,
+    throwing: Option<settings::Throwable>,
+) -> Result<(), &'static str> {
+    match throwing {
+        Some(throwing) if starting && throwing.starting_count.is_some() || capacity && throwing.max_count.is_some() => {
+            Err("how many there are is set twice: by itself and in the throwing's fields")
+        }
+        _ => Ok(()),
+    }
+}
+
 /// The game sends a turret's rounds as 11 bits.
 pub(super) const fn check_magazine(
     projectile: bool,
     rounds: Option<u32>,
     magazine: Option<settings::WeaponMagazine>,
 ) -> Result<(), &'static str> {
+    if let Err(reason) = check_capacity(rounds.is_some(), magazine) {
+        return Err(reason);
+    }
     if let Some(magazine) = magazine {
-        if rounds.is_some() && magazine.capacity.is_some() {
-            return Err("the magazine's rounds are set twice: by themselves and in its fields");
-        }
         let mut i = 0;
         while projectile && i < magazine.pattern.len() {
             if magazine.first_projectile.is_some() || magazine.pattern[i].is_some() {
@@ -423,11 +499,20 @@ pub(super) fn weapon(hf: &Mod<Init>, weapon: &(impl Weapon + ?Sized)) -> Result<
     let unit = weapon.unit();
     let text = [weapon.name(), weapon.designation(), weapon.description()];
     valid(unit.name(), check_text(text[0], text[1], text[2]))?;
+    check_kind(weapon).or_else(|reason| valid(unit.name(), Err(reason)))?;
+    let edits = !matches!(weapon.kind(), WeaponView::Any)
+        || weapon.handling().is_some()
+        || weapon.equipment().is_some()
+        || weapon.wielding().is_some()
+        || weapon.attaching().is_some()
+        || weapon.customization().is_some()
+        || Weapon::fields(weapon).is_some();
     let own_records = weapon.own_records().unwrap_or(false);
     let needs = needs(
         2,
         &[
             (weapon.projectile().is_some() || weapon.sounds().is_some(), 3),
+            (edits, 6),
             (own_records, 16),
             (weapon.beam().is_some() || weapon.arc().is_some(), 17),
             (weapon.spray_damage().is_some(), 20),
@@ -458,8 +543,108 @@ pub(super) fn weapon(hf: &Mod<Init>, weapon: &(impl Weapon + ?Sized)) -> Result<
         }
     )?;
     let id = WeaponId { item: ItemId(item), entity: ResourceId(unit.hash()) };
+    set_weapon(hf, id.entity, weapon)?;
     weapon.tune(hf, id.entity)?;
     Ok(id)
+}
+
+/// What a definition has checked when it was built.
+fn check_kind(weapon: &(impl Weapon + ?Sized)) -> Result<(), &'static str> {
+    let set = [
+        weapon.projectile().is_some(),
+        weapon.beam().is_some(),
+        weapon.arc().is_some(),
+        weapon.spray_damage().is_some(),
+    ];
+    match weapon.kind() {
+        WeaponView::Any => Ok(()),
+        WeaponView::Gun(gun) => check_weapon(Fires::Projectile, set)
+            .and_then(|()| check_gun(set[0], gun.fire_rate().is_some(), gun.gun()))
+            .and_then(|()| check_capacity(gun.magazine().is_some(), gun.magazine_fields()))
+            .and_then(|()| check_spread(gun.spread().is_some(), weapon.handling()))
+            .and_then(|()| check_recoil(gun.recoil().is_some(), weapon.handling())),
+        WeaponView::Beam(_) => check_weapon(Fires::Beam, set),
+        WeaponView::Arc(_) => check_weapon(Fires::Arc, set),
+        WeaponView::Spray(spray) => check_weapon(Fires::Spray, set)
+            .and_then(|()| check_capacity(spray.magazine().is_some(), spray.magazine_fields()))
+            .and_then(|()| check_spray(set[3], spray.spray())),
+        WeaponView::Throwable(throwable) => check_weapon(Fires::Nothing, set).and_then(|()| {
+            check_count(throwable.starting().is_some(), throwable.capacity().is_some(), throwable.throwing())
+        }),
+        WeaponView::Melee(_) => check_weapon(Fires::Nothing, set),
+    }
+}
+
+/// Sets one field, if there is a value for it.
+fn set<R: Record<Id = ResourceId>, T: Value>(
+    hf: &Mod<Init>,
+    id: ResourceId,
+    field: Field<R, T>,
+    value: Option<T>,
+) -> Result<(), Error> {
+    value.map_or(Ok(()), |value| hf.set(id, field, value))
+}
+
+/// Sets the fields of a component, if there are any.
+fn set_group(hf: &Mod<Init>, id: ResourceId, group: Option<impl Settings<ResourceId>>) -> Result<(), Error> {
+    group.map_or(Ok(()), |group| hf.set_all(id, &group))
+}
+
+/// Everything about a weapon that `add_weapon` does not take.
+fn set_weapon(hf: &Mod<Init>, id: ResourceId, weapon: &(impl Weapon + ?Sized)) -> Result<(), Error> {
+    set_group(hf, id, weapon.handling())?;
+    set_group(hf, id, weapon.equipment())?;
+    set_group(hf, id, weapon.wielding())?;
+    set_group(hf, id, weapon.attaching())?;
+    set_group(hf, id, weapon.customization())?;
+    match weapon.kind() {
+        WeaponView::Any => {}
+        WeaponView::Gun(gun) => {
+            set(hf, id, ProjectileWeapon::FIRE_RATE.at(DEFAULT_RATE), gun.fire_rate())?;
+            set(hf, id, WeaponMagazine::CAPACITY, gun.magazine())?;
+            set(hf, id, WeaponData::HORIZONTAL_SPREAD, gun.spread())?;
+            set(hf, id, WeaponData::VERTICAL_SPREAD, gun.spread())?;
+            // The four that HellForge's own `HF_SET_GROUP(WeaponData, recoil, ...)` sets.
+            set(hf, id, WeaponData::RECOIL_DRIFT_HORIZONTAL, gun.recoil())?;
+            set(hf, id, WeaponData::RECOIL_DRIFT_VERTICAL, gun.recoil())?;
+            set(hf, id, WeaponData::RECOIL_CLIMB_HORIZONTAL, gun.recoil())?;
+            set(hf, id, WeaponData::RECOIL_CLIMB_VERTICAL, gun.recoil())?;
+            set_group(hf, id, gun.gun())?;
+            set_group(hf, id, gun.magazine_fields())?;
+            set_group(hf, id, gun.rounds())?;
+            set_group(hf, id, gun.reload())?;
+            set_group(hf, id, gun.wind_up())?;
+            set_group(hf, id, gun.heat())?;
+            set_group(hf, id, gun.charge())?;
+        }
+        WeaponView::Beam(beam) => {
+            set_group(hf, id, beam.firing())?;
+            set_group(hf, id, beam.heat())?;
+            set_group(hf, id, beam.reload())?;
+            set_group(hf, id, beam.magazine_fields())?;
+            set_group(hf, id, beam.charge())?;
+        }
+        WeaponView::Arc(arc) => {
+            set(hf, id, fields::ArcWeapon::FIRE_RATE, arc.fire_rate())?;
+            set_group(hf, id, arc.charge())?;
+        }
+        WeaponView::Spray(spray) => {
+            set(hf, id, WeaponMagazine::CAPACITY, spray.magazine())?;
+            set_group(hf, id, spray.spray())?;
+            set_group(hf, id, spray.magazine_fields())?;
+            set_group(hf, id, spray.reload())?;
+        }
+        WeaponView::Throwable(throwable) => {
+            set(hf, id, fields::Throwable::STARTING_COUNT, throwable.starting())?;
+            set(hf, id, fields::Throwable::MAX_COUNT, throwable.capacity())?;
+            set_group(hf, id, throwable.throwing())?;
+        }
+        WeaponView::Melee(melee) => set(hf, id, fields::MeleeWeapon::STAMINA_COST, melee.stamina_cost())?,
+    }
+    for fields in Weapon::fields(weapon).unwrap_or_default() {
+        hf.set_all(id, *fields)?;
+    }
+    Ok(())
 }
 
 /// The rate of fire that a gun spawns with, of the three it has.
@@ -564,35 +749,16 @@ pub(super) fn set_projectile(hf: &Mod<Init>, entity: ResourceId, projectile: Pro
 }
 
 fn set_sentry(hf: &Mod<Init>, id: ResourceId, sentry: &dyn Sentry) -> Result<(), Error> {
-    if let Some(rate) = sentry.fire_rate() {
-        hf.set(id, ProjectileWeapon::FIRE_RATE.at(DEFAULT_RATE), rate)?;
-    }
-    if let Some(rounds) = sentry.magazine() {
-        hf.set(id, WeaponMagazine::CAPACITY, rounds)?;
-    }
-    if let Some(spread) = sentry.spread() {
-        hf.set(id, WeaponData::HORIZONTAL_SPREAD, spread)?;
-        hf.set(id, WeaponData::VERTICAL_SPREAD, spread)?;
-    }
-    if let Some(health) = sentry.health() {
-        hf.set(id, Health::HEALTH, health)?;
-    }
-    if let Some(gun) = sentry.gun() {
-        hf.set_all(id, &gun)?;
-    }
-    if let Some(magazine) = sentry.magazine_fields() {
-        hf.set_all(id, &magazine)?;
-    }
-    if let Some(handling) = sentry.handling() {
-        hf.set_all(id, &handling)?;
-    }
-    if let Some(health) = sentry.health_fields() {
-        hf.set_all(id, &health)?;
-    }
-    if let Some(turret) = sentry.turret() {
-        hf.set_all(id, &turret)?;
-    }
-    Ok(())
+    set(hf, id, ProjectileWeapon::FIRE_RATE.at(DEFAULT_RATE), sentry.fire_rate())?;
+    set(hf, id, WeaponMagazine::CAPACITY, sentry.magazine())?;
+    set(hf, id, WeaponData::HORIZONTAL_SPREAD, sentry.spread())?;
+    set(hf, id, WeaponData::VERTICAL_SPREAD, sentry.spread())?;
+    set(hf, id, Health::HEALTH, sentry.health())?;
+    set_group(hf, id, sentry.gun())?;
+    set_group(hf, id, sentry.magazine_fields())?;
+    set_group(hf, id, sentry.handling())?;
+    set_group(hf, id, sentry.health_fields())?;
+    set_group(hf, id, sentry.turret())
 }
 
 pub(super) fn heading(hf: &Mod<Init>, heading: &(impl Heading + ?Sized)) -> Result<HeadingId, Error> {

@@ -2,8 +2,8 @@
 
 use std::fmt::Debug;
 
-use super::kinds::{EntityBuilderOf, StratagemBuilderOf};
-use super::{Sentry, SentryStratagem};
+use super::kinds::{EntityBuilderOf, StratagemBuilderOf, WeaponBuilderOf};
+use super::{ArcWeapon, BeamWeapon, Gun, MeleeWeapon, Sentry, SentryStratagem, SprayWeapon, Throwable};
 use crate::id::*;
 
 /// What a definition is: `type Kind = kind::Sentry;`.
@@ -20,6 +20,67 @@ pub mod kind {
     /// [`SentryStratagemDef`](crate::content::SentryStratagemDef).
     #[derive(Debug, Clone, Copy)]
     pub enum Sentry {}
+
+    /// A weapon that fires projectiles. It implements [`GunDef`](crate::content::GunDef).
+    #[derive(Debug, Clone, Copy)]
+    pub enum Gun {}
+
+    /// A weapon that fires a beam. It implements [`BeamWeaponDef`](crate::content::BeamWeaponDef).
+    #[derive(Debug, Clone, Copy)]
+    pub enum Beam {}
+
+    /// A weapon that fires an arc. It implements [`ArcWeaponDef`](crate::content::ArcWeaponDef).
+    #[derive(Debug, Clone, Copy)]
+    pub enum Arc {}
+
+    /// A weapon that sprays, such as a flamethrower. It implements [`SprayWeaponDef`](crate::content::SprayWeaponDef).
+    #[derive(Debug, Clone, Copy)]
+    pub enum Spray {}
+
+    /// A weapon that is thrown, such as a grenade. It implements [`ThrowableDef`](crate::content::ThrowableDef).
+    #[derive(Debug, Clone, Copy)]
+    pub enum Throwable {}
+
+    /// A weapon that strikes, such as a hatchet. It implements [`MeleeWeaponDef`](crate::content::MeleeWeaponDef).
+    #[derive(Debug, Clone, Copy)]
+    pub enum Melee {}
+}
+
+/// A kind of weapon, from [`kind`].
+pub trait WeaponKind: Sized + 'static {
+    /// The type of its base's id.
+    type Base: Copy + Into<ItemId>;
+    /// What a builder has for it besides the settings of every weapon.
+    #[doc(hidden)]
+    type More: Clone + Debug;
+    #[doc(hidden)]
+    fn of_builder(builder: &WeaponBuilderOf<Self>) -> WeaponView<'_>;
+}
+
+/// A kind that the weapon `T` can say it is, because it has the kind's trait.
+pub trait WeaponKindOf<T>: WeaponKind {
+    #[doc(hidden)]
+    fn of(weapon: &T) -> WeaponView<'_>;
+}
+
+/// A [`Weapon`](super::Weapon) as what it is more precisely, with the settings of that kind.
+#[derive(Clone, Copy)]
+#[non_exhaustive]
+pub enum WeaponView<'a> {
+    /// Any weapon.
+    Any,
+    /// One that fires projectiles.
+    Gun(&'a dyn Gun),
+    /// One that fires a beam.
+    Beam(&'a dyn BeamWeapon),
+    /// One that fires an arc.
+    Arc(&'a dyn ArcWeapon),
+    /// One that sprays.
+    Spray(&'a dyn SprayWeapon),
+    /// One that is thrown.
+    Throwable(&'a dyn Throwable),
+    /// One that strikes.
+    Melee(&'a dyn MeleeWeapon),
 }
 
 /// A kind of entity, from [`kind`].
@@ -74,6 +135,21 @@ pub enum StratagemView<'a> {
     Any,
     /// One that calls in a sentry.
     Sentry(&'a dyn SentryStratagem),
+}
+
+impl WeaponKind for kind::Any {
+    type Base = ItemId;
+    type More = ();
+
+    fn of_builder(_: &WeaponBuilderOf<Self>) -> WeaponView<'_> {
+        WeaponView::Any
+    }
+}
+
+impl<T> WeaponKindOf<T> for kind::Any {
+    fn of(_: &T) -> WeaponView<'_> {
+        WeaponView::Any
+    }
 }
 
 impl EntityKind for kind::Any {
