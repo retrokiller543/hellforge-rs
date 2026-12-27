@@ -12,6 +12,9 @@ publish = false
 [workspace.dependencies]
 linkme = "0.3.40"
 log = { version = "0.4", features = ["std"] }
+postcard = { version = "1", default-features = false }
+serde = { version = "1", default-features = false }
+thiserror = "2"
 tracing = "0.1"
 tracing-appender = "0.2"
 tracing-log = { version = "0.2", default-features = false, features = ["log-tracer", "std"] }

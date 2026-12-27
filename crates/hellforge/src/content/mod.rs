@@ -185,7 +185,7 @@ use crate::{Context, Error, Init, Mod};
 mod add;
 mod family;
 mod kinds;
-mod resource;
+pub(crate) mod resource;
 mod values;
 
 pub use family::{

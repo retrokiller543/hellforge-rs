@@ -19,12 +19,16 @@ hellforge-macros.workspace = true
 hellforge-sys.workspace = true
 linkme.workspace = true
 log = { workspace = true, optional = true }
+postcard.workspace = true
+serde = { workspace = true, features = ["std"] }
+thiserror.workspace = true
 tracing = { workspace = true, optional = true }
 tracing-appender = { workspace = true, optional = true }
 tracing-log = { workspace = true, optional = true }
 tracing-subscriber = { workspace = true, optional = true }
 
 [dev-dependencies]
+serde = { workspace = true, features = ["derive"] }
 listener-library = { path = "../../tests/library" }
 
 [lints]

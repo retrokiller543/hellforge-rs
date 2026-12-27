@@ -43,7 +43,7 @@ macro_rules! raw_events {
 }
 raw_events! {
     HfStateEvent HfPlayerEvent HfDamageEvent HfDamagePreEvent HfStratagemEvent HfKillEvent HfSpawnEvent HfHealEvent
-    HfStatEvent HfWeaponEvent HfExplosionEvent HfBugholeEvent
+    HfStatEvent HfWeaponEvent HfExplosionEvent HfBugholeEvent HfMessageEvent
 }
 
 /// Copies an event. What an older loader's shorter event lacks is zero.
