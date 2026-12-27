@@ -195,6 +195,27 @@ impl<R> FieldGroup<R> {
     }
 }
 
+/// A field or a group of them, for the `copy` of `define!`.
+#[doc(hidden)]
+pub trait Copied<Id> {
+    #[track_caller]
+    fn copy(self, hf: &Mod<Init>, to: Id, from: Id) -> Result<(), Error>;
+}
+
+impl<R: Record, T: FieldType> Copied<R::Id> for Field<R, T> {
+    #[track_caller]
+    fn copy(self, hf: &Mod<Init>, to: R::Id, from: R::Id) -> Result<(), Error> {
+        hf.copy(to, from, self)
+    }
+}
+
+impl<R: Record> Copied<R::Id> for FieldGroup<R> {
+    #[track_caller]
+    fn copy(self, hf: &Mod<Init>, to: R::Id, from: R::Id) -> Result<(), Error> {
+        hf.copy_all(to, from, self)
+    }
+}
+
 impl<R> Clone for FieldGroup<R> {
     fn clone(&self) -> Self {
         *self

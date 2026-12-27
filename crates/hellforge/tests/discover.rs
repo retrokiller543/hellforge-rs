@@ -49,6 +49,22 @@ mod first {
     fn ready(hf: &Mod<Loader>) {
         hf.log("ready");
     }
+
+    #[on(entities_ready)]
+    fn ready_in_the_game(hf: &Mod<Game>) {
+        hf.log("ready in the game");
+    }
+}
+
+/// Content that the stand-in refuses.
+mod refused {
+    use hellforge::define;
+    use hellforge::vanilla::projectile;
+
+    define! {
+        #[register(optional)]
+        Round: Projectile(projectile::LAS58_TALON) {}
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -122,6 +138,13 @@ fn load(init: impl FnOnce(&Mod<Init>) -> Result) -> c_int {
     }
 }
 
+/// The log, without the content that is refused at every load.
+fn events() -> Vec<String> {
+    let mut log = LOG.take();
+    log.retain(|line| !line.contains(") was not added: "));
+    log
+}
+
 fn callbacks() -> Vec<(Callback, *mut c_void)> {
     CALLBACKS.with_borrow(Clone::clone)
 }
@@ -154,7 +177,9 @@ fn they_are_registered_after_init_by_module_and_line() {
         hf.on_bughole(|_, _| {})?;
         Ok(())
     });
-    assert_eq!((code, LOG.take()), (0, vec![]));
+    let log = LOG.take();
+    assert_eq!((code, log.len()), (0, 1));
+    assert!(log[0].starts_with("discover::refused::Round (line ") && log[0].contains(") was not added: "), "{log:?}");
     let registered: Vec<_> = callbacks()
         .iter()
         .map(|(callback, _)| match callback {
@@ -167,6 +192,8 @@ fn they_are_registered_after_init_by_module_and_line() {
     let expected = [
         game(sys::HF_ON_BUGHOLE, 0),
         "update".to_owned(),
+        "load".to_owned(),
+        "update".to_owned(), // the queue of the next one
         "load".to_owned(),
         game(sys::HF_ON_MISSION_START, 0),
         game(sys::HF_ON_KILL, 0),
@@ -191,7 +218,16 @@ fn they_get_the_event_and_can_change_it() {
         }
     }
     raise::<sys::HfHealEvent>(sys::HF_ON_HEAL, &mut zeroed());
-    assert_eq!(LOG.take(), ["0.5", "ready", "the library's"]);
+    assert_eq!(events(), ["0.5", "ready", "the library's"]);
+
+    // The listener that takes a `Mod<Game>` waited for the game's next update.
+    for (callback, user) in callbacks() {
+        if let Callback::Update(Some(callback)) = callback {
+            // SAFETY: as above.
+            unsafe { callback(ptr::null_mut(), 0.25, user) };
+        }
+    }
+    assert_eq!(events(), ["0.25", "ready in the game"]);
 
     let mut event: sys::HfDamagePreEvent = zeroed();
     event.damage.amount = 50;
@@ -204,10 +240,7 @@ fn a_panic_names_the_function_and_turns_it_off() {
     load(|_| Ok(()));
     raise::<sys::HfKillEvent>(sys::HF_ON_KILL, &mut zeroed());
     raise::<sys::HfKillEvent>(sys::HF_ON_KILL, &mut zeroed());
-    assert_eq!(
-        LOG.take(),
-        ["on_kill panicked and is off for the rest of the session: discover::second::panics: oh no"]
-    );
+    assert_eq!(events(), ["on_kill panicked and is off for the rest of the session: discover::second::panics: oh no"]);
 }
 
 /// With the `log` feature, errors go through the logger, which the example game-data shows in the loader test.
@@ -217,14 +250,14 @@ fn an_error_is_logged_and_the_listener_stays_on() {
     load(|_| Ok(()));
     raise::<sys::HfStateEvent>(sys::HF_ON_MISSION_START, &mut zeroed());
     raise::<sys::HfStateEvent>(sys::HF_ON_MISSION_START, &mut zeroed());
-    assert_eq!(LOG.take(), ["discover::second::fails: no such weapon"; 2]);
+    assert_eq!(events(), ["discover::second::fails: no such weapon"; 2]);
 }
 
 #[test]
 fn a_refused_listener_is_named_and_the_mod_is_not_loaded() {
     REFUSED_KIND.set(sys::HF_ON_KILL);
     assert_eq!(load(|_| Ok(())), 1);
-    let log = LOG.take();
+    let log = events();
     assert!(log[0].starts_with("not loaded: discover::second::panics (line "), "{log:?}");
     assert!(log[0].ends_with("): HellForge refused on_kill"), "{log:?}");
 }
@@ -232,7 +265,7 @@ fn a_refused_listener_is_named_and_the_mod_is_not_loaded() {
 #[test]
 fn none_is_registered_when_init_fails() {
     assert_eq!(load(|_| Err("no weapons".into())), 1);
-    assert_eq!(LOG.take(), ["not loaded: no weapons"]);
+    assert_eq!(events(), ["not loaded: no weapons"]);
     assert!(callbacks().is_empty());
 }
 
@@ -256,7 +289,7 @@ fn an_init_cell_that_is_not_set_or_set_twice_says_which_it_is() {
         Ok(())
     });
     assert_eq!(code, 1);
-    let log = LOG.take();
+    let log = events();
     assert!(log[0].starts_with("not loaded: panicked: the InitCell<u32> at "), "{log:?}");
     assert!(log[0].ends_with(&format!("discover.rs:{line} is read before the init function set it")), "{log:?}");
 
@@ -266,5 +299,5 @@ fn an_init_cell_that_is_not_set_or_set_twice_says_which_it_is() {
         Ok(())
     });
     assert_eq!((code, *EARLY), (1, 1));
-    assert!(LOG.take()[0].ends_with(&format!("discover.rs:{line} is set twice")));
+    assert!(events()[0].ends_with(&format!("discover.rs:{line} is set twice")));
 }

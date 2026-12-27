@@ -106,7 +106,7 @@ pub mod world;
 pub use color::Color;
 pub use context::{Context, Game, Init, Loader, Session};
 pub use error::Error;
-pub use hellforge_macros::{mod_entry, on, register, resources, xaml};
+pub use hellforge_macros::{define, mod_entry, on, register, resources, xaml};
 pub use init_cell::InitCell;
 pub use module::Mod;
 pub use package::PackageState;
@@ -128,6 +128,19 @@ pub mod __private {
     pub use linkme;
 
     pub use crate::content::register;
-    pub use crate::discover::{CONTENT, LISTENERS, Listener, Registered};
+    pub use crate::discover::{CONTENT, LISTENERS, Listener, Registered, is_of};
     pub use crate::entry::run;
+    pub use crate::fields::Copied;
+    pub use crate::id::Number;
+
+    /// The types of the settings, for `define!`.
+    pub mod ty {
+        pub use std::num::NonZeroU32;
+        pub use std::time::Duration;
+
+        pub use crate::Color;
+        pub use crate::content::*;
+        pub use crate::fields::{Settings, settings};
+        pub use crate::id::*;
+    }
 }

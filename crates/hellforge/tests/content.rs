@@ -1860,3 +1860,171 @@ fn a_difficulty_level_that_hellforge_would_refuse_is_an_error() {
         }
     });
 }
+
+/// What is written out above or below, by `define!`.
+mod defined {
+    use hellforge::content::{Resource, Texture};
+    use hellforge::define;
+    use hellforge::id::*;
+    use hellforge::vanilla::{entity, paint, tag};
+
+    const TIGER: Resource<Texture> = Resource::new("emil/tiger");
+
+    define! {
+        HeavyBolt: Damage(DamageId(5)) { scale: 5.0, stagger: 20 }
+
+        Bolt: Projectile(ProjectileId(7)) { damage: own(HeavyBolt), velocity: 900.0 }
+
+        pub Heavy: Sentry(SentryId::new(0xa)) {
+            title: "Heavy Sentry",
+            designation: "A/MG-101",
+            projectile: own(Bolt),
+            fire_rate: 400.0,
+            magazine: 300,
+            spread: 5.0,
+            gun: ProjectileWeapon { fire_rate: [Some(200.0), None, None] },
+            fields: [Health { constitution: Some(3) }],
+            set: [Health::HEALTH => 900],
+        }
+
+        pub CallHeavy: SentryStratagem(StratagemId(121)) {
+            name: "heavy",
+            code: [Down, Up, Right, Left],
+            sentry: own(Heavy),
+        }
+
+        pub Whole: Parts {
+            parts: [Unit => ResourceId::new(0xa), 52, WeaponMagazine => own(Heavy)],
+        }
+
+        Turret: Entity(entity::PELICAN_TURRET) { remove_tags: [tag::NO_KILL_CREDIT] }
+
+        pub Pelican: Entity(entity::PELICAN_TRANSPORT) {
+            name: "bird",
+            model_from: entity::PELICAN_GUNSHIP,
+            mounts: [0 => own(Turret), 1 => own(Heavy)],
+            tune: |hf, pelican| hf.set_projectile(pelican, ProjectileId(9)),
+        }
+
+        pub Tiger: Paint(paint::FOREST_CAMO) {
+            swaps: [0x10 => TIGER],
+            swatch: [0xFF9A00, 0x1A1A1A],
+        }
+
+        pub Brute: Enemy {
+            unit: entity::BILE_WARRIOR,
+            group: Group::own("brutes"),
+            factions: [TERMINIDS],
+            cost: 40.0,
+            with_tags: [DirectorTag::BUG_ACID],
+            size: Largest,
+        }
+
+        pub Rifle: Gun(ItemId(0xa)) {
+            unit: Resource::new("emil/rifle"),
+            magazine: 60,
+        }
+    }
+
+    define! {
+        variants {
+            Slow { rounds: 50, traits: [SENTRY], like: entity::GATLING_SENTRY }
+            Fast { rate: 900.0 }
+        }
+
+        Gun: Sentry(SentryId::new(0xa)) { fire_rate: $rate, set: [WeaponMagazine::CAPACITY => $rounds] }
+
+        pub Call: SentryStratagem(StratagemId(121)) {
+            name: concat!("call", "_one"),
+            traits: [HELLPOD, $traits],
+            editor_entities: [own(Gun) => $like],
+            sentry: own(Gun),
+        }
+    }
+}
+
+#[test]
+fn define_makes_what_is_written_out() {
+    struct Whole;
+    impl EntityDef for Whole {
+        type Kind = kind::Parts;
+        const BASE: NoBase = NoBase;
+        parts! { Unit: vanilla(ResourceId::new(0xa)), 52, WeaponMagazine: own(&Heavy) }
+    }
+    struct Turret;
+    impl EntityDef for Turret {
+        type Kind = kind::Any;
+        const BASE: ResourceId = entity::PELICAN_TURRET;
+        remove_tags! { tag::NO_KILL_CREDIT }
+    }
+    struct Pelican;
+    impl EntityDef for Pelican {
+        type Kind = kind::Any;
+        const BASE: ResourceId = entity::PELICAN_TRANSPORT;
+        const NAME: Option<&'static str> = Some("bird");
+        const MODEL_FROM: Option<ResourceId> = Some(entity::PELICAN_GUNSHIP);
+        mounts! { 0: own(&Turret), 1: own(&Heavy) }
+        fn tune(hf: &Mod<Init>, pelican: ResourceId) -> Result<(), Error> {
+            hf.set_projectile(pelican, ProjectileId(9))
+        }
+    }
+    struct Tiger;
+    impl PaintDef for Tiger {
+        const BASE: PaintId = paint::FOREST_CAMO;
+        swaps! { 0x10 => Resource::new("emil/tiger") }
+        swatch! { 0xFF9A00, 0x1A1A1A }
+    }
+    struct Brute;
+    impl EnemyDef for Brute {
+        const UNIT: Use<ResourceId> = vanilla(entity::BILE_WARRIOR);
+        const GROUP: Option<Group> = Some(Group::own("brutes"));
+        const FACTIONS: Option<Factions> = Some(Factions::TERMINIDS);
+        const COST: Option<f32> = Some(40.0);
+        const SIZE: Option<Size> = Some(Size::Largest);
+        with_tags! { DirectorTag::BUG_ACID }
+    }
+    struct Rifle;
+    impl WeaponDef for Rifle {
+        type Kind = kind::Gun;
+        const BASE: ItemId = ItemId(0xa);
+        const UNIT: Resource<Unit> = Resource::new("emil/rifle");
+    }
+    impl GunDef for Rifle {
+        const MAGAZINE: Option<u32> = Some(60);
+    }
+
+    macro_rules! same {
+        ($($name:ident),*) => {$(
+            let written = in_init(|hf| assert!(hf.add(&$name).is_ok()));
+            assert_eq!(in_init(|hf| assert!(hf.add(&defined::$name).is_ok())), written);
+            assert!(!written.is_empty());
+        )*};
+    }
+    same!(CallHeavy, Whole, Pelican, Tiger, Brute, Rifle);
+}
+
+#[test]
+fn a_variant_leaves_out_what_it_does_not_have() {
+    let calls = in_init(|hf| {
+        hf.add(&defined::SlowCall).unwrap();
+        hf.add(&defined::FastCall).unwrap();
+    });
+    let calls: Vec<_> = calls.iter().map(String::as_str).collect();
+    let call = |payload: &str, flags: &str| {
+        format!(
+            "add_stratagem: call_one of 121 text -|- code - icon - cooldown 0 uses 0 payload [{payload}, {HELLPOD}] package 0 \
+             item 0 category 0 beam 0 flags {flags} editor 0 heading 0 at 0"
+        )
+    };
+    assert_eq!(
+        calls,
+        [
+            "add_entity: SlowGun of a unit - model 0 own 0 text -|-|-",
+            "set 1001 WeaponMagazineComponentData +136 = 50",
+            &call("3e9", "102"),
+            "add_entity: FastGun of a unit - model 0 own 0 text -|-|-",
+            "set 1003 ProjectileWeaponComponentData +8 = 900",
+            &call("3eb", "2"),
+        ]
+    );
+}

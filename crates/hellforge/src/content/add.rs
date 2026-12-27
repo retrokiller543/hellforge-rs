@@ -1163,6 +1163,7 @@ pub(super) fn stratagem(hf: &Mod<Init>, stratagem: &(impl Stratagem + ?Sized)) -
         &[
             (stratagem.editor_page().is_some() || stratagem.editor_entities().is_some(), 7),
             (stratagem.heading().is_some() || stratagem.order().is_some(), 8),
+            (stratagem.loads_packages().is_some(), 6),
         ],
     );
     hf.require("add_stratagem", needs, api_fn!(hf, add_stratagem))?;
@@ -1231,6 +1232,16 @@ pub(super) fn stratagem(hf: &Mod<Init>, stratagem: &(impl Stratagem + ?Sized)) -
     )?);
     if let Some(code) = code {
         warn_of_clash(hf, name, code);
+    }
+    if let Some(packages) = stratagem.loads_packages() {
+        let (name, packages) = (name.to_owned(), packages.to_vec());
+        hf.on_entities_ready(move |hf| {
+            for &package in &packages {
+                if let Err(error) = hf.load_package(package) {
+                    hf.log(format_args!("the stratagem {name:?} may miss package {package}: {error}"));
+                }
+            }
+        })?;
     }
     Ok(id)
 }

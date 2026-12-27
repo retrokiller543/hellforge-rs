@@ -1,4 +1,4 @@
-//! hellforge-sys, and the typed fields and vanilla ids of hellforge, generated from the SDK headers.
+//! hellforge-sys, and the typed fields and vanilla ids of hellforge, generated from the SDK headers, and what `define!` knows of hellforge's traits.
 
 use std::collections::HashSet;
 use std::fs;
@@ -86,13 +86,14 @@ fn generate() -> Result<String> {
 }
 
 /// The generated files, with what they should hold.
-fn outputs() -> Result<[(PathBuf, String); 3]> {
+fn outputs() -> Result<[(PathBuf, String); 4]> {
     let components = fs::read_to_string(vendor().join(COMPONENTS))?;
     let [content, module] = [CONTENT, HEADER].map(|header| fs::read_to_string(vendor().join(header)));
     Ok([
         (bindings(), generate()?),
         (crate::fields::path(), crate::fields::generate(&components)?),
         (crate::vanilla::path(), crate::vanilla::generate(&[&content?, &module?])?),
+        (crate::settings::path(), crate::settings::generate(&crate::settings::sources()?)?),
     ])
 }
 
@@ -108,7 +109,7 @@ pub fn check() -> Result<()> {
     for (path, contents) in outputs()? {
         ensure!(
             fs::read_to_string(&path)? == contents,
-            "{} is not what the vendored headers generate: run `cargo xtask generate`",
+            "{} is out of date: run `cargo xtask generate`",
             path.display()
         );
         println!("{} is up to date", path.display());

@@ -4,26 +4,31 @@ use syn::parse::{Parse, ParseStream};
 use syn::spanned::Spanned;
 use syn::{Error, Expr, FnArg, Ident, ItemFn, Result, Token};
 
-/// `kill`, or `damage_pre, priority = 10`.
+/// `kill`, `damage_pre, priority = 10`, or `spawn, of = HeavySentry`.
 struct Arguments {
     event: Ident,
     priority: Option<Expr>,
+    /// The content that the event must be about.
+    of: Option<Expr>,
 }
 
 impl Parse for Arguments {
     fn parse(input: ParseStream) -> Result<Self> {
         let event: Ident = input.parse()?;
-        let mut priority = None;
-        if input.parse::<Option<Token![,]>>()?.is_some() && !input.is_empty() {
+        let (mut priority, mut of) = (None, None);
+        while input.parse::<Option<Token![,]>>()?.is_some() && !input.is_empty() {
             let option: Ident = input.parse()?;
-            if option != "priority" {
-                return Err(Error::new(option.span(), "the only option is `priority = ...`"));
-            }
+            let value = match option.to_string().as_str() {
+                "priority" => &mut priority,
+                "of" => &mut of,
+                _ => return Err(Error::new(option.span(), "the only options are `priority = ...` and `of = ...`")),
+            };
             input.parse::<Token![=]>()?;
-            priority = Some(input.parse()?);
-            input.parse::<Option<Token![,]>>()?;
+            if value.replace(input.parse()?).is_some() {
+                return Err(Error::new(option.span(), format!("`{option}` is set twice")));
+            }
         }
-        Ok(Self { event, priority })
+        Ok(Self { event, priority, of })
     }
 }
 
@@ -31,7 +36,7 @@ pub fn expand(arguments: TokenStream, item: TokenStream) -> Result<TokenStream> 
     if arguments.is_empty() {
         return Err(Error::new(Span::call_site(), "name the event, such as `#[on(kill)]`"));
     }
-    let Arguments { event, priority } = syn::parse2(arguments)?;
+    let Arguments { event, priority, of } = syn::parse2(arguments)?;
     let function: ItemFn = syn::parse2(item)?;
     let signature = &function.sig;
     let name = &signature.ident;
@@ -55,6 +60,27 @@ pub fn expand(arguments: TokenStream, item: TokenStream) -> Result<TokenStream> 
         .map(|(index, input)| format_ident!("value{index}", span = Span::call_site().located_at(input.span())))
         .collect();
     let hf = &values[0];
+    let filter = match (of, values.get(1)) {
+        (None, _) => None,
+        (Some(of), Some(event)) => Some(quote! {
+            if !::hellforge::__private::is_of(#hf, #event, &#of) {
+                return;
+            }
+        }),
+        (Some(of), None) => {
+            return Err(Error::new_spanned(of, "a listener with `of = ...` takes the event after the mod"));
+        }
+    };
+    // One that takes only the mod can take a `Mod<Game>` where the event has a `Mod<Loader>`.
+    let register = match &values[..] {
+        [_] => quote!(|hf| hf.#method(#priority LISTENER.alone(hf, #name)?)),
+        _ => quote! {
+            |hf| hf.#method(#priority |#(#values),*| {
+                #filter
+                LISTENER.call(#hf, || #name(#(#values),*))
+            })
+        },
+    };
     let cfgs = function.attrs.iter().filter(|attribute| attribute.path().is_ident("cfg"));
 
     Ok(quote! {
@@ -68,9 +94,7 @@ pub fn expand(arguments: TokenStream, item: TokenStream) -> Result<TokenStream> 
                 module: ::core::module_path!(),
                 function: ::core::stringify!(#name),
                 line: ::core::line!(),
-                register: |hf| hf.#method(#priority |#(#values),*| {
-                    LISTENER.call(#hf, || #name(#(#values),*))
-                }),
+                register: #register,
             };
         };
     })
@@ -90,7 +114,10 @@ mod tests {
             fn listener(hf: &Mod<Game>) {}
         );
         assert_eq!(error(quote!(), listener.clone()), "name the event, such as `#[on(kill)]`");
-        assert_eq!(error(quote!(damage_pre, order = 1), listener), "the only option is `priority = ...`");
+        assert_eq!(
+            error(quote!(damage_pre, order = 1), listener),
+            "the only options are `priority = ...` and `of = ...`"
+        );
         assert_eq!(
             error(
                 quote!(kill),

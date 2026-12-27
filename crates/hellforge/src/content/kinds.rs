@@ -1714,6 +1714,10 @@ content! {
         /// The mod's entities that stand in for the game's on its page in the in-game editor, at most 8. Without these it is
         /// each entity of the payload, for the one it copies. Needs mod SDK 7.
         EDITOR_ENTITIES editor_entities: EditorEntity;
+        /// More of the game's packages that it needs, such as the one with the shell of another stratagem. They are loaded for
+        /// the whole session, once the game's entities are. One that cannot be is written to the mod's log, and the
+        /// stratagem stays. Needs mod SDK 6.
+        LOADS_PACKAGES loads_packages: PackageId;
     }
     settings {
         /// What it calls in. A stratagem of a kind such as [`kind::Sentry`](super::kind::Sentry) has it from there, and cannot
