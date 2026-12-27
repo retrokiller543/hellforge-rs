@@ -4,7 +4,7 @@
 
 use std::sync::Mutex;
 
-use hellforge::event::{MissionEnd, Stat, StatGrowth};
+use hellforge::event::{MissionEnd, StatGrowth, stat::Kills};
 use hellforge::shots::{Homing, ShotRule, ShotRuleId};
 use hellforge::vanilla::{entity, projectile};
 use hellforge::{Game, Init, Mod, Result, on, tracing};
@@ -29,12 +29,9 @@ fn init(hf: &Mod<Init>) -> Result {
 }
 
 #[on(stat)]
-fn killed(hf: &Mod<Game>, growth: &StatGrowth) -> Result {
-    if growth.stat != Stat::Kills {
-        return Ok(());
-    }
+fn killed(hf: &Mod<Game>, new: &StatGrowth<Kills>) -> Result {
     let mut spree = SPREE.lock().unwrap();
-    spree.kills += growth.added;
+    spree.kills += new.added;
     // A type of projectile has one rule of each kind, so the last one goes first.
     if let Some(rule) = spree.rule.take() {
         hf.stop_shots(rule)?;
