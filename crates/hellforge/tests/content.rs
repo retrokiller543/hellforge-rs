@@ -827,13 +827,13 @@ fn an_entity_that_carries_itself_is_an_error() {
     impl EntityDef for Outer {
         type Kind = kind::Any;
         const BASE: ResourceId = ResourceId::new(1);
-        const MOUNTS: Option<&'static [Mount]> = Some(&[Mount::new(0, own(&Inner))]);
+        mounts! { 0: own(&Inner) }
     }
     struct Inner;
     impl EntityDef for Inner {
         type Kind = kind::Any;
         const BASE: ResourceId = ResourceId::new(1);
-        const MOUNTS: Option<&'static [Mount]> = Some(&[Mount::new(0, own(&Outer))]);
+        mounts! { 0: own(&Outer) }
     }
     let calls = in_init(|hf| {
         for _ in 0..2 {

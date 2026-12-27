@@ -107,8 +107,8 @@ impl EntityDef for Brute {
 }
 ```
 
-One of `kind::Parts` has no base, only its parts. `set_fields!`, `mounts!`, `code!`, `add_tags!` and `remove_tags!` set the
-other lists of a definition.
+One of `kind::Parts` has no base, only its parts. The other lists of a definition have a macro too:
+`set_fields!`, `mounts!`, `code!`, `editor_entities!`, `add_tags!` and `remove_tags!`.
 
 ## Co-op
 

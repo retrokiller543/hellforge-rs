@@ -132,8 +132,8 @@
 //! the place of its base's, or make up all of it when it is of [`kind::Parts`].
 //!
 //! The constants that are lists have macros that write them: [`parts!`](crate::parts), [`mounts!`](crate::mounts),
-//! [`set_fields!`](crate::set_fields), [`code!`](crate::code), [`add_tags!`](crate::add_tags) and
-//! [`remove_tags!`](crate::remove_tags).
+//! [`set_fields!`](crate::set_fields), [`code!`](crate::code), [`editor_entities!`](crate::editor_entities),
+//! [`add_tags!`](crate::add_tags) and [`remove_tags!`](crate::remove_tags).
 //!
 //! # Values from the init function
 //!

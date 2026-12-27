@@ -128,3 +128,28 @@ macro_rules! remove_tags {
             ::core::option::Option::Some(&[$($tag),+]);
     };
 }
+
+/// Sets the [`EDITOR_ENTITIES`](crate::content::StratagemDef::EDITOR_ENTITIES) of a stratagem: an entity of the mod's, and
+/// the one of the game's whose place it takes.
+///
+/// ```
+/// # use hellforge::content::{EntityDef, StratagemDef, kind, own};
+/// # use hellforge::id::{ResourceId, StratagemId};
+/// # use hellforge::vanilla::{entity, stratagem};
+/// # struct Gatling;
+/// # impl EntityDef for Gatling { type Kind = kind::Any; const BASE: ResourceId = entity::GATLING_SENTRY; }
+/// # struct Call;
+/// impl StratagemDef for Call {
+///     type Kind = kind::Any;
+///     const NAME: &'static str = "call";
+///     const BASE: StratagemId = stratagem::AG16_GATLING_SENTRY;
+///     hellforge::editor_entities! { own(&Gatling) => entity::GATLING_SENTRY }
+/// }
+/// ```
+#[macro_export]
+macro_rules! editor_entities {
+    ($($entity:expr => $like:expr),+ $(,)?) => {
+        const EDITOR_ENTITIES: ::core::option::Option<&'static [$crate::content::EditorEntity]> =
+            ::core::option::Option::Some(&[$($crate::content::EditorEntity::new($entity, $like)),+]);
+    };
+}
