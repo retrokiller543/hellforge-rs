@@ -1,8 +1,8 @@
 # hellforge-rs
 
 Rust bindings for the [HellForge](https://github.com/SkyeShade/HellForge) mod SDK. Early days: a mod can load, write to
-its log, react to the game's events, change the game's data, add weapons, projectiles, damage types, stratagems and entities,
-and talk to its copies on the other players' machines.
+its log, react to the game's events, change the game's data, add weapons, projectiles, damage types, stratagems, entities
+and enemies, and talk to its copies on the other players' machines.
 
 ```rust
 use hellforge::event::Kill;
@@ -109,6 +109,23 @@ impl EntityDef for Brute {
 
 One of `kind::Parts` has no base, only its parts. The other lists of a definition have a macro too:
 `set_fields!`, `mounts!`, `code!`, `editor_entities!`, `add_tags!` and `remove_tags!`.
+
+## New enemies
+
+An entity becomes an enemy when the game's spawn director knows it. The short way is beside one of the game's own:
+
+```rust
+struct SpawnTough;
+
+#[register]
+impl EnemyDef for SpawnTough {
+    const UNIT: Use<ResourceId> = own(&Tough); // an `EntityDef`
+    const LIKE: Option<ResourceId> = Some(entity::BILE_WARRIOR);
+    const WEIGHT: Option<f32> = Some(0.2); // one for every five of those
+}
+```
+
+The other is a `GROUP`, one of the game's or the mod's own, with its own cost and difficulty levels.
 
 ## Co-op
 

@@ -141,6 +141,8 @@ entity_ids! {
     SiloMissileId;
     /// A silo's targeting remote: one of [`vanilla::silo`](crate::vanilla::silo), or a mod's.
     SiloRemoteId;
+    /// An enemy that a mod added. It is the [`ResourceId`] of the entity that spawns.
+    EnemyId;
 }
 
 /// The ids that mean the same on every machine of a co-op lobby, which a [message](crate::coop) can have in it. An
@@ -161,7 +163,7 @@ macro_rules! shared_ids {
     )*};
 }
 shared_ids! {
-    NetworkId ResourceId SentryId PelicanId PelicanTurretId TagId PeerId StratagemId ExplosionId ProjectileId ItemId
+    NetworkId ResourceId SentryId PelicanId PelicanTurretId EnemyId TagId PeerId StratagemId ExplosionId ProjectileId ItemId
     DamageId ArcId BeamId StatusId BoosterId DifficultyLevel RowId
     SiloId SiloMissileId SiloRemoteId AbilityId CountdownId SoundId
 }
@@ -201,7 +203,7 @@ macro_rules! kinds_of_entity {
         }
     )*};
 }
-kinds_of_entity!(SentryId PelicanId PelicanTurretId SiloId SiloMissileId SiloRemoteId);
+kinds_of_entity!(SentryId PelicanId PelicanTurretId SiloId SiloMissileId SiloRemoteId EnemyId);
 
 impl PeerId {
     pub(crate) fn new(id: u64) -> Option<Self> {

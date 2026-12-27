@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use hellforge_sys as sys;
 
+pub(super) use super::enemies::enemy;
 use super::resource::{UNIT_NAME, check_name};
 use super::values::{Burst, Component, Direction, EditorEntity, Mount, Orbit, Package, Part, Payload, Traits, Uses};
 use super::{
@@ -86,7 +87,7 @@ macro_rules! call {
 }
 
 /// The name of content other than a weapon: its own, or the last part of its type's path.
-fn name_or<'a>(name: Option<&'a str>, type_name: &'a str) -> &'a str {
+pub(super) fn name_or<'a>(name: Option<&'a str>, type_name: &'a str) -> &'a str {
     name.unwrap_or_else(|| {
         let path = type_name.split_once('<').map_or(type_name, |(path, _)| path);
         path.rsplit("::").next().unwrap_or(path)
@@ -94,14 +95,14 @@ fn name_or<'a>(name: Option<&'a str>, type_name: &'a str) -> &'a str {
 }
 
 /// The name as HellForge takes it. It puts the mod's id before a short one, and cuts the whole to its buffer.
-fn c_name(hf: &Mod<Init>, name: &str, buffer: usize) -> Result<CString, Error> {
+pub(super) fn c_name(hf: &Mod<Init>, name: &str, buffer: usize) -> Result<CString, Error> {
     let prefix = if name.contains(['/', ':']) { 0 } else { hf.id().len() + 1 };
     valid(name, check_name(name, buffer.saturating_sub(prefix)))?;
     Ok(c_text(name))
 }
 
 /// C text ends at the first NUL.
-fn c_text(text: &str) -> CString {
+pub(super) fn c_text(text: &str) -> CString {
     CString::new(text.replace('\0', "\u{FFFD}")).expect("the NULs are replaced")
 }
 
@@ -110,7 +111,7 @@ fn pointer(text: &Option<CString>) -> *const c_char {
     text.as_deref().map_or(ptr::null(), CStr::as_ptr)
 }
 
-fn valid(content: &str, check: Result<(), &'static str>) -> Result<(), Error> {
+pub(super) fn valid(content: &str, check: Result<(), &'static str>) -> Result<(), Error> {
     check.map_err(|reason| Error::Invalid { content: content.to_owned(), reason })
 }
 
