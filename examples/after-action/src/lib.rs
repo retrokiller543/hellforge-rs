@@ -2,7 +2,7 @@
 
 use std::sync::atomic::{AtomicI32, Ordering};
 
-use hellforge::event::{MissionEnd, MissionStart, Stat, StatGrowth};
+use hellforge::event::{MissionEnd, MissionStart, StatGrowth, stat::Kills};
 use hellforge::ui::property::{self, Visibility};
 use hellforge::ui::{Element, Overlay, Screen};
 use hellforge::{Game, Init, InitCell, Mod, Result, on, tracing};
@@ -36,12 +36,10 @@ fn started(hf: &Mod<Game>, _: &MissionStart) -> Result {
 }
 
 #[on(stat)]
-fn killed(hf: &Mod<Game>, growth: &StatGrowth) -> Result {
-    if growth.stat == Stat::Kills {
-        let kills = KILLS.fetch_add(growth.added, Ordering::Relaxed) + growth.added;
-        COUNTER.set_property(hf, counter::KILLS, property::TEXT, &format!("{kills} KILLS"))?;
-        hf.set_status(format_args!("{kills} kills in this mission"))?;
-    }
+fn killed(hf: &Mod<Game>, new: &StatGrowth<Kills>) -> Result {
+    let kills = KILLS.fetch_add(new.added, Ordering::Relaxed) + new.added;
+    COUNTER.set_property(hf, counter::KILLS, property::TEXT, &format!("{kills} KILLS"))?;
+    hf.set_status(format_args!("{kills} kills in this mission"))?;
     Ok(())
 }
 
