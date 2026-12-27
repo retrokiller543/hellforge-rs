@@ -34,7 +34,8 @@
 //! New weapons, stratagems, entities and projectiles are types with a trait, such as [`WeaponDef`](content::WeaponDef) or
 //! [`StratagemDef`](content::StratagemDef), which [`#[register]`](macro@register) adds: see [`content`].
 //!
-//! On the game's thread, a mod can also act on the player's [Helldiver](helldiver): heal it, injure it, push it.
+//! On the game's thread, a mod can also act on the player's [Helldiver](helldiver), such as heal it, and put explosions,
+//! projectiles and Pelicans into [the mission](world).
 //!
 //! In co-op, the copies of the mod on the players' machines send each other [messages](coop).
 //!
@@ -86,6 +87,7 @@ mod panics;
 mod queue;
 #[rustfmt::skip]
 pub mod vanilla;
+pub mod world;
 
 pub use context::{Context, Game, Init, Loader, Session};
 pub use error::Error;

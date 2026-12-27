@@ -23,6 +23,19 @@ static void KillsBy(int32_t added)
     Raise(&e.info);
 }
 
+/* This machine closed a bug hole. */
+static void CloseBughole(void)
+{
+    HfBugholeEvent e = {{sizeof e, HF_ON_BUGHOLE, 0}};
+    e.entity = 79;
+    e.stage = 3;
+    e.owned = e.has_position = 1;
+    e.position[0] = 10;
+    e.position[1] = -20;
+    e.position[2] = 1.5f;
+    Raise(&e.info);
+}
+
 /* Another machine's message to each mod, as the backend brings it: the Kills(3) of examples/team-score, which starts with
  * the hash of its type's name. Another mod has no such type, and drops it. */
 static void Message(void)
@@ -62,6 +75,7 @@ __declspec(dllexport) void loader_test_events(void)
     KillDetour(NULL, 0x1234, 77, 5, 0, 0, 0, 0);
     KillDetour(NULL, 0, 78, 0xFFFFFFFFu, 2, 0, 0, 0);
     KillsBy(2);
+    CloseBughole();
     Message();
     UpdateIn(game, HF_STATE_SHIP);
     g_eventsGame = 0;
