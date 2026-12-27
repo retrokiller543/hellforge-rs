@@ -2911,3 +2911,13 @@ pub mod sentry {
     #[doc = "[`HF_ENTITY_GATLING_SENTRY`](sys::HF_ENTITY_GATLING_SENTRY)"]
     pub const AG16_GATLING: SentryId = SentryId(sys::HF_ENTITY_GATLING_SENTRY);
 }
+
+/// The Pelican that a stratagem calls in, and the turret on its chin.
+pub mod pelican {
+    use crate::{id::{PelicanId, PelicanTurretId}, sys};
+
+    #[doc = "[`HF_ENTITY_PELICAN_TRANSPORT`](sys::HF_ENTITY_PELICAN_TRANSPORT)"]
+    pub const TRANSPORT: PelicanId = PelicanId(sys::HF_ENTITY_PELICAN_TRANSPORT);
+    #[doc = "[`HF_ENTITY_PELICAN_TURRET`](sys::HF_ENTITY_PELICAN_TURRET)"]
+    pub const TURRET: PelicanTurretId = PelicanTurretId(sys::HF_ENTITY_PELICAN_TURRET);
+}

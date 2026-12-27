@@ -93,14 +93,37 @@ unsafe extern "C" fn add_entity(_: *mut HfMod, definition: *const sys::HfEntity)
     let text = |at| text(at);
     let [title, designation, description] = [it.title, it.designation, it.description].map(text);
     let what = format!(
-        "{} of {:x} unit {} model {:x} own {} text {designation}|{title}|{description}",
+        "{} of {:x} unit {} model {:x} own {} text {designation}|{title}|{description}{}",
         text(it.name),
         it.base,
         text(it.unit),
         it.model_from,
-        it.own_all
+        it.own_all,
+        if it.behaviour == 0 { String::new() } else { format!(" behaviour {}", it.behaviour) }
     );
     add("add_entity", what).into()
+}
+unsafe extern "C" fn add_behaviour(_: *mut HfMod, definition: *const sys::HfBehaviour) -> u32 {
+    // SAFETY: the crate passes one.
+    let it = unsafe { &*definition };
+    assert_eq!(it.size as usize, size_of::<sys::HfBehaviour>());
+    if REFUSED.get() == "add_behaviour" {
+        return 0;
+    }
+    CALLS.with_borrow_mut(|calls| {
+        calls.push(format!(
+            "behaviour of {} hold {} orbit {} {} face {} burst {} reserve {} aim {}",
+            it.base,
+            it.hold_seconds,
+            it.orbit_radius,
+            it.orbit_height,
+            it.face_target,
+            it.burst_seconds,
+            it.reserve_rounds,
+            it.aim_height
+        ));
+        694 + calls.iter().filter(|call| call.starts_with("behaviour ")).count() as u32
+    })
 }
 unsafe extern "C" fn set_tag(_: *mut HfMod, entity: u64, tag: u64, present: c_int) -> c_int {
     CALLS.with_borrow_mut(|calls| calls.push(format!("tag {entity} {tag:x} {present}")));
@@ -160,6 +183,7 @@ fn load_with(version: u32, init: impl FnOnce(&Mod<Init>) -> Result) -> c_int {
         (*table).add_arc = Some(add_arc);
         (*table).add_weapon = Some(add_weapon);
         (*table).add_entity = Some(add_entity);
+        (*table).add_behaviour = Some(add_behaviour);
         (*table).set_tag = Some(set_tag);
         (*table).mount = Some(mount);
         (*table).add_stratagem = Some(add_stratagem);
@@ -775,6 +799,160 @@ fn an_entity_that_carries_itself_is_an_error() {
             let error = hf.add(&Outer).unwrap_err();
             assert!(matches!(error, Error::Invalid { reason: "it uses itself", .. }), "{error}");
         }
+    });
+    assert_eq!(calls, [""; 0]);
+}
+
+struct Gatling;
+impl EntityDef for Gatling {
+    type Kind = kind::PelicanTurret;
+    const BASE: PelicanTurretId = PelicanTurretId(0xb);
+}
+impl PelicanTurretDef for Gatling {
+    const PROJECTILE: Option<Use<ProjectileId>> = Some(vanilla(ProjectileId(5)));
+    const FIRE_RATE: Option<f32> = Some(1600.0);
+    const MAGAZINE: Option<u32> = Some(2000);
+    const RESERVE_ROUNDS: Option<u32> = Some(3000);
+    const SPREAD: Option<f32> = Some(15.0);
+    const RECOIL: Option<f32> = Some(0.0);
+}
+
+struct Support;
+impl EntityDef for Support {
+    type Kind = kind::Pelican;
+    const BASE: PelicanId = PelicanId(0xa);
+}
+impl PelicanDef for Support {
+    const TURRET: Option<Use<PelicanTurretId>> = Some(own(&Gatling));
+    const HOLD: Option<f32> = Some(90.0);
+    const ORBIT: Option<Orbit> = Some(Orbit { radius: 40.0, height: 60.0 });
+    const FACE_TARGET: Option<bool> = Some(true);
+}
+
+struct CallSupport;
+impl StratagemDef for CallSupport {
+    type Kind = kind::Pelican;
+    const NAME: &'static str = "support";
+    const BASE: StratagemId = StratagemId(27);
+}
+impl PelicanStratagemDef for CallSupport {
+    const PELICAN: Use<PelicanId> = own(&Support);
+}
+
+const TRANSPORT: u32 = sys::HF_BEHAVIOUR_PELICAN_TRANSPORT;
+const TURRET: u32 = sys::HF_BEHAVIOUR_PELICAN_TURRET;
+
+#[test]
+fn a_stratagem_brings_its_pelican_and_the_turret() {
+    let calls = in_init(|hf| {
+        hf.add(&CallSupport).unwrap();
+    });
+    let calls: Vec<_> = calls.iter().filter(|call| !call.contains("WeaponMagazine")).collect();
+    assert_eq!(
+        calls,
+        [
+            // The burst is the game's, as 0 would be without a pause.
+            &format!("behaviour of {TURRET} hold 0 orbit 0 0 face 0 burst 0.5 reserve 3000 aim 0"),
+            "add_entity: Gatling of b unit - model 0 own 0 text -|-|- behaviour 695",
+            "set 1001 ProjectileWeaponComponentData +0 = 5",
+            "set 1001 ProjectileWeaponComponentData +8 = 1600",
+            "set 1001 WeaponDataComponentData +84 = 15",
+            "set 1001 WeaponDataComponentData +88 = 15",
+            "set 1001 WeaponDataComponentData +0 = 0",
+            "set 1001 WeaponDataComponentData +4 = 0",
+            "set 1001 WeaponDataComponentData +28 = 0",
+            "set 1001 WeaponDataComponentData +32 = 0",
+            &format!("behaviour of {TRANSPORT} hold 90 orbit 40 60 face 1 burst 0 reserve 0 aim 0"),
+            "add_entity: Support of a unit - model 0 own 0 text -|-|- behaviour 696",
+            "mount 1002 0 1001",
+            "add_stratagem: support of 27 text -|- code - icon - cooldown 0 uses 0 payload [0, 3ea] package 0 item 0 \
+             category 0 beam 0 flags 0 editor 0 heading 0 at 0",
+        ]
+    );
+}
+
+#[test]
+fn pelicans_with_the_same_flight_share_a_behaviour() {
+    let pelican = |name| PelicanBuilder::new(name, PelicanId(1));
+    let turret = |name| PelicanTurretBuilder::new(name, PelicanTurretId(2));
+    let calls = in_init(|hf| {
+        hf.add(&pelican("as the game's").face_target(false)).unwrap();
+        hf.add(&pelican("one").hold(30.0)).unwrap();
+        let two = hf.add(&pelican("two").hold(30.0).turret(PelicanTurretId(3))).unwrap();
+        hf.add(&pelican("three").hold(31.0)).unwrap();
+        hf.add(&turret("bursts").burst(Burst::Seconds(2.0)).aim_height(0.5)).unwrap();
+        hf.add(&turret("always").burst(Burst::WhileTargeting)).unwrap();
+        let call = PelicanStratagemBuilder::new("call", StratagemId(27), PelicanId(two.0)).cargo(ResourceId(9));
+        hf.add(&call).unwrap();
+    });
+    let entity = |name: &str, base, behaviour| {
+        format!("add_entity: {name} of {base} unit - model 0 own 0 text -|-|-{behaviour}")
+    };
+    assert_eq!(
+        calls[..11],
+        [
+            entity("as the game's", 1, ""),
+            format!("behaviour of {TRANSPORT} hold 30 orbit 0 0 face 0 burst 0 reserve 0 aim 0"),
+            entity("one", 1, " behaviour 695"),
+            entity("two", 1, " behaviour 695"),
+            "mount 1003 0 3".to_owned(),
+            format!("behaviour of {TRANSPORT} hold 31 orbit 0 0 face 0 burst 0 reserve 0 aim 0"),
+            entity("three", 1, " behaviour 696"),
+            format!("behaviour of {TURRET} hold 0 orbit 0 0 face 0 burst 2 reserve 0 aim 0.5"),
+            entity("bursts", 2, " behaviour 697"),
+            format!("behaviour of {TURRET} hold 0 orbit 0 0 face 0 burst 0 reserve 0 aim 0"),
+            entity("always", 2, " behaviour 698"),
+        ]
+    );
+    assert!(calls[11].contains(" payload [9, 3eb] "));
+
+    // A behaviour that is refused comes before the entity.
+    REFUSED.set("add_behaviour");
+    let calls = in_init(|hf| {
+        assert!(matches!(hf.add(&pelican("one").hold(30.0)), Err(Error::Refused { call: "add_behaviour", .. })));
+    });
+    REFUSED.set("");
+    assert_eq!(calls, [""; 0]);
+}
+
+#[test]
+fn pelicans_that_hellforge_would_change_are_errors() {
+    let calls = in_init(|hf| {
+        let reason = |error| match error {
+            Error::Invalid { reason, .. } => reason,
+            error => panic!("{error}"),
+        };
+        let pelican = |builder: PelicanBuilder| reason(hf.add(&builder).unwrap_err());
+        let new = || PelicanBuilder::new("it", PelicanId(1));
+        for hold in [0.0, 601.0, f32::NAN] {
+            assert!(pelican(new().hold(hold)).contains("at most 600"));
+        }
+        let orbit = Orbit { radius: 40.0, height: 60.0 };
+        assert!(pelican(new().orbit(orbit)).contains("set how long"));
+        assert!(pelican(new().face_target(true)).contains("set how long"));
+        for orbit in [Orbit { radius: 0.0, ..orbit }, Orbit { height: 0.0, ..orbit }, Orbit { radius: 201.0, ..orbit }]
+        {
+            assert!(pelican(new().hold(9.0).orbit(orbit)).contains("at most 200"));
+        }
+        let mounts = [Mount::new(1, ResourceId(1).into()), Mount::new(0, ResourceId(2).into())];
+        assert!(
+            pelican(new().turret(PelicanTurretId(3)).mounts(mounts)).starts_with("the Pelican's turret is set twice")
+        );
+
+        let turret = |builder: PelicanTurretBuilder| reason(hf.add(&builder).unwrap_err());
+        let new = || PelicanTurretBuilder::new("it", PelicanTurretId(1));
+        for seconds in [0.0, 61.0] {
+            assert!(turret(new().burst(Burst::Seconds(seconds))).contains("at most 60 "));
+        }
+        assert!(turret(new().reserve_rounds(100_001)).contains("at most 100000"));
+        assert!(turret(new().aim_height(5.1)).contains("at most 5 "));
+        assert!(turret(new().magazine(2048)).contains("1 to 2047"));
+        let handling = settings::WeaponData { recoil_drift_vertical: Some(1.0), ..settings::WeaponData::BASE };
+        assert!(turret(new().recoil(0.0).handling(handling)).starts_with("the recoil is set twice"));
+
+        let call = PelicanStratagemBuilder::new("it", StratagemId(1), PelicanId(1));
+        let call = call.payload(Payload::direct(ResourceId(1).into()));
+        assert!(reason(hf.add(&call).unwrap_err()).contains("only one of `kind::Any`"));
     });
     assert_eq!(calls, [""; 0]);
 }

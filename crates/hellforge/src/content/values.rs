@@ -249,6 +249,24 @@ impl Mount {
     }
 }
 
+/// How a Pelican flies around the beacon while it holds there.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Orbit {
+    /// How far from the beacon it is, in metres: above 0, at most 200.
+    pub radius: f32,
+    /// How far above the beacon it is, in metres: above 0, at most 200.
+    pub height: f32,
+}
+
+/// How long a Pelican's turret fires at a time.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Burst {
+    /// This many seconds: above 0, at most 60. The game's own turret fires for 0.5.
+    Seconds(f32),
+    /// For as long as it has a target.
+    WhileTargeting,
+}
+
 /// An entity whose fields the page of a stratagem in HellForge's in-game editor shows.
 #[derive(Debug, Clone, Copy)]
 pub struct EditorEntity {

@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "retrokiller543.pelican-support",
+  "name": "Pelican Gatling Support (Rust)",
+  "version": "0.1.0",
+  "description": "A new stratagem: a Pelican that circles the beacon for 90 seconds and fires a Gatling gun.",
+  "gameplay": true,
+  "code": { "dll": "pelican_support.dll", "sdk": 7, "prebuilt": true }
+}

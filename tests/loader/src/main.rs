@@ -37,6 +37,8 @@ mod windows {
     /// The entity components the examples change: name, offset, header, index, indices, records, record offset and size.
     /// Without the game, HellForge only looks up the name, and never the data, so most of it is made up.
     const COMPONENTS: &str = "\
+component\tTagComponentData\t4\t00000000000000000000000000000000000000000000000000000000\t3\t1\t1\t0\t544\n\
+component\tMountComponentData\t4\t00000000000000000000000000000000000000000000000000000000\t283\t1\t1\t0\t120\n\
 component\tWeaponDataComponentData\t4\t00000000000000000000000000000000000000000000000000000000\t12\t1\t1\t0\t1232\n\
 component\tWeaponMagazineComponentData\t4\t00000000000000000000000000000000000000000000000000000000\t5\t1\t1\t0\t160\n\
 component\tProjectileWeaponComponentData\t4\t00000000000000000000000000000000000000000000000000000000\t321\t1\t1\t0\t616\n";

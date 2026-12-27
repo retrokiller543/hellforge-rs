@@ -7,10 +7,10 @@ use std::sync::{Mutex, PoisonError};
 use hellforge_sys as sys;
 
 use super::resource::{UNIT_NAME, check_name};
-use super::values::{Direction, EditorEntity, Mount, Package, Payload, Traits, Uses};
+use super::values::{Burst, Direction, EditorEntity, Mount, Orbit, Package, Payload, Traits, Uses};
 use super::{
-    Arc, Beam, Damage, Entity, EntityView, Explosion, Heading, Projectile, Resource, Sentry, Stratagem, StratagemView,
-    Use, Weapon, WeaponId, WeaponView,
+    Arc, Beam, Damage, Entity, EntityView, Explosion, Heading, Pelican, PelicanTurret, Projectile, Resource, Sentry,
+    Stratagem, StratagemView, Use, Weapon, WeaponId, WeaponView,
 };
 use crate::fields::{
     self, DamageInfo, Field, Health, ProjectileWeapon, Record, Settings, Value, WeaponData, WeaponMagazine, settings,
@@ -270,7 +270,7 @@ pub(super) const fn check_magazine(
     }
     match rounds {
         Some(1..=2047) | None => Ok(()),
-        Some(_) => Err("a sentry's magazine has 1 to 2047 rounds"),
+        Some(_) => Err("a turret's magazine has 1 to 2047 rounds"),
     }
 }
 
@@ -288,6 +288,60 @@ pub(super) const fn check_health(health: bool, fields: Option<settings::Health>)
         Some(fields) if health && fields.health.is_some() => {
             Err("the health is set twice: by itself and in the health's fields")
         }
+        _ => Ok(()),
+    }
+}
+
+/// HellForge takes 0 for the base's time, and only flies its orbit and turns while it holds.
+pub(super) const fn check_flight(
+    hold: Option<f32>,
+    orbit: Option<Orbit>,
+    face_target: Option<bool>,
+) -> Result<(), &'static str> {
+    if let Some(orbit) = orbit
+        && !(orbit.radius > 0.0 && orbit.radius <= 200.0 && orbit.height > 0.0 && orbit.height <= 200.0)
+    {
+        return Err("an orbit's radius and height are above 0 and at most 200 metres");
+    }
+    match hold {
+        Some(hold) if !(hold > 0.0 && hold <= 600.0) => Err("a Pelican holds for more than 0 and at most 600 seconds"),
+        None if orbit.is_some() || matches!(face_target, Some(true)) => {
+            Err("a Pelican only orbits or turns to a target while it holds: set how long")
+        }
+        _ => Ok(()),
+    }
+}
+
+/// The turret is the entity in the first mount slot.
+pub(super) const fn check_turret(turret: bool, mounts: Option<&[Mount]>) -> Result<(), &'static str> {
+    let Some(mounts) = mounts else { return Ok(()) };
+    let mut i = 0;
+    while i < mounts.len() {
+        if turret && mounts[i].slot == PELICAN_TURRET {
+            return Err("the Pelican's turret is set twice: by itself and in mount slot 0");
+        }
+        i += 1;
+    }
+    Ok(())
+}
+
+pub(super) const fn check_burst(
+    burst: Option<Burst>,
+    reserve_rounds: Option<u32>,
+    aim_height: Option<f32>,
+) -> Result<(), &'static str> {
+    if let Some(Burst::Seconds(seconds)) = burst
+        && !(seconds > 0.0 && seconds <= 60.0)
+    {
+        return Err("a burst is above 0 and at most 60 seconds");
+    }
+    if let Some(height) = aim_height
+        && !(height > 0.0 && height <= 5.0)
+    {
+        return Err("a turret aims above 0 and at most 5 metres over the feet");
+    }
+    match reserve_rounds {
+        Some(100_001..) => Err("a turret has at most 100000 rounds in reserve"),
         _ => Ok(()),
     }
 }
@@ -604,11 +658,7 @@ fn set_weapon(hf: &Mod<Init>, id: ResourceId, weapon: &(impl Weapon + ?Sized)) -
             set(hf, id, WeaponMagazine::CAPACITY, gun.magazine())?;
             set(hf, id, WeaponData::HORIZONTAL_SPREAD, gun.spread())?;
             set(hf, id, WeaponData::VERTICAL_SPREAD, gun.spread())?;
-            // The four that HellForge's own `HF_SET_GROUP(WeaponData, recoil, ...)` sets.
-            set(hf, id, WeaponData::RECOIL_DRIFT_HORIZONTAL, gun.recoil())?;
-            set(hf, id, WeaponData::RECOIL_DRIFT_VERTICAL, gun.recoil())?;
-            set(hf, id, WeaponData::RECOIL_CLIMB_HORIZONTAL, gun.recoil())?;
-            set(hf, id, WeaponData::RECOIL_CLIMB_VERTICAL, gun.recoil())?;
+            set_recoil(hf, id, gun.recoil())?;
             set_group(hf, id, gun.gun())?;
             set_group(hf, id, gun.magazine_fields())?;
             set_group(hf, id, gun.rounds())?;
@@ -647,6 +697,83 @@ fn set_weapon(hf: &Mod<Init>, id: ResourceId, weapon: &(impl Weapon + ?Sized)) -
     Ok(())
 }
 
+/// The mount slot of a Pelican's chin.
+const PELICAN_TURRET: u32 = 0;
+
+/// How many seconds the turret of a Pelican fires at a time in the game.
+const VANILLA_BURST: f32 = 0.5;
+
+/// The behaviour of HellForge's that flies the Pelican, if it does not fly as the game's.
+fn flight(pelican: &dyn Pelican) -> Option<sys::HfBehaviour> {
+    let hold_seconds = pelican.hold()?;
+    let Orbit { radius, height } = pelican.orbit().unwrap_or(Orbit { radius: 0.0, height: 0.0 });
+    Some(sys::HfBehaviour {
+        size: size_of::<sys::HfBehaviour>() as u32,
+        base: sys::HF_BEHAVIOUR_PELICAN_TRANSPORT,
+        hold_seconds,
+        orbit_radius: radius,
+        orbit_height: height,
+        face_target: pelican.face_target().unwrap_or(false).into(),
+        burst_seconds: 0.0,
+        reserve_rounds: 0,
+        aim_height: 0.0,
+    })
+}
+
+/// The same for a Pelican's turret.
+fn fire(turret: &dyn PelicanTurret) -> Option<sys::HfBehaviour> {
+    let (burst, reserve_rounds, aim_height) = (turret.burst(), turret.reserve_rounds(), turret.aim_height());
+    if burst.is_none() && reserve_rounds.is_none() && aim_height.is_none() {
+        return None;
+    }
+    Some(sys::HfBehaviour {
+        size: size_of::<sys::HfBehaviour>() as u32,
+        base: sys::HF_BEHAVIOUR_PELICAN_TURRET,
+        hold_seconds: 0.0,
+        orbit_radius: 0.0,
+        orbit_height: 0.0,
+        face_target: 0,
+        // 0 is without a pause here, and not the base's.
+        burst_seconds: match burst {
+            None => VANILLA_BURST,
+            Some(Burst::Seconds(seconds)) => seconds,
+            Some(Burst::WhileTargeting) => 0.0,
+        },
+        reserve_rounds: reserve_rounds.unwrap_or(0),
+        aim_height: aim_height.unwrap_or(0.0),
+    })
+}
+
+/// A mod's behaviours, by their values. HellForge has places for 8 across all mods.
+static BEHAVIOURS: Mutex<Vec<(usize, [u32; 8], u32)>> = Mutex::new(Vec::new());
+
+/// Adds a behaviour, or finds the mod's own that is the same.
+fn behaviour(hf: &Mod<Init>, behaviour: &sys::HfBehaviour) -> Result<u32, Error> {
+    let mut behaviours = BEHAVIOURS.lock().unwrap_or_else(PoisonError::into_inner);
+    let this = hf.raw().as_ptr().addr();
+    let values = [
+        behaviour.base,
+        behaviour.hold_seconds.to_bits(),
+        behaviour.orbit_radius.to_bits(),
+        behaviour.orbit_height.to_bits(),
+        behaviour.face_target,
+        behaviour.burst_seconds.to_bits(),
+        behaviour.reserve_rounds,
+        behaviour.aim_height.to_bits(),
+    ];
+    if let Some((_, _, id)) = behaviours.iter().find(|(of, has, _)| (*of, has) == (this, &values)) {
+        return Ok(*id);
+    }
+    let add = hf.require("add_behaviour", 4, api_fn!(hf, add_behaviour))?;
+    // SAFETY: the loader's function, with this mod, in init. It copies the struct.
+    let id = unsafe { add(hf.raw().as_ptr(), behaviour) };
+    if id == 0 {
+        return Err(Error::refused(hf, "add_behaviour"));
+    }
+    behaviours.push((this, values, id));
+    Ok(id)
+}
+
 /// The rate of fire that a gun spawns with, of the three it has.
 const DEFAULT_RATE: usize = 1;
 
@@ -657,19 +784,16 @@ pub(super) fn entity(hf: &Mod<Init>, entity: &(impl Entity + ?Sized)) -> Result<
     valid(name, check_title(text[0]))?;
     valid(name, check_model(entity.unit().is_some(), entity.model_from().is_some()))?;
     valid(name, check_mounts(entity.mounts()))?;
-    let sentry = match entity.kind() {
-        EntityView::Sentry(sentry) => Some(sentry),
-        EntityView::Any => None,
+    let kind = entity.kind();
+    check_entity(entity, kind).or_else(|reason| valid(name, Err(reason)))?;
+    let (projectile, turret, behaves) = match kind {
+        EntityView::Any => (None, None, None),
+        EntityView::Sentry(sentry) => (sentry.projectile(), None, None),
+        EntityView::Pelican(pelican) => (None, pelican.turret(), flight(pelican)),
+        EntityView::PelicanTurret(turret) => (turret.projectile(), None, fire(turret)),
     };
-    if let Some(sentry) = sentry {
-        let projectile = sentry.projectile().is_some();
-        valid(name, check_gun(projectile, sentry.fire_rate().is_some(), sentry.gun()))?;
-        valid(name, check_magazine(projectile, sentry.magazine(), sentry.magazine_fields()))?;
-        valid(name, check_spread(sentry.spread().is_some(), sentry.handling()))?;
-        valid(name, check_health(sentry.health().is_some(), sentry.health_fields()))?;
-    }
 
-    let edits = sentry.is_some()
+    let edits = !matches!(kind, EntityView::Any)
         || entity.mounts().is_some()
         || entity.add_tags().is_some()
         || entity.remove_tags().is_some()
@@ -683,10 +807,11 @@ pub(super) fn entity(hf: &Mod<Init>, entity: &(impl Entity + ?Sized)) -> Result<
     for mount in entity.mounts().unwrap_or_default() {
         mounts.push((mount.slot, mount.entity.id(hf)?));
     }
-    let projectile = match sentry.and_then(|sentry| sentry.projectile()) {
-        Some(projectile) => Some(projectile.id(hf)?),
-        None => None,
-    };
+    if let Some(turret) = turret {
+        mounts.push((PELICAN_TURRET, turret.id(hf)?.into()));
+    }
+    let projectile = projectile.map(|projectile| projectile.id(hf)).transpose()?;
+    let behaviour = behaves.map_or(Ok(0), |behaves| behaviour(hf, &behaves))?;
 
     let [title, designation, description] = text.map(|text| text.map(c_text));
     let unit = entity.unit().map(|unit| c_text(unit.name()));
@@ -700,7 +825,7 @@ pub(super) fn entity(hf: &Mod<Init>, entity: &(impl Entity + ?Sized)) -> Result<
             unit: pointer(&unit),
             // `Mod::set` in init gives it a record of its own in the field's component.
             own_components: ptr::null(),
-            behaviour: 0,
+            behaviour: behaviour,
             model_from: entity.model_from().map_or(0, |id| id.0),
             own_all: own_records.into(),
             title: pointer(&title),
@@ -729,14 +854,42 @@ pub(super) fn entity(hf: &Mod<Init>, entity: &(impl Entity + ?Sized)) -> Result<
     if let Some(projectile) = projectile {
         set_projectile(hf, id, projectile)?;
     }
-    if let Some(sentry) = sentry {
-        set_sentry(hf, id, sentry)?;
+    match kind {
+        EntityView::Any | EntityView::Pelican(_) => {}
+        EntityView::Sentry(sentry) => set_sentry(hf, id, sentry)?,
+        EntityView::PelicanTurret(turret) => set_turret(hf, id, turret)?,
     }
     for fields in Entity::fields(entity).unwrap_or_default() {
         hf.set_all(id, *fields)?;
     }
     entity.tune(hf, id)?;
     Ok(id)
+}
+
+/// What a definition has checked when it was built.
+fn check_entity(entity: &(impl Entity + ?Sized), kind: EntityView) -> Result<(), &'static str> {
+    match kind {
+        EntityView::Any => Ok(()),
+        EntityView::Sentry(sentry) => {
+            let projectile = sentry.projectile().is_some();
+            check_gun(projectile, sentry.fire_rate().is_some(), sentry.gun())?;
+            check_magazine(projectile, sentry.magazine(), sentry.magazine_fields())?;
+            check_spread(sentry.spread().is_some(), sentry.handling())?;
+            check_health(sentry.health().is_some(), sentry.health_fields())
+        }
+        EntityView::Pelican(pelican) => {
+            check_flight(pelican.hold(), pelican.orbit(), pelican.face_target())?;
+            check_turret(pelican.turret().is_some(), entity.mounts())
+        }
+        EntityView::PelicanTurret(turret) => {
+            let projectile = turret.projectile().is_some();
+            check_gun(projectile, turret.fire_rate().is_some(), turret.gun())?;
+            check_magazine(projectile, turret.magazine(), turret.magazine_fields())?;
+            check_spread(turret.spread().is_some(), turret.handling())?;
+            check_recoil(turret.recoil().is_some(), turret.handling())?;
+            check_burst(turret.burst(), turret.reserve_rounds(), turret.aim_height())
+        }
+    }
 }
 
 /// The gun has the projectile, and so has each round of the magazine.
@@ -746,6 +899,25 @@ pub(super) fn set_projectile(hf: &Mod<Init>, entity: ResourceId, projectile: Pro
     let rounds = settings::WeaponMagazine::BASE;
     let pattern = rounds.pattern.map(|_| Some(projectile));
     hf.set_all(entity, &settings::WeaponMagazine { first_projectile: Some(projectile), pattern, ..rounds })
+}
+
+fn set_turret(hf: &Mod<Init>, id: ResourceId, turret: &dyn PelicanTurret) -> Result<(), Error> {
+    set(hf, id, ProjectileWeapon::FIRE_RATE.at(DEFAULT_RATE), turret.fire_rate())?;
+    set(hf, id, WeaponMagazine::CAPACITY, turret.magazine())?;
+    set(hf, id, WeaponData::HORIZONTAL_SPREAD, turret.spread())?;
+    set(hf, id, WeaponData::VERTICAL_SPREAD, turret.spread())?;
+    set_recoil(hf, id, turret.recoil())?;
+    set_group(hf, id, turret.gun())?;
+    set_group(hf, id, turret.magazine_fields())?;
+    set_group(hf, id, turret.handling())
+}
+
+/// The four fields that HellForge's own `HF_SET_GROUP(WeaponData, recoil, ...)` sets.
+fn set_recoil(hf: &Mod<Init>, id: ResourceId, recoil: Option<f32>) -> Result<(), Error> {
+    set(hf, id, WeaponData::RECOIL_DRIFT_HORIZONTAL, recoil)?;
+    set(hf, id, WeaponData::RECOIL_DRIFT_VERTICAL, recoil)?;
+    set(hf, id, WeaponData::RECOIL_CLIMB_HORIZONTAL, recoil)?;
+    set(hf, id, WeaponData::RECOIL_CLIMB_VERTICAL, recoil)
 }
 
 fn set_sentry(hf: &Mod<Init>, id: ResourceId, sentry: &dyn Sentry) -> Result<(), Error> {
@@ -799,6 +971,14 @@ pub(super) fn stratagem(hf: &Mod<Init>, stratagem: &(impl Stratagem + ?Sized)) -
             let traits = stratagem.traits().unwrap_or(Traits::HELLPOD.and(Traits::SENTRY));
             let sentry: ResourceId = sentry.sentry().id(hf)?.into();
             (Some(Payload::hellpod(sentry.into())), Some(traits))
+        }
+        StratagemView::Pelican(call) => {
+            let pelican: ResourceId = call.pelican().id(hf)?.into();
+            let payload = match call.cargo() {
+                Some(cargo) => Payload::pelican_with(pelican.into(), cargo),
+                None => Payload::pelican(pelican.into()),
+            };
+            (Some(payload), stratagem.traits())
         }
     };
     let payload = match payload {
