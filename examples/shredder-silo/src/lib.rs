@@ -75,7 +75,7 @@ impl StratagemDef for CallShredder {
     const DESCRIPTION: Option<&'static str> =
         Some("A silo with one tactical nuclear missile. Its remote counts down before the launch.");
     const CODE: Option<&'static [Direction]> = Some(&[Down, Up, Right, Up, Down, Down, Right]);
-    const COOLDOWN: Option<f32> = Some(180.0);
+    const COOLDOWN: Option<Duration> = Some(Duration::from_secs(180));
     const USES: Option<Uses> = Some(Uses::times(1));
 }
 

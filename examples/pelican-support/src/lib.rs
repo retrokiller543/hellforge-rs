@@ -3,6 +3,8 @@
 //! Its numbers are those of the Pelican Gatling Support in HellForge's own `stratagem-compendium` example (MIT No
 //! Attribution).
 
+use std::time::Duration;
+
 use hellforge::content::{
     Beacon, Burst, Category,
     Direction::{self, *},
@@ -50,7 +52,7 @@ impl EntityDef for Support {
 
 impl PelicanDef for Support {
     const TURRET: Option<Use<PelicanTurretId>> = Some(own(&Gatling));
-    const HOLD: Option<f32> = Some(90.0);
+    const HOLD: Option<Duration> = Some(Duration::from_secs(90));
     const ORBIT: Option<Orbit> = Some(Orbit { radius: 40.0, height: 60.0 });
     const FACE_TARGET: Option<bool> = Some(true);
 }
@@ -65,7 +67,7 @@ impl StratagemDef for CallSupport {
     const TITLE: Option<&'static str> = Some("Pelican Gatling Support");
     const DESCRIPTION: Option<&'static str> = Some("A Pelican that circles the beacon and fires at nearby enemies.");
     const CODE: Option<&'static [Direction]> = Some(&[Left, Down, Left, Left, Up, Up]);
-    const COOLDOWN: Option<f32> = Some(300.0);
+    const COOLDOWN: Option<Duration> = Some(Duration::from_secs(300));
     const USES: Option<Uses> = Some(Uses::times(4));
     /// The base is a vehicle, and these are its own.
     const CATEGORY: Option<Category> = Some(Category::Offensive);

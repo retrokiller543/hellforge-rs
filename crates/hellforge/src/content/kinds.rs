@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use std::time::Duration;
 
 use super::add::{
-    Fields, Fires, NAME, SetFields, check_ability, check_blast, check_burst, check_capacity, check_code,
+    Fields, Fires, InField, NAME, SetFields, check_ability, check_blast, check_burst, check_capacity, check_code,
     check_cooldown, check_count, check_editor, check_flight, check_gun, check_health, check_hold, check_magazine,
     check_model, check_mounts, check_name_of, check_payload, check_recoil, check_scale, check_size, check_slots,
     check_spray, check_spread, check_status, check_text, check_title, check_turret, check_weapon,
@@ -226,7 +226,7 @@ macro_rules! content {
                 $(let $field = self.$field();)*
                 Box::new(move |hf| {
                     $(if let Some(value) = $field {
-                        hf.set_field(id, $record, value)?;
+                        hf.set_field(id, $record, value.in_field())?;
                     })*
                     Ok(())
                 })
@@ -368,8 +368,8 @@ content! {
         DRAG drag: f32 = ProjectileSettings::DRAG;
         /// How much of gravity pulls it: 0 for none.
         GRAVITY gravity: f32 = ProjectileSettings::GRAVITY;
-        /// The seconds before it expires.
-        LIFETIME lifetime: f32 = ProjectileSettings::LIFETIME;
+        /// How long it flies before it expires.
+        LIFETIME lifetime: Duration = ProjectileSettings::LIFETIME;
         /// How much its lifetime varies, as a share of it.
         LIFETIME_VARIANCE lifetime_variance: f32 = ProjectileSettings::LIFETIME_VARIANCE;
         /// How much it slows when it goes through something.
@@ -1191,6 +1191,8 @@ kind_of! {
     /// The settings that a Pelican has besides those of every [`EntityDef`].
     ///
     /// ```
+    /// use std::time::Duration;
+    ///
     /// # use hellforge::content::PelicanTurretDef;
     /// use hellforge::content::{EntityDef, Orbit, PelicanDef, Use, kind, own};
     /// use hellforge::id::{PelicanId, PelicanTurretId};
@@ -1208,7 +1210,7 @@ kind_of! {
     ///
     /// impl PelicanDef for Support {
     ///     const TURRET: Option<Use<PelicanTurretId>> = Some(own(&Gatling)); // with an `impl PelicanTurretDef for Gatling`
-    ///     const HOLD: Option<f32> = Some(90.0);
+    ///     const HOLD: Option<Duration> = Some(Duration::from_secs(90));
     ///     const ORBIT: Option<Orbit> = Some(Orbit { radius: 40.0, height: 60.0 });
     ///     const FACE_TARGET: Option<bool> = Some(true);
     /// }
@@ -1229,8 +1231,8 @@ kind_of! {
         TURRET turret: PelicanTurretId;
     }
     settings {
-        /// How many seconds it holds at the beacon before it leaves: above 0, at most 600.
-        HOLD hold: f32;
+        /// How long it holds at the beacon before it leaves: above 0, at most 600 seconds.
+        HOLD hold: Duration;
         /// How it flies around the beacon while it holds. Without this it hovers in place. It needs [`HOLD`](PelicanDef::HOLD).
         ORBIT orbit: Orbit;
         /// Whether it turns toward its turret's target while it holds. It needs [`HOLD`](PelicanDef::HOLD).
@@ -1608,6 +1610,8 @@ content! {
     /// in its [`PAYLOAD`](Self::PAYLOAD), or what its base does.
     ///
     /// ```
+    /// use std::time::Duration;
+    ///
     /// use hellforge::content::{Direction::*, *};
     /// use hellforge::id::StratagemId;
     /// use hellforge::register;
@@ -1622,7 +1626,7 @@ content! {
     ///     const BASE: StratagemId = stratagem::AG16_GATLING_SENTRY;
     ///     const PAYLOAD: Option<Payload> = Some(Payload::hellpod(vanilla(entity::GATLING_SENTRY)));
     ///     const CODE: Option<&'static [Direction]> = Some(&[Down, Up, Right, Up, Left]);
-    ///     const COOLDOWN: Option<f32> = Some(60.0);
+    ///     const COOLDOWN: Option<Duration> = Some(Duration::from_secs(60));
     /// }
     /// # fn main() {}
     /// ```
@@ -1669,8 +1673,8 @@ content! {
         PAYLOAD payload: Payload;
         /// Its icon, which the mod's data must have: the game crashes without it.
         ICON icon: Resource<Icon>;
-        /// The seconds between two calls: above 0, at most 3600.
-        COOLDOWN cooldown: f32;
+        /// The time between two calls: above 0, at most an hour.
+        COOLDOWN cooldown: Duration;
         /// How often it can be called in a mission.
         USES uses: Uses;
         /// Its colour, and its section where it has no [`HEADING`](StratagemDef::HEADING).

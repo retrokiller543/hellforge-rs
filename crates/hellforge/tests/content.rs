@@ -566,7 +566,8 @@ fn builders_pass_every_setting() {
             .impact(blast)
             .expiry(ExplosionId(3))
             .looks_like(ProjectileId(8))
-            .flight_effect(effect);
+            .flight_effect(effect)
+            .lifetime(Duration::from_millis(1500));
         hf.add(&shell).unwrap();
         hf.add(&BeamBuilder::new("ray", BeamId(1)).radius(0.5)).unwrap();
     });
@@ -576,6 +577,7 @@ fn builders_pass_every_setting() {
             format!("add_arc: arc of 1 damage {}", damage::LAS58_TALON.0),
             format!("add_explosion: blast of {} damage 0 radii 1 2 3 arc 1001", explosion::R36_ERUPTOR_IMPACT.0),
             "add_projectile: other:shell of 9 damage 0 look 8 effects 0 f3ad66a8c05fbe80 explosions 1002 3".to_owned(),
+            "set 1003 ProjectileSettings +52 = 1.5".to_owned(),
             "add_beam: ray of 1 damage 0 size 0.5 0".to_owned(),
         ]
     );
@@ -839,7 +841,7 @@ impl EntityDef for Support {
 }
 impl PelicanDef for Support {
     const TURRET: Option<Use<PelicanTurretId>> = Some(own(&Gatling));
-    const HOLD: Option<f32> = Some(90.0);
+    const HOLD: Option<Duration> = Some(Duration::from_secs(90));
     const ORBIT: Option<Orbit> = Some(Orbit { radius: 40.0, height: 60.0 });
     const FACE_TARGET: Option<bool> = Some(true);
 }
@@ -892,10 +894,10 @@ fn pelicans_with_the_same_flight_share_a_behaviour() {
     let turret = |name| PelicanTurretBuilder::new(name, PelicanTurretId(2));
     let calls = in_init(|hf| {
         hf.add(&pelican("as the game's").face_target(false)).unwrap();
-        hf.add(&pelican("one").hold(30.0)).unwrap();
-        let two = hf.add(&pelican("two").hold(30.0).turret(PelicanTurretId(3))).unwrap();
-        hf.add(&pelican("three").hold(31.0)).unwrap();
-        hf.add(&turret("bursts").burst(Burst::Seconds(2.0)).aim_height(0.5)).unwrap();
+        hf.add(&pelican("one").hold(Duration::from_secs(30))).unwrap();
+        let two = hf.add(&pelican("two").hold(Duration::from_secs(30)).turret(PelicanTurretId(3))).unwrap();
+        hf.add(&pelican("three").hold(Duration::from_secs(31))).unwrap();
+        hf.add(&turret("bursts").burst(Burst::For(Duration::from_secs(2))).aim_height(0.5)).unwrap();
         hf.add(&turret("always").burst(Burst::WhileTargeting)).unwrap();
         let call = PelicanStratagemBuilder::new("call", StratagemId(27), PelicanId(two.0)).cargo(ResourceId(9));
         hf.add(&call).unwrap();
@@ -924,7 +926,10 @@ fn pelicans_with_the_same_flight_share_a_behaviour() {
     // A behaviour that is refused comes before the entity.
     REFUSED.set("add_behaviour");
     let calls = in_init(|hf| {
-        assert!(matches!(hf.add(&pelican("one").hold(30.0)), Err(Error::Refused { call: "add_behaviour", .. })));
+        assert!(matches!(
+            hf.add(&pelican("one").hold(Duration::from_secs(30))),
+            Err(Error::Refused { call: "add_behaviour", .. })
+        ));
     });
     REFUSED.set("");
     assert_eq!(calls, [""; 0]);
@@ -939,7 +944,7 @@ fn pelicans_that_hellforge_would_change_are_errors() {
         };
         let pelican = |builder: PelicanBuilder| reason(hf.add(&builder).unwrap_err());
         let new = || PelicanBuilder::new("it", PelicanId(1));
-        for hold in [0.0, 601.0, f32::NAN] {
+        for hold in [Duration::ZERO, Duration::from_millis(600_001)] {
             assert!(pelican(new().hold(hold)).contains("at most 600"));
         }
         let orbit = Orbit { radius: 40.0, height: 60.0 };
@@ -947,7 +952,7 @@ fn pelicans_that_hellforge_would_change_are_errors() {
         assert!(pelican(new().face_target(true)).contains("set how long"));
         for orbit in [Orbit { radius: 0.0, ..orbit }, Orbit { height: 0.0, ..orbit }, Orbit { radius: 201.0, ..orbit }]
         {
-            assert!(pelican(new().hold(9.0).orbit(orbit)).contains("at most 200"));
+            assert!(pelican(new().hold(Duration::from_secs(9)).orbit(orbit)).contains("at most 200"));
         }
         let mounts = [Mount::new(1, ResourceId(1).into()), Mount::new(0, ResourceId(2).into())];
         assert!(
@@ -956,8 +961,8 @@ fn pelicans_that_hellforge_would_change_are_errors() {
 
         let turret = |builder: PelicanTurretBuilder| reason(hf.add(&builder).unwrap_err());
         let new = || PelicanTurretBuilder::new("it", PelicanTurretId(1));
-        for seconds in [0.0, 61.0] {
-            assert!(turret(new().burst(Burst::Seconds(seconds))).contains("at most 60 "));
+        for time in [Duration::ZERO, Duration::from_secs(61)] {
+            assert!(turret(new().burst(Burst::For(time))).contains("at most 60 "));
         }
         assert!(turret(new().reserve_rounds(100_001)).contains("at most 100000"));
         assert!(turret(new().aim_height(5.1)).contains("at most 5 "));
@@ -991,7 +996,7 @@ fn stratagems_pass_every_setting() {
             .code([Direction::Left])
             .payload(Payload::pelican(pelican.into()))
             .icon(Resource::new("a/icon"))
-            .cooldown(9.5)
+            .cooldown(Duration::from_millis(9500))
             .uses(Uses::Unlimited)
             .category(Category::Supply)
             .beacon(Beacon::Blue)
@@ -1093,7 +1098,7 @@ fn stratagems_and_entities_that_hellforge_would_change_are_errors() {
         let new = || StratagemBuilder::new("it", StratagemId(1));
         assert!(call(new().code([])).contains("1 to 9"));
         assert!(call(new().code([Direction::Up; 10])).contains("1 to 9"));
-        for cooldown in [0.0, 3601.0, f32::NAN] {
+        for cooldown in [Duration::ZERO, Duration::from_secs(3601)] {
             assert!(call(new().cooldown(cooldown)).contains("at most 3600"));
         }
         let page = EditorEntity::new(ResourceId(1).into(), ResourceId(2));
