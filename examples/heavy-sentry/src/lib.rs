@@ -2,6 +2,8 @@
 //!
 //! Its numbers are those of the A/MG-101 in HellForge's own `stratagem-compendium` example (MIT No Attribution).
 
+use std::time::Duration;
+
 use hellforge::content::{
     Direction::{self, *},
     EntityDef, ProjectileDef, SentryDef, SentryStratagemDef, StratagemDef, Traits, Use, kind, own,
@@ -44,7 +46,7 @@ impl StratagemDef for CallHeavySentry {
     const TITLE: Option<&'static str> = Some("Heavy Sentry");
     const DESCRIPTION: Option<&'static str> = Some("An automated turret that fires heavy machine gun rounds.");
     const CODE: Option<&'static [Direction]> = Some(&[Down, Up, Right, Right, Right, Left]);
-    const COOLDOWN: Option<f32> = Some(150.0);
+    const COOLDOWN: Option<Duration> = Some(Duration::from_secs(150));
     const TRAITS: Option<Traits> = Some(Traits::HELLPOD.and(Traits::SENTRY).and(Traits::ARMOR_PIERCING));
     /// The mission loads that weapon for it, and with it the round's effects and sounds.
     const LOADS_ITEM: Option<ItemId> = Some(item::MG206_HEAVY_MACHINE_GUN);

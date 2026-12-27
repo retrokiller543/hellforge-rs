@@ -33,6 +33,29 @@ pub(super) trait Fields<Id> {
     fn fields<C: Context>(&self, id: Id) -> SetFields<C>;
 }
 
+/// A setting as its field has it.
+pub(super) trait InField {
+    type Value: Value;
+    fn in_field(self) -> Self::Value;
+}
+
+impl<T: Value> InField for T {
+    type Value = T;
+
+    fn in_field(self) -> T {
+        self
+    }
+}
+
+/// The game's times are in seconds.
+impl InField for Duration {
+    type Value = f32;
+
+    fn in_field(self) -> f32 {
+        self.as_secs_f32()
+    }
+}
+
 /// HellForge keeps what the init function sets for a projectile or a damage type until it has the new row. For an
 /// explosion or an arc it does not wait, and refuses the change when the entities load before the row is there. It has
 /// all of them when the projectiles are ready.
@@ -293,9 +316,13 @@ pub(super) const fn check_health(health: bool, fields: Option<settings::Health>)
     }
 }
 
+const fn positive_up_to(time: Duration, seconds: u64) -> bool {
+    !time.is_zero() && time.as_nanos() <= Duration::from_secs(seconds).as_nanos()
+}
+
 /// HellForge takes 0 for the base's time, and only flies its orbit and turns while it holds.
 pub(super) const fn check_flight(
-    hold: Option<f32>,
+    hold: Option<Duration>,
     orbit: Option<Orbit>,
     face_target: Option<bool>,
 ) -> Result<(), &'static str> {
@@ -305,7 +332,7 @@ pub(super) const fn check_flight(
         return Err("an orbit's radius and height are above 0 and at most 200 metres");
     }
     match hold {
-        Some(hold) if !(hold > 0.0 && hold <= 600.0) => Err("a Pelican holds for more than 0 and at most 600 seconds"),
+        Some(hold) if !positive_up_to(hold, 600) => Err("a Pelican holds for more than 0 and at most 600 seconds"),
         None if orbit.is_some() || matches!(face_target, Some(true)) => {
             Err("a Pelican only orbits or turns to a target while it holds: set how long")
         }
@@ -331,8 +358,8 @@ pub(super) const fn check_burst(
     reserve_rounds: Option<u32>,
     aim_height: Option<f32>,
 ) -> Result<(), &'static str> {
-    if let Some(Burst::Seconds(seconds)) = burst
-        && !(seconds > 0.0 && seconds <= 60.0)
+    if let Some(Burst::For(time)) = burst
+        && !positive_up_to(time, 60)
     {
         return Err("a burst is above 0 and at most 60 seconds");
     }
@@ -399,9 +426,9 @@ pub(super) const fn check_code(code: Option<&[Direction]>) -> Result<(), &'stati
 }
 
 /// HellForge takes 0 for the base's.
-pub(super) const fn check_cooldown(cooldown: Option<f32>) -> Result<(), &'static str> {
+pub(super) const fn check_cooldown(cooldown: Option<Duration>) -> Result<(), &'static str> {
     match cooldown {
-        Some(cooldown) if !(cooldown > 0.0 && cooldown <= 3600.0) => {
+        Some(cooldown) if !positive_up_to(cooldown, 3600) => {
             Err("a cooldown is above 0 and at most 3600 seconds: leave it out to keep the base's")
         }
         _ => Ok(()),
@@ -756,7 +783,7 @@ const VANILLA_BURST: f32 = 0.5;
 
 /// The behaviour of HellForge's that flies the Pelican, if it does not fly as the game's.
 fn flight(pelican: &dyn Pelican) -> Option<sys::HfBehaviour> {
-    let hold_seconds = pelican.hold()?;
+    let hold_seconds = pelican.hold()?.as_secs_f32();
     let Orbit { radius, height } = pelican.orbit().unwrap_or(Orbit { radius: 0.0, height: 0.0 });
     Some(sys::HfBehaviour {
         size: size_of::<sys::HfBehaviour>() as u32,
@@ -787,7 +814,7 @@ fn fire(turret: &dyn PelicanTurret) -> Option<sys::HfBehaviour> {
         // 0 is without a pause here, and not the base's.
         burst_seconds: match burst {
             None => VANILLA_BURST,
-            Some(Burst::Seconds(seconds)) => seconds,
+            Some(Burst::For(time)) => time.as_secs_f32(),
             Some(Burst::WhileTargeting) => 0.0,
         },
         reserve_rounds: reserve_rounds.unwrap_or(0),
@@ -1139,7 +1166,7 @@ pub(super) fn stratagem(hf: &Mod<Init>, stratagem: &(impl Stratagem + ?Sized)) -
             description: pointer(&description),
             code: pointer(&c_code),
             icon: pointer(&icon),
-            cooldown: stratagem.cooldown().unwrap_or(0.0),
+            cooldown: stratagem.cooldown().unwrap_or_default().as_secs_f32(),
             uses: stratagem.uses().map_or(0, Uses::to_raw),
             payload: start(&payload),
             payload_count: payload.len() as u32,

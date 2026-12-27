@@ -2,6 +2,7 @@
 
 use std::num::NonZeroU16;
 use std::ops::BitOr;
+use std::time::Duration;
 
 use hellforge_sys as sys;
 
@@ -269,8 +270,8 @@ pub struct Orbit {
 /// How long a Pelican's turret fires at a time.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Burst {
-    /// This many seconds: above 0, at most 60. The game's own turret fires for 0.5.
-    Seconds(f32),
+    /// This long: above 0, at most 60 seconds. The game's own turret fires for half a second.
+    For(Duration),
     /// For as long as it has a target.
     WhileTargeting,
 }
