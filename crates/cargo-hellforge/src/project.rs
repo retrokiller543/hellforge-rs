@@ -97,7 +97,7 @@ impl Package {
         let Some(table) = self.table() else {
             bail!("{} has no [package.metadata.hellforge]", self.manifest_path.display());
         };
-        Metadata::read(table.clone())
+        Metadata::read(table.clone(), &self.name)
             .map_err(anyhow::Error::msg)
             .with_context(|| format!("[package.metadata.hellforge] in {}", self.manifest_path.display()))
     }

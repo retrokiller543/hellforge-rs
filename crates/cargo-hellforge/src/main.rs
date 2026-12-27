@@ -3,6 +3,7 @@
 //! A mod is a package with a `[package.metadata.hellforge]` in its `Cargo.toml`, of which this makes HellForge's manifest.
 
 mod build;
+mod completions;
 mod create;
 mod install;
 mod pack;
@@ -11,7 +12,8 @@ mod project;
 use std::path::PathBuf;
 
 use anyhow::Result;
-use clap::{Args, Parser, Subcommand};
+use clap::{Args, Parser, Subcommand, ValueHint};
+use clap_complete::Shell;
 
 /// Makes, builds, installs and packs HellForge mods in Rust
 #[derive(Parser)]
@@ -25,13 +27,16 @@ struct Cli {
 enum Task {
     /// Make a new mod, in a folder of its own
     New {
-        /// The mod's id, such as yourname.my-mod: the folder and the package are my-mod
-        id: String,
+        /// The mod's package, such as my-mod, which is also the folder
+        package: String,
+        /// Who you are, as in the mod's id: yourname.my-mod
+        #[arg(long, value_name = "YOURNAME")]
+        author: String,
         /// The name that players see [default: My Mod]
         #[arg(long)]
         name: Option<String>,
-        /// A copy of hellforge-rs to build with, instead of the one on GitHub
-        #[arg(long, value_name = "FOLDER")]
+        /// A copy of hellforge-rs to build with, instead of the published one
+        #[arg(long, value_name = "FOLDER", value_hint = ValueHint::DirPath)]
         hellforge: Option<PathBuf>,
     },
     /// Build the mod as a folder that HellForge loads, in target/hellforge
@@ -41,11 +46,13 @@ enum Task {
         #[command(flatten)]
         selection: Selection,
         /// The folder that HellForge is installed in [default: Documents\HellForge on Windows]
-        #[arg(long, value_name = "FOLDER", env = install::FOLDER)]
+        #[arg(long, value_name = "FOLDER", value_hint = ValueHint::DirPath, env = install::FOLDER)]
         to: Option<PathBuf>,
     },
     /// Build the mod and pack it as a zip to share, in target/hellforge
     Package(Selection),
+    /// Print the completions for a shell, which the README says where to put
+    Completions { shell: Shell },
 }
 
 /// Which mods, and how to build them.
@@ -66,13 +73,16 @@ fn main() -> Result<()> {
         arguments.remove(1);
     }
     match Cli::parse_from(arguments).task {
-        Task::New { id, name, hellforge } => create::create(&id, name.as_deref(), hellforge.as_deref()),
+        Task::New { package, author, name, hellforge } => {
+            create::create(&package, &author, name.as_deref(), hellforge.as_deref())
+        }
         Task::Build(selection) => selection.build(|built| Ok(built.folder.clone())),
         Task::Install { selection, to } => {
             let mods = install::mods_folder(to)?;
             selection.build(|built| install::install(built, &mods))
         }
         Task::Package(selection) => selection.build(pack::pack),
+        Task::Completions { shell } => Ok(completions::write(shell, &mut std::io::stdout())?),
     }
 }
 

@@ -7,7 +7,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [package.metadata.hellforge]
-id = "retrokiller543.pelican-support"
+author = "retrokiller543"
 name = "Pelican Gatling Support (Rust)"
 sdk = 7
 

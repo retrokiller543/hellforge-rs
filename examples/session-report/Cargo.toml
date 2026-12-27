@@ -7,7 +7,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [package.metadata.hellforge]
-id = "retrokiller543.session-report"
+author = "retrokiller543"
 name = "Session Report (Rust)"
 gameplay = false
 sdk = 16

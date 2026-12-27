@@ -7,7 +7,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [package.metadata.hellforge]
-id = "retrokiller543.game-data"
+author = "retrokiller543"
 name = "Game Data (Rust)"
 sdk = 7
 

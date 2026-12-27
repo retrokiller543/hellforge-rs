@@ -60,8 +60,9 @@ fn own() -> syn::Result<TokenStream> {
 /// What `[package.metadata.hellforge]` says, if there is one.
 fn metadata(cargo_toml: &str) -> Result<Option<Metadata>, String> {
     let mut package: Value = toml::from_str(cargo_toml).map_err(|error| error.to_string())?;
-    let table = package.pointer_mut("/package/metadata/hellforge").map(Value::take);
-    table.map(Metadata::read).transpose().map_err(|error| format!("[package.metadata.hellforge]: {error}"))
+    let Some(table) = package.pointer_mut("/package/metadata/hellforge").map(Value::take) else { return Ok(None) };
+    let name = package.pointer("/package/name").and_then(Value::as_str).ok_or("the package has no name")?;
+    Metadata::read(table, name).map(Some).map_err(|error| format!("[package.metadata.hellforge]: {error}"))
 }
 
 /// A folder of names: the constants in it, by their names, and its own folders.
@@ -332,9 +333,9 @@ mod tests {
     #[test]
     fn a_package_can_have_no_table() {
         assert_eq!(metadata("[package]\nname = \"a\"").unwrap(), None);
-        let package = "[package.metadata.hellforge]\nid = \"me.my-mod\"\nicons = \"images\"";
+        let package = "[package]\nname = \"my-mod\"\n[package.metadata.hellforge]\nauthor = \"me\"\nicons = \"images\"";
         assert_eq!(metadata(package).unwrap().unwrap().icons.unwrap(), "images");
-        let error = metadata("[package.metadata.hellforge]\nid = \"mine\"").unwrap_err();
+        let error = metadata("[package]\nname = \"a\"\n[package.metadata.hellforge]\nid = \"mine\"").unwrap_err();
         assert!(error.starts_with("[package.metadata.hellforge]: id must be like"), "{error}");
     }
 

@@ -21,8 +21,10 @@ const UI_ARCHIVE: &str = "007e093ca718ca1a";
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 pub struct Metadata {
-    /// `owner.mod-name`.
-    pub id: String,
+    /// Who makes the mod. Its id is `author.package`.
+    pub author: Option<String>,
+    /// `author.mod-name`, for a mod whose id is not made of its package's name.
+    id: Option<String>,
     /// What players see. Otherwise the package's name, as a title.
     pub name: Option<String>,
     /// Whether friends must have the mod too.
@@ -74,15 +76,29 @@ pub struct Package<'a> {
 }
 
 impl Metadata {
-    /// Reads the table, and checks what HellForge would refuse.
-    pub fn read(table: Value) -> Result<Self, String> {
-        let metadata: Self = serde_json::from_value(table).map_err(|error| error.to_string())?;
+    /// Reads the table of the package with this name, and checks what HellForge would refuse.
+    pub fn read(table: Value, package: &str) -> Result<Self, String> {
+        let mut metadata: Self = serde_json::from_value(table).map_err(|error| error.to_string())?;
+        metadata.id = Some(match (&metadata.author, metadata.id.take()) {
+            (Some(author), None) => make_id(author, package)?,
+            (None, Some(id)) => check_id(&id).map(|()| id)?,
+            (Some(_), Some(_)) => {
+                return Err("author and id are both set, but the id has the author: keep one".to_owned());
+            }
+            (None, None) => {
+                return Err("author is missing: the mod's id is made of it and the package's name".to_owned());
+            }
+        });
         metadata.check()?;
         Ok(metadata)
     }
 
+    /// `author.mod-name`, which names the mod everywhere.
+    pub fn id(&self) -> &str {
+        self.id.as_deref().expect("`read` sets it")
+    }
+
     fn check(&self) -> Result<(), String> {
-        check_id(&self.id)?;
         if self.name.as_ref().is_some_and(|name| name.is_empty() || name.chars().count() > 80) {
             return Err("name must have 1 to 80 characters".to_owned());
         }
@@ -105,7 +121,7 @@ impl Metadata {
         }
         let manifest = Manifest {
             format: 1,
-            id: &self.id,
+            id: self.id(),
             name: self.name.clone().unwrap_or_else(|| title(package.name)),
             version: package.version,
             description: package.description.unwrap_or_default(),
@@ -139,8 +155,8 @@ impl Metadata {
     /// `images/eat_gas.png` of `me.my-mod` becomes `me/my_mod/icons/eat_gas`.
     pub fn data(&self, root: &Path, spec: Option<Value>) -> Result<Option<Value>, String> {
         let Some(folder) = &self.icons else { return Ok(spec) };
-        let (owner, name) = self.id.split_once('.').expect("the id was checked");
-        let own = format!("{owner}/{}", name.replace('-', "_"));
+        let (author, name) = self.id().split_once('.').expect("the id was checked");
+        let own = format!("{author}/{}", name.replace('-', "_"));
         let icons: Vec<Value> = names(root, folder)?
             .into_iter()
             .map(|icon| json!({ "icon": format!("{folder}/{icon}.png"), "name": format!("{own}/icons/{icon}") }))
@@ -153,11 +169,23 @@ impl Metadata {
     }
 }
 
-/// HellForge's own rule for an id, which must also name the mod's owner.
-pub fn check_id(id: &str) -> Result<(), String> {
+/// The id of an author's package.
+pub fn make_id(author: &str, package: &str) -> Result<String, String> {
+    let known = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '_' | '-');
+    if !author.starts_with(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit()) || !author.chars().all(known) {
+        return Err(format!(
+            "author must be lowercase letters, digits, '_' and '-', and start with a letter or digit, not {author:?}"
+        ));
+    }
+    let id = format!("{author}.{package}");
+    check_id(&id).map(|()| id)
+}
+
+/// HellForge's own rule for an id, which must also name the mod's author.
+fn check_id(id: &str) -> Result<(), String> {
     let known = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '.' | '_' | '-');
     let part = |part: &str| part.starts_with(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit());
-    let named = id.split_once('.').is_some_and(|(owner, name)| part(owner) && part(name));
+    let named = id.split_once('.').is_some_and(|(author, name)| part(author) && part(name));
     if named && id.len() <= 64 && id.chars().all(known) {
         return Ok(());
     }
@@ -237,13 +265,13 @@ mod tests {
         Package { name: "my-mod", version: "1.2.0", description: Some("It does."), dll: "my_mod.dll", sdk: 20 };
 
     fn manifest(table: Value) -> Value {
-        serde_json::from_str(&Metadata::read(table).unwrap().manifest(PACKAGE).unwrap()).unwrap()
+        serde_json::from_str(&Metadata::read(table, "my-mod").unwrap().manifest(PACKAGE).unwrap()).unwrap()
     }
 
     #[test]
-    fn an_id_is_enough() {
+    fn an_author_is_enough() {
         assert_eq!(
-            manifest(json!({ "id": "me.my-mod" })),
+            manifest(json!({ "author": "me" })),
             json!({
                 "format": 1, "id": "me.my-mod", "name": "My Mod", "version": "1.2.0", "description": "It does.",
                 "gameplay": true, "code": { "dll": "my_mod.dll", "sdk": 20, "prebuilt": true },
@@ -256,12 +284,12 @@ mod tests {
         let native = json!({ "networkFieldTypes": [] });
         assert_eq!(
             manifest(json!({
-                "id": "me.my-mod", "name": "Mine", "gameplay": false, "sdk": 16, "icon": "icon.png", "live": true,
+                "id": "me.other-name", "name": "Mine", "gameplay": false, "sdk": 16, "icon": "icon.png", "live": true,
                 "url": "https://example.com/mine", "coop": "per-player", "coop-level": 2, "game": "25480438",
                 "premium": ["dlc:super-citizen-edition"], "native": native,
             })),
             json!({
-                "format": 1, "id": "me.my-mod", "name": "Mine", "version": "1.2.0", "description": "It does.",
+                "format": 1, "id": "me.other-name", "name": "Mine", "version": "1.2.0", "description": "It does.",
                 "icon": "icon.png", "url": "https://example.com/mine", "gameplay": false, "coop": "per-player",
                 "coopLevel": 2, "premium": ["dlc:super-citizen-edition"], "native": native,
                 "code": { "dll": "my_mod.dll", "sdk": 16, "prebuilt": true, "live": true, "game": "25480438" },
@@ -271,12 +299,17 @@ mod tests {
 
     #[test]
     fn mistakes_are_refused() {
-        let error = |table| Metadata::read(table).unwrap_err();
+        let error = |table| Metadata::read(table, "my-mod").unwrap_err();
         assert!(error(json!({ "id": "me.my-mod", "gamplay": true })).contains("unknown field `gamplay`"));
-        assert!(error(json!({ "name": "Mine" })).contains("missing field `id`"));
+        assert!(error(json!({ "name": "Mine" })).starts_with("author is missing"));
         for id in ["my-mod", "Me.my-mod", "me.", ".my-mod", "me/mine.x", &format!("me.{}", "x".repeat(62))] {
             assert!(error(json!({ "id": id })).starts_with("id must be like"), "{id}");
         }
+        assert!(error(json!({ "author": "me", "id": "me.my-mod" })).starts_with("author and id are both set"));
+        for author in ["", "Me", "me.too", "-me", "me too"] {
+            assert!(error(json!({ "author": author })).starts_with("author must be"), "{author}");
+        }
+        assert!(Metadata::read(json!({ "author": "me" }), "My-Mod").unwrap_err().starts_with("id must be like"));
         assert!(error(json!({ "id": "me.my-mod", "url": "http://example.com" })).starts_with("url must"));
         assert!(error(json!({ "id": "me.my-mod", "live": true, "sdk": 15 })).starts_with("live needs"));
     }
@@ -284,7 +317,7 @@ mod tests {
     #[test]
     fn each_picture_is_an_icon_after_what_the_data_has() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/stratagem-compendium");
-        let mine = Metadata::read(json!({ "id": "me.my-mod", "icons": "images" })).unwrap();
+        let mine = Metadata::read(json!({ "author": "me", "icons": "images" }), "my-mod").unwrap();
         let spec = json!({ "format": 1, "patches": [{ "archives": [], "resources": [] }] });
         let data = mine.data(&root, Some(spec.clone())).unwrap().unwrap();
         assert_eq!(data["patches"][0], spec["patches"][0]);
@@ -295,7 +328,7 @@ mod tests {
         );
 
         assert!(mine.data(&root.join("src"), None).unwrap_err().starts_with("icons: images: "));
-        let none = Metadata::read(json!({ "id": "me.my-mod" })).unwrap();
+        let none = Metadata::read(json!({ "author": "me" }), "my-mod").unwrap();
         assert_eq!(none.data(&root, None).unwrap(), None);
     }
 }

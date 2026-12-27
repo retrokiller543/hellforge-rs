@@ -7,7 +7,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [package.metadata.hellforge]
-id = "retrokiller543.talon-liberator"
+author = "retrokiller543"
 name = "AR-23T Liberator Talon (Rust)"
 sdk = 6
 

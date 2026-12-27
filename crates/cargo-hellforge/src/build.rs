@@ -62,7 +62,7 @@ pub fn build(project: &Project, package: &Package, profile: &str) -> Result<Buil
         copy_named(source, &folder, data)?;
     }
     copy_others(source, &folder)?;
-    Ok(Built { id: metadata.id, package: package.name.clone(), version: package.version.clone(), folder })
+    Ok(Built { id: metadata.id().to_owned(), package: package.name.clone(), version: package.version.clone(), folder })
 }
 
 /// Builds the package's `cdylib`, and returns where Cargo put it.

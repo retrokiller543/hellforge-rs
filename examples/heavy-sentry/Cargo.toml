@@ -7,7 +7,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [package.metadata.hellforge]
-id = "retrokiller543.heavy-sentry"
+author = "retrokiller543"
 name = "A/MG-101 Heavy Sentry (Rust)"
 sdk = 7
 

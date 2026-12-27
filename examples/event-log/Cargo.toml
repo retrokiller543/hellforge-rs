@@ -7,7 +7,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [package.metadata.hellforge]
-id = "retrokiller543.event-log"
+author = "retrokiller543"
 name = "Event Log (Rust)"
 gameplay = false
 sdk = 16

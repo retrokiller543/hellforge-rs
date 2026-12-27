@@ -340,34 +340,49 @@ only `log`, use `default-features = false, features = ["log"]`.
 
 ```sh
 cargo install --git https://github.com/retrokiller543/hellforge-rs cargo-hellforge
-cargo hellforge new yourname.my-mod
+cargo hellforge new my-mod --author yourname
 cd my-mod
 cargo hellforge install
 ```
 
 | Command | What it does |
 |---|---|
-| `cargo hellforge new <id>` | makes a mod that builds, in a new folder |
+| `cargo hellforge new <package> --author <yourname>` | makes a mod that builds, in a new folder |
 | `cargo hellforge build` | builds `target/hellforge/<package>`, a folder that HellForge loads |
 | `cargo hellforge install` | builds it and puts it in HellForge's `mods` folder, in place of the last build |
 | `cargo hellforge package` | builds it and makes `target/hellforge/<package>-<version>.zip`, to share |
+| `cargo hellforge completions <shell>` | prints the completions for a shell |
 
 In a workspace, `--package` picks the mod. `install` finds HellForge in `Documents\HellForge`. For another folder, use `--to` or set
 `HELLFORGE_DIR`. It deletes the last build's folder, with whatever the mod wrote into it.
+
+To have the shell complete all that:
+
+| Shell | What to do |
+|---|---|
+| PowerShell | add `cargo hellforge completions powershell \| Out-String \| Invoke-Expression` to the file that `$PROFILE` names |
+| Bash | run `cargo hellforge completions bash > ~/.local/share/bash-completion/completions/cargo-hellforge` |
+| Zsh | run `cargo hellforge completions zsh > ~/.zfunc/_cargo-hellforge`, with `~/.zfunc` in `fpath` |
+| Fish | run `cargo hellforge completions fish > ~/.config/fish/conf.d/cargo-hellforge.fish` |
+
+Bash and Zsh need Cargo's own completions too (`rustup completions bash cargo`), and Bash needs bash-completion 2.12 or later.
+PowerShell has one completer for each command, so this one takes the place of another for `cargo`.
+Fish also offers the options of Cargo's own command of the same name.
 
 HellForge's manifest is made of the mod's `Cargo.toml`: the version and description are the package's, and the rest is in a table
 of its own.
 
 ```toml
 [package.metadata.hellforge]
-id = "yourname.my-mod"
+author = "yourname"
 name = "My Mod"
 ```
 
-Only `id` is needed. The other settings are HellForge's own:
+Only `author` is needed: the mod's id is that and the package's name, `yourname.my-mod`. The other settings are HellForge's own:
 
 | Setting | What it is | Without it |
 |---|---|---|
+| `id` | the whole id, in place of `author`, for a mod whose package has another name | made of `author` |
 | `name` | the name that players see | the package's, as a title |
 | `gameplay` | whether friends need the mod too | `true` |
 | `sdk` | the oldest SDK version that the mod works with | the one these bindings are for |

@@ -7,7 +7,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [package.metadata.hellforge]
-id = "retrokiller543.after-action"
+author = "retrokiller543"
 name = "After Action (Rust)"
 gameplay = false
 sdk = 19
