@@ -84,9 +84,56 @@
 //!
 //! # What can be provided
 //!
-//! What [`Mod::find`] finds by its name: projectiles, damage types, explosions, beams, arcs, stratagems, entities and weapons. The
-//! ids that can are [`ProvidedId`]s. A resource, such as a texture, has its full name in every mod, so a
-//! [`Resource`](crate::content::Resource) with that name needs none of this.
+//! What has a [`ProvidedId`]:
+//!
+//! - Projectiles, damage types, explosions, beams, arcs, stratagems, entities and weapons, which [`Mod::find`] finds.
+//! - Attachments, paints and skins. HellForge makes their ids of their names and has no way to look one up, so for a name that the
+//!   other mod does not have there is an id too, and no error.
+//!
+//! The enemies in a [`Group`](crate::content::Group) of another mod are there for this one's squads, and this one's enemies can join
+//! it: both mods have the group from [`Group::of`](crate::content::Group::of).
+//!
+//! A resource, such as a texture, has its full name in every mod, so a [`Resource`](crate::content::Resource) with that name needs
+//! none of this.
+//!
+//! # Definitions in the library
+//!
+//! For the rest, the library has the definition, and each mod adds it for itself with [`own`](crate::content::own). That needs no
+//! other mod, and no order. HellForge puts the id of the mod that adds it before a short name, so the mods do not get in each other's
+//! way.
+//!
+//! - A [heading](crate::content::HeadingDef) for stratagems is one for all the mods when its name is a full one, with an id in it.
+//!   Its title and order must be the same in each, as they are when all are built with the same version of the library.
+//! - An [ability](crate::content::AbilityDef) or a [countdown](crate::content::CountdownDef) has only a number, so each mod has one
+//!   of its own.
+//! - An [attachment](crate::content::AttachmentDef) is added after its weapons, so the mod with the weapon has to add it.
+//!
+//! ```
+//! // In the library:
+//! use hellforge::define;
+//!
+//! define! {
+//!     /// The heading of every arsenal mod's stratagems.
+//!     pub Support: Heading {
+//!         name: "yourname.arsenal:support",
+//!         title: "Arsenal",
+//!     }
+//! }
+//!
+//! // In each mod, with `arsenal::Support`:
+//! # use hellforge::vanilla::{sentry, stratagem};
+//! define! {
+//!     HeavySentry: Sentry(sentry::AMG43_MACHINE_GUN) {}
+//!
+//!     #[register]
+//!     CallHeavySentry: SentryStratagem(stratagem::AMG43_MACHINE_GUN_SENTRY) {
+//!         name: "heavy_sentry",
+//!         heading: own(Support),
+//!         sentry: own(HeavySentry),
+//!     }
+//! }
+//! # fn main() {}
+//! ```
 //!
 //! In the repository, `examples/arsenal` is such a library, `examples/arsenal-core` the mod that adds what it names, and
 //! `examples/arsenal-sentry` one that uses it.
@@ -94,8 +141,9 @@
 use std::any::TypeId;
 use std::marker::PhantomData;
 
+use crate::content::resource::hash;
 use crate::id::*;
-use crate::session::{ModKind, Named};
+use crate::session::ModKind;
 use crate::{Context, Error, Init, Mod};
 
 /// Another mod, whose content this one uses.
@@ -157,7 +205,7 @@ impl<Id> Provided<Id> {
     }
 }
 
-impl<Id: ProvidedId<Found = ResourceId>> Provided<Id> {
+impl<Id: ProvidedId + Into<ResourceId>> Provided<Id> {
     /// The same as any entity, for what takes no [`SentryId`] or the like.
     pub const fn entity(self) -> Provided<ResourceId> {
         Provided { by: self.by, name: self.name, id: PhantomData }
@@ -170,48 +218,76 @@ mod sealed {
 
 /// An id of something that a mod can [provide](self) for others.
 #[diagnostic::on_unimplemented(
-    message = "HellForge cannot find a `{Self}` by its name, so no mod can provide it",
+    message = "HellForge has no `{Self}` for a name, so no mod can provide it",
     label = "not an id such as `ProjectileId` or `SentryId`"
 )]
 pub trait ProvidedId: sealed::Sealed + Copy + 'static {
-    /// What HellForge finds.
-    #[doc(hidden)]
-    type Found: Named;
     /// What it is, in words.
     #[doc(hidden)]
     const WHAT: &'static str;
+    /// Whether the id is made of the name, and says nothing of whether there is such a thing.
     #[doc(hidden)]
-    fn from_named(found: Self::Found) -> Self;
+    const OF_NAME: bool = false;
+    #[doc(hidden)]
+    fn find(hf: &Mod<impl Context>, name: &str) -> Result<Option<Self>, Error>;
 }
 
-macro_rules! provided_ids {
-    ($($id:ident: $found:ident, $what:literal, $new:expr;)*) => {$(
+macro_rules! found_ids {
+    ($($id:ident $what:literal;)*) => {$(
         impl sealed::Sealed for $id {}
         impl ProvidedId for $id {
-            type Found = $found;
             const WHAT: &'static str = $what;
 
-            fn from_named(found: $found) -> Self {
-                $new(found)
+            fn find(hf: &Mod<impl Context>, name: &str) -> Result<Option<Self>, Error> {
+                hf.find(name)
             }
         }
     )*};
 }
-provided_ids! {
-    ItemId: ItemId, "weapon", |id| id;
-    ProjectileId: ProjectileId, "projectile", |id| id;
-    DamageId: DamageId, "damage type", |id| id;
-    ExplosionId: ExplosionId, "explosion", |id| id;
-    BeamId: BeamId, "beam", |id| id;
-    ArcId: ArcId, "arc", |id| id;
-    StratagemId: StratagemId, "stratagem", |id| id;
-    ResourceId: ResourceId, "entity", |id| id;
-    SentryId: ResourceId, "entity", |id: ResourceId| SentryId::new(id.get());
-    PelicanId: ResourceId, "entity", |id: ResourceId| PelicanId::new(id.get());
-    PelicanTurretId: ResourceId, "entity", |id: ResourceId| PelicanTurretId::new(id.get());
-    SiloId: ResourceId, "entity", |id: ResourceId| SiloId::new(id.get());
-    SiloMissileId: ResourceId, "entity", |id: ResourceId| SiloMissileId::new(id.get());
-    SiloRemoteId: ResourceId, "entity", |id: ResourceId| SiloRemoteId::new(id.get());
+found_ids! {
+    ItemId "weapon";
+    ProjectileId "projectile";
+    DamageId "damage type";
+    ExplosionId "explosion";
+    BeamId "beam";
+    ArcId "arc";
+    StratagemId "stratagem";
+    ResourceId "entity";
+}
+
+/// Those that are the [`ResourceId`] of an entity of some kind.
+macro_rules! entity_ids {
+    ($($id:ident)*) => {$(
+        impl sealed::Sealed for $id {}
+        impl ProvidedId for $id {
+            const WHAT: &'static str = "entity";
+
+            fn find(hf: &Mod<impl Context>, name: &str) -> Result<Option<Self>, Error> {
+                Ok(hf.find(name)?.map(|id: ResourceId| Self::new(id.get())))
+            }
+        }
+    )*};
+}
+entity_ids!(SentryId PelicanId PelicanTurretId SiloId SiloMissileId SiloRemoteId);
+
+/// Those that `find` does not know, but HellForge makes of the name: the upper half of its hash.
+macro_rules! ids_of_names {
+    ($($id:ident $what:literal;)*) => {$(
+        impl sealed::Sealed for $id {}
+        impl ProvidedId for $id {
+            const WHAT: &'static str = $what;
+            const OF_NAME: bool = true;
+
+            fn find(_: &Mod<impl Context>, name: &str) -> Result<Option<Self>, Error> {
+                Ok(Some(Self((hash(name) >> 32) as u32)))
+            }
+        }
+    )*};
+}
+ids_of_names! {
+    AttachmentId "attachment";
+    PaintId "paint";
+    SkinId "skin";
 }
 
 /// Why a mod cannot use [another](OtherMod), in [`Error::Needs`].
@@ -275,12 +351,20 @@ impl<C: Context> Mod<C> {
     /// that kind and name. A mod that can do without the other handles it in its init function. One that cannot calls
     /// [`needs`](Self::needs) first.
     ///
-    /// Needs mod SDK 6.
+    /// Nothing tells whether the other mod has an attachment, a paint or a skin of that name.
+    ///
+    /// Needs mod SDK 6, and 10 for those three.
     pub fn provided<Id: ProvidedId>(&self, content: Provided<Id>) -> Result<Id, Error> {
-        if let Some(found) = self.find(&content.full_name())? {
-            return Ok(Id::from_named(found));
-        }
         let Provided { by: other, name, id: _ } = content;
+        // An id made of a name is there without the mod.
+        if Id::OF_NAME
+            && let Some(reason) = self.problem_with(other)?
+        {
+            return Err(Error::Needs { other, reason });
+        }
+        if let Some(id) = Id::find(self, &content.full_name())? {
+            return Ok(id);
+        }
         // An older HellForge does not list the mods.
         Err(match self.problem_with(other) {
             Ok(Some(reason)) => Error::Needs { other, reason },

@@ -16,6 +16,7 @@ define! {
         title: "Slug Sentry",
         code: [Down, Up, Right, Right, Left, Left],
         loads_item: item::MG206_HEAVY_MACHINE_GUN, // it has the slug's effects and sounds
+        heading: own(arsenal::Support),
         sentry: own(SlugSentry),
     }
 }

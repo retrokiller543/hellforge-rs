@@ -153,6 +153,25 @@ fn an_id_has_the_type_it_is_provided_with() {
 }
 
 #[test]
+fn ids_made_of_names_are_those_that_hellforge_logs() {
+    // As in tests/loader/expected/tiger-stripe.log.
+    const TIGER: OtherMod = OtherMod::new("retrokiller543.tiger-stripe", "Tiger Stripe");
+    load(&[(c"retrokiller543.tiger-stripe", sys::HF_MOD_CODE, true)], |hf| {
+        // SAFETY: the stand-in has no threads or updates. After init, the order of the ids does not matter.
+        let game: Mod<Game> = unsafe { hf.assume_context() };
+        assert_eq!(game.provided(TIGER.provides("Tiger")), Ok(PaintId(0xcfdb_f94b)));
+        assert_eq!(game.provided(TIGER.provides("TigerPelican")), Ok(SkinId(0xd79c_25af)));
+        assert_eq!(game.provided(TIGER.provides("retrokiller543.tiger-stripe:Tiger")), Ok(AttachmentId(0xcfdb_f94b)));
+        Ok(())
+    });
+    load(&[], |hf| {
+        let missing = Error::Needs { other: TIGER, reason: NeedsReason::NotThere };
+        assert_eq!(hf.provided(TIGER.provides::<PaintId>("Tiger")), Err(missing));
+        Ok(())
+    });
+}
+
+#[test]
 fn what_the_other_mod_lacks_is_named() {
     let code = load(LOADED, |hf| {
         assert_eq!(hf.provided(LOST), Err(Error::NotProvided { other: CORE, what: "damage type", name: "lost" }));

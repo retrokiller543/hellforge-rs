@@ -16,6 +16,7 @@ use super::resource::{UNIT_NAME, check_name};
 use super::values::Package;
 use crate::id::*;
 use crate::module::api_fn;
+use crate::provided::OtherMod;
 use crate::{Error, Init, Mod};
 
 /// The factions whose enemies something is among: `Factions::TERMINIDS`, or several with [`and`](Self::and).
@@ -41,11 +42,22 @@ const GROUP_NAME: usize = 96;
 
 /// The enemies that the game draws from when a squad asks for one of them, by weight.
 ///
-/// The game's own are constants here, with what is in them. A mod's own is [`Group::own`].
+/// The game's own are constants here, with what is in them. A mod's own is [`Group::own`], and one that several mods share
+/// [`Group::of`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Group {
     name: &'static str,
-    own: bool,
+    by: GroupBy,
+}
+
+/// Whose group it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum GroupBy {
+    Game,
+    /// The mod that uses it.
+    Own,
+    /// The mod with this id.
+    Mod(&'static str),
 }
 
 impl Group {
@@ -55,26 +67,51 @@ impl Group {
     ///
     /// When the name is empty, 96 bytes or longer, or has a NUL. In a `const`, that is a compile error.
     pub const fn own(name: &'static str) -> Self {
-        Self::new(name, true)
+        Self::new(name, GroupBy::Own)
     }
 
     /// One of the game's that has no constant here, by the game's own name for it.
     ///
     /// Nothing checks that there is one. Panics as [`own`](Self::own) does.
     pub const fn vanilla(name: &'static str) -> Self {
-        Self::new(name, false)
+        Self::new(name, GroupBy::Game)
     }
 
-    const fn new(name: &'static str, own: bool) -> Self {
+    /// A group that several mods share, named after one of them. Each has it from the same constant, that mod too:
+    ///
+    /// ```
+    /// use hellforge::content::Group;
+    /// use hellforge::provided::OtherMod;
+    ///
+    /// const CORE: OtherMod = OtherMod::new("yourname.arsenal-core", "Arsenal: Core");
+    /// const BRUTES: Group = Group::of(CORE, "brutes");
+    /// ```
+    ///
+    /// The game sends no squad whose group has no enemies, and HellForge says so only in the log. A mod that has none of its own
+    /// in it [needs](Mod::needs) the one that does. The order of the two does not matter for the group.
+    ///
+    /// Panics as [`own`](Self::own) does, for the mod's id and the name together.
+    pub const fn of(other: OtherMod, name: &'static str) -> Self {
+        if name.len() + other.id().len() + 1 >= GROUP_NAME {
+            panic!("{}", InvalidReason::NameTooLong.text());
+        }
+        Self::new(name, GroupBy::Mod(other.id()))
+    }
+
+    const fn new(name: &'static str, by: GroupBy) -> Self {
         if let Err(reason) = check_name(name, GROUP_NAME) {
             panic!("{}", reason.text());
         }
-        Self { name, own }
+        Self { name, by }
     }
 
     /// HellForge does not put the mod's id before a group's name, as it does for other names.
     fn to_raw(self, hf: &Mod<Init>) -> Result<CString, Error> {
-        if self.own { own_name(hf, self.name, GROUP_NAME) } else { Ok(c_text(self.name)) }
+        match self.by {
+            GroupBy::Game => Ok(c_text(self.name)),
+            GroupBy::Own => own_name(hf, self.name, GROUP_NAME),
+            GroupBy::Mod(id) => Ok(c_text(&format!("{id}:{}", self.name))),
+        }
     }
 }
 

@@ -302,7 +302,11 @@ fn init(hf: &Mod<Init>) -> Result {
 ```
 
 HellForge sets mods up in the order of their ids, so the core mod's id must come before those of the others. `needs` fails when it does
-not. `examples/arsenal-sentry` uses what `examples/arsenal-core` adds. The docs of `hellforge::provided` have the rest.
+not.
+
+Paints, skins and attachments can be `Provided` too, and mods share a spawn group with `Group::of(CORE, "brutes")`. A stratagem heading,
+an ability or a countdown has its definition in the library, and each mod adds it with `own`. `examples/arsenal-sentry` uses what
+`examples/arsenal-core` adds. The docs of `hellforge::provided` have the rest.
 
 ## Co-op
 
