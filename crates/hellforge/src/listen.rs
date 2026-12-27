@@ -32,7 +32,7 @@ impl<C: Context, F> Listener<C, F> {
         register: impl FnOnce(*mut c_void) -> Result<(), Error>,
     ) -> Result<(), Error> {
         // SAFETY: the caller's promise. Elsewhere it is only stored.
-        let hf = unsafe { hf.for_listener() };
+        let hf = unsafe { hf.assume_context() };
         let listener = Self { hf, name, stopped: AtomicBool::new(false), call };
         let user = Box::into_raw(Box::new(listener));
         register(user.cast()).inspect_err(|_| {
