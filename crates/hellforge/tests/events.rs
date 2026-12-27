@@ -6,7 +6,7 @@ use std::mem::{self, MaybeUninit, offset_of};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use hellforge::event::{DamageKind, GameState, Selection, Stat};
+use hellforge::event::{DamageKind, GameState, Selection, Stat, StatGrowth, stat};
 use hellforge::id::{EntityId, NetworkId, PeerId, ResourceId};
 use hellforge::sys::{self, HfApi, HfEvent, HfEventInfo, HfMod};
 use hellforge::{__private::run, Error, Init, Mod, Result};
@@ -203,12 +203,17 @@ fn every_game_event_is_read_from_its_own_struct() {
             assert_eq!((e.peer, e.is_local), (Some(PeerId(8)), true));
             hf.log("heal");
         })?;
-        hf.on_stat(|hf, e| {
+        hf.on_stat(|hf, e: &StatGrowth<Stat>| {
             assert_eq!((e.stat, e.added, e.total, e.unattributed), (Stat::Kills, 3, 10, 1));
             assert_eq!(e.player, EntityId(1));
             assert_eq!(e.sources.iter().map(|s| (s.resource, s.added)).collect::<Vec<_>>(), [(ResourceId::new(7), 2)]);
             hf.log("stat");
         })?;
+        hf.on_stat(|hf, e: &StatGrowth<stat::Kills>| {
+            assert_eq!((e.stat, e.added, e.sources.len()), (stat::Kills, 3, 1));
+            hf.log("kills");
+        })?;
+        hf.on_stat(|hf, _: &StatGrowth<stat::Shots>| hf.log("shots"))?; // none in this test
         hf.on_weapon(|hf, e| {
             assert_eq!((e.now.helldiver, e.now.entity), (Some(EntityId(1)), Some(EntityId(2))));
             assert_eq!((e.now.resource, e.now.selection), (Some(ResourceId::new(7)), Some(Selection::Support)));
@@ -271,6 +276,7 @@ fn every_game_event_is_read_from_its_own_struct() {
         "spawn",
         "heal",
         "stat",
+        "kills",
         "weapon",
         "explosion",
         "bughole",

@@ -4,7 +4,7 @@
 //! theirs to the host in a message, and the host keeps the sum in a row of the mod's table.
 
 use hellforge::coop::{Message, Row, To};
-use hellforge::event::{MissionStart, Stat, StatGrowth};
+use hellforge::event::{MissionStart, StatGrowth, stat};
 use hellforge::id::PeerId;
 use hellforge::{Game, Init, Mod, Result, Session, on, tracing};
 use serde::{Deserialize, Serialize};
@@ -48,8 +48,8 @@ fn started(hf: &Mod<Game>, _: &MissionStart) -> Result {
 }
 
 #[on(stat)]
-fn killed(hf: &Mod<Game>, growth: &StatGrowth) -> Result {
-    let (Stat::Kills, Ok(kills)) = (growth.stat, growth.added.try_into()) else { return Ok(()) };
+fn killed(hf: &Mod<Game>, growth: &StatGrowth<stat::Kills>) -> Result {
+    let Ok(kills) = growth.added.try_into() else { return Ok(()) };
     if keeps_score(hf)? {
         add(hf, kills)?;
     } else {
