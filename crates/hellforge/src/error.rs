@@ -1,3 +1,4 @@
+use crate::content::InvalidReason;
 use crate::coop::UnsendableReason;
 use crate::module::api_fn;
 use crate::{Context, Mod};
@@ -31,7 +32,7 @@ pub enum Error {
         /// The content's name.
         content: String,
         /// What is wrong.
-        reason: &'static str,
+        reason: InvalidReason,
     },
     /// A value cannot go to the other machines of a co-op lobby.
     #[error("a {value} cannot be sent: {reason}")]

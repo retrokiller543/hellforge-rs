@@ -8,6 +8,7 @@ use std::time::Duration;
 use hellforge_sys as sys;
 
 pub(super) use super::enemies::{enemy, enemy_squad, enemy_swap};
+use super::reason::InvalidReason;
 use super::resource::{UNIT_NAME, check_name};
 use super::values::{Burst, Component, Direction, EditorEntity, Mount, Orbit, Package, Part, Payload, Traits, Uses};
 use super::{
@@ -111,11 +112,11 @@ fn pointer(text: &Option<CString>) -> *const c_char {
     text.as_deref().map_or(ptr::null(), CStr::as_ptr)
 }
 
-pub(super) fn valid(content: &str, check: Result<(), &'static str>) -> Result<(), Error> {
+pub(super) fn valid(content: &str, check: Result<(), InvalidReason>) -> Result<(), Error> {
     check.map_err(|reason| Error::Invalid { content: content.to_owned(), reason })
 }
 
-pub(super) const fn check_name_of(name: Option<&str>, buffer: usize) -> Result<(), &'static str> {
+pub(super) const fn check_name_of(name: Option<&str>, buffer: usize) -> Result<(), InvalidReason> {
     match name {
         Some(name) => check_name(name, buffer),
         None => Ok(()),
@@ -127,77 +128,77 @@ pub(super) const fn check_text(
     name: Option<&str>,
     designation: Option<&str>,
     description: Option<&str>,
-) -> Result<(), &'static str> {
+) -> Result<(), InvalidReason> {
     if name.is_none() && (designation.is_some() || description.is_some()) {
-        return Err("HellForge takes a designation or description only with a name");
+        return Err(InvalidReason::TextWithoutName);
     }
     check_name_of(name, UNIT_NAME)
 }
 
 /// A size in metres: HellForge takes 0 for the base's.
-pub(super) const fn check_size(size: Option<f32>) -> Result<(), &'static str> {
+pub(super) const fn check_size(size: Option<f32>) -> Result<(), InvalidReason> {
     match size {
-        Some(size) if !(size > 0.0 && size.is_finite()) => Err("a size is above 0: leave it out to keep the base's"),
+        Some(size) if !(size > 0.0 && size.is_finite()) => Err(InvalidReason::Size),
         _ => Ok(()),
     }
 }
 
 /// Where a damage type's numbers come from.
-pub(super) const fn check_scale(base: bool, scale: Option<f32>, damage: bool) -> Result<(), &'static str> {
+pub(super) const fn check_scale(base: bool, scale: Option<f32>, damage: bool) -> Result<(), InvalidReason> {
     match scale {
-        _ if !base && !damage => Err("a damage type needs a base or its standard damage"),
-        Some(_) if !base => Err("the scale multiplies a base's damage, and there is no base"),
-        Some(scale) if !(scale > 0.0 && scale <= 1000.0) => Err("the scale is above 0 and at most 1000"),
+        _ if !base && !damage => Err(InvalidReason::DamageWithoutBase),
+        Some(_) if !base => Err(InvalidReason::ScaleWithoutBase),
+        Some(scale) if !(scale > 0.0 && scale <= 1000.0) => Err(InvalidReason::Scale),
         _ => Ok(()),
     }
 }
 
 /// Whether the game sees every status effect. A base can have some in the slots that are not set.
-pub(super) const fn check_status(base: bool, [first, second, third, fourth]: [bool; 4]) -> Result<(), &'static str> {
+pub(super) const fn check_status(base: bool, [first, second, third, fourth]: [bool; 4]) -> Result<(), InvalidReason> {
     if !base && (second && !first || third && !second || fourth && !third) {
-        return Err("the game stops at the first empty status effect: fill them from the first");
+        return Err(InvalidReason::StatusGap);
     }
     Ok(())
 }
 
 /// What players see. HellForge has a buffer for it in capitals.
-pub(super) const fn check_title(title: Option<&str>) -> Result<(), &'static str> {
+pub(super) const fn check_title(title: Option<&str>) -> Result<(), InvalidReason> {
     match title {
-        Some(title) if title.is_empty() => Err("the title is empty"),
-        Some(title) if title.len() >= UNIT_NAME => Err("the title is too long for HellForge"),
+        Some(title) if title.is_empty() => Err(InvalidReason::TitleEmpty),
+        Some(title) if title.len() >= UNIT_NAME => Err(InvalidReason::TitleTooLong),
         _ => Ok(()),
     }
 }
 
-pub(super) const fn check_model(unit: bool, model_from: bool) -> Result<(), &'static str> {
-    if unit && model_from { Err("a model is the mod's own or another entity's, not both") } else { Ok(()) }
+pub(super) const fn check_model(unit: bool, model_from: bool) -> Result<(), InvalidReason> {
+    if unit && model_from { Err(InvalidReason::TwoModels) } else { Ok(()) }
 }
 
-pub(super) const fn check_mounts(mounts: Option<&[Mount]>) -> Result<(), &'static str> {
+pub(super) const fn check_mounts(mounts: Option<&[Mount]>) -> Result<(), InvalidReason> {
     let Some(mounts) = mounts else { return Ok(()) };
     let mut i = 0;
     while i < mounts.len() {
         if mounts[i].slot > 4 {
-            return Err("an entity has the mount slots 0 to 4");
+            return Err(InvalidReason::MountSlot);
         }
         i += 1;
     }
     Ok(())
 }
 
-pub(super) const fn check_parts(parts: Option<&[Part]>, base: bool) -> Result<(), &'static str> {
+pub(super) const fn check_parts(parts: Option<&[Part]>, base: bool) -> Result<(), InvalidReason> {
     let Some(parts) = parts else {
-        return if base { Ok(()) } else { Err("an entity without a base needs parts") };
+        return if base { Ok(()) } else { Err(InvalidReason::NoBaseOrParts) };
     };
     if parts.is_empty() || parts.len() > 128 {
-        return Err("an entity has 1 to 128 parts");
+        return Err(InvalidReason::PartCount);
     }
     let mut i = 0;
     while i < parts.len() {
         let mut j = 0;
         while j < i {
             if same_component(parts[i].component, parts[j].component) {
-                return Err("two parts are the same component");
+                return Err(InvalidReason::PartTwice);
             }
             j += 1;
         }
@@ -221,18 +222,14 @@ const fn same_component(one: Component, other: Component) -> bool {
     }
 }
 
-const PROJECTILE_TWICE: &str = "the projectile is set twice: by itself and in the fields";
-
 pub(super) const fn check_gun(
     projectile: bool,
     fire_rate: bool,
     gun: Option<settings::ProjectileWeapon>,
-) -> Result<(), &'static str> {
+) -> Result<(), InvalidReason> {
     match gun {
-        Some(gun) if projectile && gun.projectile.is_some() => Err(PROJECTILE_TWICE),
-        Some(gun) if fire_rate && gun.fire_rate[DEFAULT_RATE].is_some() => {
-            Err("the fire rate is set twice: by itself and in the gun's fields")
-        }
+        Some(gun) if projectile && gun.projectile.is_some() => Err(InvalidReason::ProjectileTwice),
+        Some(gun) if fire_rate && gun.fire_rate[DEFAULT_RATE].is_some() => Err(InvalidReason::FireRateTwice),
         _ => Ok(()),
     }
 }
@@ -248,15 +245,15 @@ pub(super) enum Fires {
 }
 
 /// A weapon's kind says which of these it can have: a projectile, a beam, an arc and a spray's damage.
-pub(super) const fn check_weapon(fires: Fires, [projectile, beam, arc, spray]: [bool; 4]) -> Result<(), &'static str> {
+pub(super) const fn check_weapon(fires: Fires, [projectile, beam, arc, spray]: [bool; 4]) -> Result<(), InvalidReason> {
     if projectile && !matches!(fires, Fires::Projectile) {
-        Err("only a weapon of `kind::Gun` or `kind::Any` can have a projectile")
+        Err(InvalidReason::ProjectileOfOtherKind)
     } else if beam && !matches!(fires, Fires::Beam) {
-        Err("only a weapon of `kind::Beam` or `kind::Any` can have a beam")
+        Err(InvalidReason::BeamOfOtherKind)
     } else if arc && !matches!(fires, Fires::Arc) {
-        Err("only a weapon of `kind::Arc` or `kind::Any` can have an arc")
+        Err(InvalidReason::ArcOfOtherKind)
     } else if spray && !matches!(fires, Fires::Spray) {
-        Err("only a weapon of `kind::Spray` or `kind::Any` can have a spray's damage")
+        Err(InvalidReason::SprayOfOtherKind)
     } else {
         Ok(())
     }
@@ -265,16 +262,14 @@ pub(super) const fn check_weapon(fires: Fires, [projectile, beam, arc, spray]: [
 pub(super) const fn check_capacity(
     rounds: bool,
     magazine: Option<settings::WeaponMagazine>,
-) -> Result<(), &'static str> {
+) -> Result<(), InvalidReason> {
     match magazine {
-        Some(magazine) if rounds && magazine.capacity.is_some() => {
-            Err("the magazine's rounds are set twice: by themselves and in its fields")
-        }
+        Some(magazine) if rounds && magazine.capacity.is_some() => Err(InvalidReason::MagazineTwice),
         _ => Ok(()),
     }
 }
 
-pub(super) const fn check_recoil(recoil: bool, handling: Option<settings::WeaponData>) -> Result<(), &'static str> {
+pub(super) const fn check_recoil(recoil: bool, handling: Option<settings::WeaponData>) -> Result<(), InvalidReason> {
     match handling {
         Some(handling)
             if recoil
@@ -283,17 +278,15 @@ pub(super) const fn check_recoil(recoil: bool, handling: Option<settings::Weapon
                     || handling.recoil_climb_horizontal.is_some()
                     || handling.recoil_climb_vertical.is_some()) =>
         {
-            Err("the recoil is set twice: by itself and in the handling's fields")
+            Err(InvalidReason::RecoilTwice)
         }
         _ => Ok(()),
     }
 }
 
-pub(super) const fn check_spray(damage: bool, spray: Option<settings::SprayWeapon>) -> Result<(), &'static str> {
+pub(super) const fn check_spray(damage: bool, spray: Option<settings::SprayWeapon>) -> Result<(), InvalidReason> {
     match spray {
-        Some(spray) if damage && spray.damage.is_some() => {
-            Err("the spray's damage is set twice: by itself and in the spray's fields")
-        }
+        Some(spray) if damage && spray.damage.is_some() => Err(InvalidReason::SprayDamageTwice),
         _ => Ok(()),
     }
 }
@@ -302,10 +295,10 @@ pub(super) const fn check_count(
     starting: bool,
     capacity: bool,
     throwing: Option<settings::Throwable>,
-) -> Result<(), &'static str> {
+) -> Result<(), InvalidReason> {
     match throwing {
         Some(throwing) if starting && throwing.starting_count.is_some() || capacity && throwing.max_count.is_some() => {
-            Err("how many there are is set twice: by itself and in the throwing's fields")
+            Err(InvalidReason::CountTwice)
         }
         _ => Ok(()),
     }
@@ -316,7 +309,7 @@ pub(super) const fn check_magazine(
     projectile: bool,
     rounds: Option<u32>,
     magazine: Option<settings::WeaponMagazine>,
-) -> Result<(), &'static str> {
+) -> Result<(), InvalidReason> {
     if let Err(reason) = check_capacity(rounds.is_some(), magazine) {
         return Err(reason);
     }
@@ -324,31 +317,29 @@ pub(super) const fn check_magazine(
         let mut i = 0;
         while projectile && i < magazine.pattern.len() {
             if magazine.first_projectile.is_some() || magazine.pattern[i].is_some() {
-                return Err(PROJECTILE_TWICE);
+                return Err(InvalidReason::ProjectileTwice);
             }
             i += 1;
         }
     }
     match rounds {
         Some(1..=2047) | None => Ok(()),
-        Some(_) => Err("a turret's magazine has 1 to 2047 rounds"),
+        Some(_) => Err(InvalidReason::TurretMagazine),
     }
 }
 
-pub(super) const fn check_spread(spread: bool, handling: Option<settings::WeaponData>) -> Result<(), &'static str> {
+pub(super) const fn check_spread(spread: bool, handling: Option<settings::WeaponData>) -> Result<(), InvalidReason> {
     match handling {
         Some(handling) if spread && (handling.horizontal_spread.is_some() || handling.vertical_spread.is_some()) => {
-            Err("the spread is set twice: by itself and in the handling's fields")
+            Err(InvalidReason::SpreadTwice)
         }
         _ => Ok(()),
     }
 }
 
-pub(super) const fn check_health(health: bool, fields: Option<settings::Health>) -> Result<(), &'static str> {
+pub(super) const fn check_health(health: bool, fields: Option<settings::Health>) -> Result<(), InvalidReason> {
     match fields {
-        Some(fields) if health && fields.health.is_some() => {
-            Err("the health is set twice: by itself and in the health's fields")
-        }
+        Some(fields) if health && fields.health.is_some() => Err(InvalidReason::HealthTwice),
         _ => Ok(()),
     }
 }
@@ -362,28 +353,26 @@ pub(super) const fn check_flight(
     hold: Option<Duration>,
     orbit: Option<Orbit>,
     face_target: Option<bool>,
-) -> Result<(), &'static str> {
+) -> Result<(), InvalidReason> {
     if let Some(orbit) = orbit
         && !(orbit.radius > 0.0 && orbit.radius <= 200.0 && orbit.height > 0.0 && orbit.height <= 200.0)
     {
-        return Err("an orbit's radius and height are above 0 and at most 200 metres");
+        return Err(InvalidReason::PelicanOrbit);
     }
     match hold {
-        Some(hold) if !positive_up_to(hold, 600) => Err("a Pelican holds for more than 0 and at most 600 seconds"),
-        None if orbit.is_some() || matches!(face_target, Some(true)) => {
-            Err("a Pelican only orbits or turns to a target while it holds: set how long")
-        }
+        Some(hold) if !positive_up_to(hold, 600) => Err(InvalidReason::PelicanHold),
+        None if orbit.is_some() || matches!(face_target, Some(true)) => Err(InvalidReason::PelicanWithoutHold),
         _ => Ok(()),
     }
 }
 
 /// The turret is the entity in the first mount slot.
-pub(super) const fn check_turret(turret: bool, mounts: Option<&[Mount]>) -> Result<(), &'static str> {
+pub(super) const fn check_turret(turret: bool, mounts: Option<&[Mount]>) -> Result<(), InvalidReason> {
     let Some(mounts) = mounts else { return Ok(()) };
     let mut i = 0;
     while i < mounts.len() {
         if turret && mounts[i].slot == PELICAN_TURRET {
-            return Err("the Pelican's turret is set twice: by itself and in mount slot 0");
+            return Err(InvalidReason::PelicanTurretTwice);
         }
         i += 1;
     }
@@ -394,36 +383,32 @@ pub(super) const fn check_burst(
     burst: Option<Burst>,
     reserve_rounds: Option<u32>,
     aim_height: Option<f32>,
-) -> Result<(), &'static str> {
+) -> Result<(), InvalidReason> {
     if let Some(Burst::For(time)) = burst
         && !positive_up_to(time, 60)
     {
-        return Err("a burst is above 0 and at most 60 seconds");
+        return Err(InvalidReason::TurretBurst);
     }
     if let Some(height) = aim_height
         && !(height > 0.0 && height <= 5.0)
     {
-        return Err("a turret aims above 0 and at most 5 metres over the feet");
+        return Err(InvalidReason::TurretAimHeight);
     }
     match reserve_rounds {
-        Some(100_001..) => Err("a turret has at most 100000 rounds in reserve"),
+        Some(100_001..) => Err(InvalidReason::TurretReserve),
         _ => Ok(()),
     }
 }
 
-pub(super) const fn check_hold(hold: Duration) -> Result<(), &'static str> {
-    if hold.as_nanos() <= Duration::from_secs(600).as_nanos() {
-        Ok(())
-    } else {
-        Err("it holds for at most 600 seconds")
-    }
+pub(super) const fn check_hold(hold: Duration) -> Result<(), InvalidReason> {
+    if hold.as_nanos() <= Duration::from_secs(600).as_nanos() { Ok(()) } else { Err(InvalidReason::Hold) }
 }
 
 /// HellForge takes 0 for none.
-pub(super) const fn check_ability(base: AbilityId) -> Result<(), &'static str> {
+pub(super) const fn check_ability(base: AbilityId) -> Result<(), InvalidReason> {
     match base {
         AbilityId(1..=2867) => Ok(()),
-        _ => Err("only one of the game's abilities can be held: 1 to 2867"),
+        _ => Err(InvalidReason::NotAnAbility),
     }
 }
 
@@ -431,12 +416,12 @@ pub(super) const fn check_blast(
     explosion: bool,
     impact: bool,
     explosive: Option<settings::Explosive>,
-) -> Result<(), &'static str> {
+) -> Result<(), InvalidReason> {
     match explosive {
         Some(explosive)
             if explosion && explosive.explosion.is_some() || impact && explosive.impact_explosion.is_some() =>
         {
-            Err("an explosion is set twice: by itself and in the explosive's fields")
+            Err(InvalidReason::ExplosionTwice)
         }
         _ => Ok(()),
     }
@@ -446,42 +431,40 @@ pub(super) const fn check_slots(
     missile: bool,
     remote: bool,
     rack: Option<settings::HellpodRack>,
-) -> Result<(), &'static str> {
+) -> Result<(), InvalidReason> {
     match rack {
         Some(rack) if missile && rack.slot0_item.is_some() || remote && rack.slot1_item.is_some() => {
-            Err("the silo's missile or remote is set twice: by itself and in the rack's fields")
+            Err(InvalidReason::SiloSlotTwice)
         }
         _ => Ok(()),
     }
 }
 
-pub(super) const fn check_code(code: Option<&[Direction]>) -> Result<(), &'static str> {
+pub(super) const fn check_code(code: Option<&[Direction]>) -> Result<(), InvalidReason> {
     match code {
-        Some(code) if code.is_empty() || code.len() > 9 => Err("a code has 1 to 9 directions"),
+        Some(code) if code.is_empty() || code.len() > 9 => Err(InvalidReason::CodeLength),
         _ => Ok(()),
     }
 }
 
 /// HellForge takes 0 for the base's.
-pub(super) const fn check_cooldown(cooldown: Option<Duration>) -> Result<(), &'static str> {
+pub(super) const fn check_cooldown(cooldown: Option<Duration>) -> Result<(), InvalidReason> {
     match cooldown {
-        Some(cooldown) if !positive_up_to(cooldown, 3600) => {
-            Err("a cooldown is above 0 and at most 3600 seconds: leave it out to keep the base's")
-        }
+        Some(cooldown) if !positive_up_to(cooldown, 3600) => Err(InvalidReason::Cooldown),
         _ => Ok(()),
     }
 }
 
 /// HellForge leaves out what is more, without a word.
-pub(super) const fn check_editor(entities: Option<&[EditorEntity]>) -> Result<(), &'static str> {
+pub(super) const fn check_editor(entities: Option<&[EditorEntity]>) -> Result<(), InvalidReason> {
     match entities {
-        Some(entities) if entities.len() > 8 => Err("the editor's page takes at most 8 entities"),
+        Some(entities) if entities.len() > 8 => Err(InvalidReason::EditorEntityCount),
         _ => Ok(()),
     }
 }
 
-pub(super) const fn check_payload(payload: bool) -> Result<(), &'static str> {
-    if payload { Err("the stratagem's kind has the payload: only one of `kind::Any` sets it") } else { Ok(()) }
+pub(super) const fn check_payload(payload: bool) -> Result<(), InvalidReason> {
+    if payload { Err(InvalidReason::PayloadOfOtherKind) } else { Ok(()) }
 }
 
 /// The id of what a setting uses, which is added first if it is the mod's own.
@@ -718,7 +701,7 @@ pub(super) fn weapon(hf: &Mod<Init>, weapon: &(impl Weapon + ?Sized)) -> Result<
 }
 
 /// What a definition has checked when it was built.
-fn check_kind(weapon: &(impl Weapon + ?Sized)) -> Result<(), &'static str> {
+fn check_kind(weapon: &(impl Weapon + ?Sized)) -> Result<(), InvalidReason> {
     let set = [
         weapon.projectile().is_some(),
         weapon.beam().is_some(),
@@ -1024,7 +1007,7 @@ pub(super) fn entity(hf: &Mod<Init>, entity: &(impl Entity + ?Sized)) -> Result<
 }
 
 /// What a definition has checked when it was built.
-fn check_entity(entity: &(impl Entity + ?Sized), kind: EntityView) -> Result<(), &'static str> {
+fn check_entity(entity: &(impl Entity + ?Sized), kind: EntityView) -> Result<(), InvalidReason> {
     match kind {
         EntityView::Any | EntityView::SiloRemote(_) => Ok(()),
         EntityView::Silo(silo) => check_slots(silo.missile().is_some(), silo.remote().is_some(), silo.rack()),

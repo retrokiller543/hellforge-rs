@@ -125,7 +125,7 @@ macro_rules! content {
 
             fn definition(&self) -> Option<TypeId> {
                 // What HellForge would refuse fails the build.
-                const { $(if let Err(reason) = $check { panic!("{}", reason) })* }
+                const { $(if let Err(reason) = $check { panic!("{}", reason.text()) })* }
                 Some(TypeId::of::<$T>())
             }
         }
@@ -645,7 +645,7 @@ macro_rules! kind_of {
         impl<$T: $kind_def> $KindOf<$T> for kind::$kind {
             fn of(content: &$T) -> $View<'_> {
                 // What HellForge would refuse, or what is set twice, fails the build.
-                const { $(if let Err(reason) = $check { panic!("{}", reason) })* }
+                const { $(if let Err(reason) = $check { panic!("{}", reason.text()) })* }
                 $View::$kind(content)
             }
         }

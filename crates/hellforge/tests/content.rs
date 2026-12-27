@@ -600,7 +600,7 @@ fn a_weapon_that_does_not_fit_its_kind_is_an_error() {
     let unit = || Resource::new("a/built");
     let calls = in_init(|hf| {
         let refused = |weapon: &dyn Weapon| match hf.add(weapon).unwrap_err() {
-            Error::Invalid { reason, .. } => reason,
+            Error::Invalid { reason, .. } => reason.text(),
             error => panic!("{error}"),
         };
         let gun = || GunBuilder::new(ItemId(1), unit());
@@ -718,7 +718,7 @@ fn damage_without_a_base_sets_every_field() {
 fn what_hellforge_would_change_without_a_word_is_an_error() {
     let calls = in_init(|hf| {
         let reason = |error| match error {
-            Error::Invalid { reason, .. } => reason,
+            Error::Invalid { reason, .. } => reason.text(),
             error => panic!("{error}"),
         };
         let damage = |builder: DamageBuilder| reason(hf.add(&builder).unwrap_err());
@@ -915,7 +915,7 @@ fn an_entity_that_carries_itself_is_an_error() {
     let calls = in_init(|hf| {
         for _ in 0..2 {
             let error = hf.add(&Outer).unwrap_err();
-            assert!(matches!(error, Error::Invalid { reason: "it uses itself", .. }), "{error}");
+            assert!(matches!(error, Error::Invalid { reason: InvalidReason::UsesItself, .. }), "{error}");
         }
     });
     assert_eq!(calls, [""; 0]);
@@ -1041,7 +1041,7 @@ fn pelicans_with_the_same_flight_share_a_behaviour() {
 fn pelicans_that_hellforge_would_change_are_errors() {
     let calls = in_init(|hf| {
         let reason = |error| match error {
-            Error::Invalid { reason, .. } => reason,
+            Error::Invalid { reason, .. } => reason.text(),
             error => panic!("{error}"),
         };
         let pelican = |builder: PelicanBuilder| reason(hf.add(&builder).unwrap_err());
@@ -1171,7 +1171,7 @@ fn builders_and_the_mods_own_types_can_be_sentries() {
 fn stratagems_and_entities_that_hellforge_would_change_are_errors() {
     let calls = in_init(|hf| {
         let reason = |error| match error {
-            Error::Invalid { reason, .. } => reason,
+            Error::Invalid { reason, .. } => reason.text(),
             error => panic!("{error}"),
         };
         let entity = |builder: EntityBuilder| reason(hf.add(&builder).unwrap_err());
@@ -1330,7 +1330,7 @@ fn silos_and_abilities_that_hellforge_would_refuse_are_errors() {
     let calls = in_init(|hf| {
         fn reason<Id: std::fmt::Debug>(hf: &Mod<Init>, content: &impl Content<Id>) -> &'static str {
             match hf.add(content).unwrap_err() {
-                Error::Invalid { reason, .. } => reason,
+                Error::Invalid { reason, .. } => reason.text(),
                 error => panic!("{error}"),
             }
         }
@@ -1487,7 +1487,7 @@ fn enemies_that_hellforge_would_change_are_errors() {
     let calls = in_init(|hf| {
         let refuse = |builder: EnemyBuilder, why: &str| {
             let error = hf.add(&builder).unwrap_err();
-            assert!(matches!(error, Error::Invalid { reason, .. } if reason.contains(why)), "{error}");
+            assert!(matches!(error, Error::Invalid { reason, .. } if reason.text().contains(why)), "{error}");
         };
         let new = || EnemyBuilder::new("it", ResourceId::new(1).into());
         let like = || new().like(ResourceId::new(2));
@@ -1548,7 +1548,7 @@ fn a_squad_has_groups_of_the_game_and_of_the_mod() {
         hf.add(&all).unwrap();
         let refuse = |builder: EnemySquadBuilder, why: &str| {
             let error = hf.add(&builder).unwrap_err();
-            assert!(matches!(error, Error::Invalid { reason, .. } if reason.contains(why)), "{error}");
+            assert!(matches!(error, Error::Invalid { reason, .. } if reason.text().contains(why)), "{error}");
         };
         let new = |count| {
             let members = Members::new([(Group::HUNTER, count), (Group::STALKER, 1)]);
@@ -1594,7 +1594,7 @@ fn an_enemy_spawns_in_place_of_another() {
         hf.add(&new("highest").levels(Levels::new(5..=10))).unwrap();
         let refuse = |builder: EnemySwapBuilder, why: &str| {
             let error = hf.add(&builder).unwrap_err();
-            assert!(matches!(error, Error::Invalid { reason, .. } if reason.contains(why)), "{error}");
+            assert!(matches!(error, Error::Invalid { reason, .. } if reason.text().contains(why)), "{error}");
         };
         refuse(EnemySwapBuilder::new("it", ResourceId::new(1).into(), ResourceId::new(1).into()), "two different");
         refuse(new("it").priority(1001), "priority");

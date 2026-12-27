@@ -201,6 +201,7 @@ mod add;
 mod enemies;
 mod family;
 mod kinds;
+mod reason;
 pub(crate) mod resource;
 mod values;
 
@@ -225,6 +226,7 @@ pub use kinds::{
     SprayWeaponDef, Stratagem, StratagemBuilder, StratagemBuilderOf, StratagemDef, Throwable, ThrowableBuilder,
     ThrowableDef, Weapon, WeaponBuilder, WeaponBuilderOf, WeaponDef,
 };
+pub use reason::InvalidReason;
 pub use resource::{Icon, Material, Other, Particles, Resource, SoundBank, Texture, Unit};
 pub use values::{
     Beacon, Burst, Category, Direction, EditorEntity, Mount, NoBase, Orbit, Package, Part, Payload, Traits, Uses,
@@ -438,7 +440,7 @@ impl Adding {
     fn start(key: Key, name: &str) -> Result<Self, Error> {
         ADDING.with_borrow_mut(|adding| {
             if adding.contains(&key) {
-                return Err(Error::Invalid { content: name.to_owned(), reason: "it uses itself" });
+                return Err(Error::Invalid { content: name.to_owned(), reason: InvalidReason::UsesItself });
             }
             adding.push(key);
             Ok(Self)

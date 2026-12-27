@@ -1,6 +1,7 @@
 use std::fmt;
 use std::marker::PhantomData;
 
+use super::reason::InvalidReason;
 use crate::Error;
 
 /// A model, in a [`Resource`].
@@ -49,7 +50,7 @@ impl<T> Resource<T> {
     /// When the name is empty, 192 bytes or longer, or has a NUL. In a `const`, that is a compile error.
     pub const fn new(name: &'static str) -> Self {
         if let Err(reason) = check_name(name, UNIT_NAME) {
-            panic!("{}", reason);
+            panic!("{}", reason.text());
         }
         Self { name, of: PhantomData }
     }
@@ -91,18 +92,18 @@ impl<T> fmt::Debug for Resource<T> {
 pub(super) const UNIT_NAME: usize = 192;
 
 /// Whether HellForge can hold the name in a buffer of this size, whose last byte is a NUL.
-pub(super) const fn check_name(name: &str, buffer: usize) -> Result<(), &'static str> {
+pub(super) const fn check_name(name: &str, buffer: usize) -> Result<(), InvalidReason> {
     let bytes = name.as_bytes();
     if bytes.is_empty() {
-        return Err("the name is empty");
+        return Err(InvalidReason::NameEmpty);
     }
     if bytes.len() >= buffer {
-        return Err("the name is too long for HellForge");
+        return Err(InvalidReason::NameTooLong);
     }
     let mut i = 0;
     while i < bytes.len() {
         if bytes[i] == 0 {
-            return Err("the name has a NUL in it");
+            return Err(InvalidReason::NameHasNul);
         }
         i += 1;
     }
