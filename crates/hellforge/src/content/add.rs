@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use hellforge_sys as sys;
 
-pub(super) use super::enemies::enemy;
+pub(super) use super::enemies::{enemy, enemy_squad, enemy_swap};
 use super::resource::{UNIT_NAME, check_name};
 use super::values::{Burst, Component, Direction, EditorEntity, Mount, Orbit, Package, Part, Payload, Traits, Uses};
 use super::{

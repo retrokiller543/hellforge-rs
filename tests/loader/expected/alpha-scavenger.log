@@ -1,0 +1,6 @@
+adding entity retrokiller543.alpha-scavenger:Alpha (3121abd5edd81f1d) as a copy of 9a8a3aae287b230c, 0 record(s) of its own
+adding enemy retrokiller543.alpha-scavenger:AlphaEnemy: 3121abd5edd81f1d in the group retrokiller543.alpha-scavenger:alphas (4d3db32a)
+adding enemy squad retrokiller543.alpha-scavenger:Patrol: patrol
+adding enemy squad retrokiller543.alpha-scavenger:Breach: encounter
+adding entity retrokiller543.alpha-scavenger:AlphaPredator (7b176aed759af0b6) as a copy of 9a8a3aae287b230c, 0 record(s) of its own
+adding enemy rule retrokiller543.alpha-scavenger:Predators: 7b176aed759af0b6 for 3121abd5edd81f1d under BugPredators

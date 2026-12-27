@@ -1,9 +1,9 @@
 //! New weapons, projectiles and what they do, new stratagems and the entities they call in, and new enemies.
 //!
 //! Each is a type that implements a trait: [`WeaponDef`], [`ProjectileDef`], [`DamageDef`], [`ExplosionDef`], [`BeamDef`],
-//! [`ArcDef`], [`EntityDef`], [`StratagemDef`], [`HeadingDef`], [`CountdownDef`], [`AbilityDef`] or [`EnemyDef`]. Most are a
-//! copy of something of the game's, and the trait's constants say what is different. One that is left out is `None`, which
-//! keeps the base's.
+//! [`ArcDef`], [`EntityDef`], [`StratagemDef`], [`HeadingDef`], [`CountdownDef`], [`AbilityDef`], [`EnemyDef`],
+//! [`EnemySquadDef`] or [`EnemySwapDef`]. Most are a copy of something of the game's, and the trait's constants say what is
+//! different. One that is left out is `None`, which keeps the base's.
 //!
 //! ```
 //! use hellforge::content::{DamageDef, GunDef, ProjectileDef, Resource, Unit, Use, WeaponDef, kind, own};
@@ -139,7 +139,9 @@
 //! # Enemies
 //!
 //! An [`EnemyDef`] has the game send an entity as an enemy: beside one of its own enemies, or in a [`Group`] with its own
-//! weights, cost and difficulty levels.
+//! weights, cost and difficulty levels. An [`EnemySquadDef`] is a mix of groups that the game sends, which is how the enemies
+//! of a mod's own group get to the map. An [`EnemySwapDef`] has one enemy spawn in place of another, such as on planets with
+//! a modifier.
 //!
 //! # Values from the init function
 //!
@@ -202,7 +204,10 @@ mod kinds;
 pub(crate) mod resource;
 mod values;
 
-pub use enemies::{DirectorTag, Enemy, EnemyBuilder, EnemyDef, Factions, Group, Levels, Size};
+pub use enemies::{
+    DirectorTag, Enemy, EnemyBuilder, EnemyDef, EnemySquad, EnemySquadBuilder, EnemySquadDef, EnemySquadId, EnemySwap,
+    EnemySwapBuilder, EnemySwapDef, EnemySwapId, Factions, Group, Levels, Members, Players, Size, SquadKind,
+};
 pub use family::{
     EntityKind, EntityKindOf, EntityView, StratagemKind, StratagemKindOf, StratagemView, WeaponKind, WeaponKindOf,
     WeaponView, kind,
@@ -381,6 +386,8 @@ kinds! {
     Countdown CountdownDef countdown(CountdownId);
     Ability AbilityDef ability(AbilityId);
     Enemy EnemyDef enemy(EnemyId);
+    EnemySquad EnemySquadDef enemy_squad(EnemySquadId);
+    EnemySwap EnemySwapDef enemy_swap(EnemySwapId);
 }
 
 /// Makes a kind of entity a definition of its own id too.
