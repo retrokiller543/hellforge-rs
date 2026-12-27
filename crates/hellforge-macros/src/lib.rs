@@ -4,9 +4,11 @@
 use proc_macro::TokenStream;
 
 mod entry;
+mod file;
 mod on;
 mod register;
 mod resources;
+mod xaml;
 
 /// Makes the function the mod's entry point, `hellforge_mod_init`.
 ///
@@ -160,4 +162,31 @@ pub fn register(arguments: TokenStream, item: TokenStream) -> TokenStream {
 #[proc_macro]
 pub fn resources(arguments: TokenStream) -> TokenStream {
     resources::expand(arguments.into()).unwrap_or_else(syn::Error::into_compile_error).into()
+}
+
+/// Makes constants of a screen's XAML and of each element in it that has a name, so that a misspelt one does not compile.
+///
+/// ```ignore
+/// mod shop {
+///     hellforge::xaml!("ui/shop.xaml");
+/// }
+///
+/// let screen = hf.open_menu(shop::XAML)?;
+/// screen.set_property(hf, shop::TITLE, property::TEXT, "REQUISITION")?; // `<TextBlock x:Name="Title"/>`
+/// ```
+///
+/// The path is relative to the crate's folder, where its `Cargo.toml` is. The XAML is in the DLL, so the mod does not have to
+/// ship the file. When the file changes, Cargo builds the crate again.
+///
+/// **Names.** `XAML` is the whole screen. `x:Name="BuyAll"` is `BUY_ALL`. The names in a template are left out, because each
+/// use of the template has its own.
+///
+/// **Types.** What can be clicked, such as a `Button` or a `CheckBox`, is a `Button` of `hellforge::ui`. Everything else is
+/// an `Element`.
+///
+/// XAML that is not well-formed does not compile. Whether the game has the elements and styles that it names, only the game
+/// can tell.
+#[proc_macro]
+pub fn xaml(arguments: TokenStream) -> TokenStream {
+    xaml::expand(arguments.into()).unwrap_or_else(syn::Error::into_compile_error).into()
 }

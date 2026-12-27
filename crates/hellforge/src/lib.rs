@@ -37,6 +37,8 @@
 //! On the game's thread, a mod can also act on the player's [Helldiver](helldiver), such as heal it, on any [`entity`], and
 //! put explosions, projectiles and Pelicans into [the mission](world). Its rules for [`shots`] change how the player's fly.
 //!
+//! A mod can also open [screens](ui) in the game's own UI.
+//!
 //! In co-op, the copies of the mod on the players' machines send each other [messages](coop).
 //!
 //! What can be called depends on when and where the code runs, and the compiler checks it: the init function gets a
@@ -67,6 +69,7 @@
 #![warn(missing_docs)]
 
 mod act;
+mod color;
 pub mod content;
 mod context;
 pub mod coop;
@@ -87,13 +90,15 @@ mod module;
 mod panics;
 mod queue;
 pub mod shots;
+pub mod ui;
 #[rustfmt::skip]
 pub mod vanilla;
 pub mod world;
 
+pub use color::Color;
 pub use context::{Context, Game, Init, Loader, Session};
 pub use error::Error;
-pub use hellforge_macros::{mod_entry, on, register, resources};
+pub use hellforge_macros::{mod_entry, on, register, resources, xaml};
 pub use init_cell::InitCell;
 pub use module::Mod;
 pub use queue::GameQueue;

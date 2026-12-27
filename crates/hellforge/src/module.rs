@@ -9,7 +9,7 @@ use std::sync::{Mutex, PoisonError};
 
 use hellforge_sys::{HfApi, HfMod};
 
-use crate::{Context, Init};
+use crate::{Context, Error, Init};
 
 pub(crate) type LogFn = unsafe extern "C" fn(*mut HfMod, *const c_char, ...);
 type BuildIdFn = unsafe extern "C" fn() -> *const c_char;
@@ -79,19 +79,19 @@ impl Mod<Init> {
             context: PhantomData,
         })
     }
+}
 
+impl<C: Context> Mod<C> {
     /// The same mod, for a listener to keep. HellForge's pointers last for the session.
     ///
     /// # Safety
     ///
-    /// What only a `Mod<C>` can do is used only where `C` says, on the thread that calls the listener.
-    pub(crate) unsafe fn for_listener<C: Context>(&self) -> Mod<C> {
+    /// What only a `Mod<D>` can do is used only where `D` says, on the thread that calls the listener.
+    pub(crate) unsafe fn for_listener<D: Context>(&self) -> Mod<D> {
         let Self { raw, api, api_size, sdk_version, log, build_id, mod_id, mod_folder, context: _ } = *self;
         Mod { raw, api, api_size, sdk_version, log, build_id, mod_id, mod_folder, context: PhantomData }
     }
-}
 
-impl<C: Context> Mod<C> {
     pub(crate) fn raw(&self) -> NonNull<HfMod> {
         self.raw
     }
@@ -121,6 +121,25 @@ impl<C: Context> Mod<C> {
     pub fn log(&self, message: impl Display) {
         // SAFETY: the loader's own function and this mod.
         unsafe { write_log(self.log, self.raw.as_ptr(), message) }
+    }
+
+    /// Shows the player one line about the mod, such as `waiting for a mission`: on its row of the launcher's Mods page, during
+    /// the session and after it. It stays until the next one, and an empty one clears it.
+    ///
+    /// HellForge cuts it at 191 bytes, and writes each new one to the mod's log. Needs mod SDK 16.
+    ///
+    /// ```
+    /// # fn example(hf: &hellforge::Mod<hellforge::Game>, kills: u32) -> Result<(), hellforge::Error> {
+    /// hf.set_status(format_args!("{kills} kills in this mission"))
+    /// # }
+    /// ```
+    pub fn set_status(&self, status: impl Display) -> Result<(), Error> {
+        let set_status = self.require("set_status", 16, api_fn!(self, set_status))?;
+        let status = CString::new(status.to_string().replace('\0', "\u{FFFD}")).expect("the NULs are replaced");
+        // SAFETY: the loader's function, with this mod and a C string, which it copies under a lock of its own. Any thread
+        // may call it.
+        unsafe { set_status(self.raw.as_ptr(), status.as_ptr()) };
+        Ok(())
     }
 
     /// What [`write_log`] takes.

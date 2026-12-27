@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "retrokiller543.after-action",
+  "name": "After Action (Rust)",
+  "version": "0.1.0",
+  "description": "Counts your kills on the screen, and shows them in a menu after the mission.",
+  "gameplay": false,
+  "code": { "dll": "after_action.dll", "sdk": 19, "prebuilt": true }
+}

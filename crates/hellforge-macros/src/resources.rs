@@ -1,31 +1,28 @@
 //! Typed constants for the names in a mod's data file.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
-use std::{env, fs};
 
 use proc_macro2::{Span, TokenStream};
 use quote::{format_ident, quote};
 use serde_json::Value;
-use syn::{Error, Ident, LitStr};
+use syn::{Ident, LitStr};
+
+use crate::file::File;
 
 const FILE: &str = "hellforge-data.json";
 
 pub fn expand(arguments: TokenStream) -> syn::Result<TokenStream> {
     let argument: Option<LitStr> = if arguments.is_empty() { None } else { Some(syn::parse2(arguments)?) };
-    let file = argument.as_ref().map_or_else(|| FILE.to_owned(), LitStr::value);
-    let span = argument.map_or_else(Span::call_site, |argument| argument.span());
-    let folder =
-        env::var("CARGO_MANIFEST_DIR").map_err(|error| Error::new(span, format!("no crate folder: {error}")))?;
-    let path = Path::new(&folder).join(&file);
-    let json = fs::read_to_string(&path)
-        .map_err(|error| Error::new(span, format!("{} could not be read: {error}", path.display())))?;
-    let constants = constants(&json).map_err(|error| Error::new(span, format!("{file}: {error}")))?;
-    let path = path.to_str().ok_or_else(|| Error::new(span, "the path of the crate is not UTF-8"))?;
+    let file = match argument {
+        Some(literal) => File::read_literal(&literal)?,
+        None => File::read(FILE.to_owned(), Span::call_site())?,
+    };
+    let constants = constants(&file.text).map_err(|error| file.error(&error))?;
+    let text = file.include();
     Ok(quote! {
         #constants
         // Builds the crate again when the file changes.
-        const _: &::core::primitive::str = ::core::include_str!(#path);
+        const _: &::core::primitive::str = #text;
     })
 }
 
@@ -155,7 +152,7 @@ fn is_name(name: &str) -> bool {
 }
 
 /// A part of a name as Rust can have it.
-fn identifier(part: &str, constant: bool) -> String {
+pub fn identifier(part: &str, constant: bool) -> String {
     let mut name = part.replace(['.', '-'], "_");
     if constant {
         name.make_ascii_uppercase();
@@ -169,7 +166,7 @@ fn identifier(part: &str, constant: bool) -> String {
 }
 
 /// A part can also be a keyword: `r#type`, or `self_` where Rust has no such form.
-fn ident(name: &str) -> Ident {
+pub fn ident(name: &str) -> Ident {
     let raw = matches!(name, "self" | "super" | "crate");
     syn::parse_str(name)
         .unwrap_or_else(|_| if raw { format_ident!("{name}_") } else { Ident::new_raw(name, Span::call_site()) })
