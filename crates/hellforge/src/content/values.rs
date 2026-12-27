@@ -1,5 +1,6 @@
 //! The types of the settings of stratagems and entities that are plain numbers or text in HellForge.
 
+use std::ffi::CStr;
 use std::num::NonZeroU16;
 use std::ops::BitOr;
 use std::time::Duration;
@@ -7,6 +8,7 @@ use std::time::Duration;
 use hellforge_sys as sys;
 
 use super::{Use, vanilla};
+use crate::fields::Record;
 use crate::id::*;
 use crate::{Error, Init, Mod};
 
@@ -255,6 +257,50 @@ impl Mount {
     /// In this slot, from 0 to 4. A Pelican's chin is slot 0.
     pub const fn new(slot: u32, entity: Use<ResourceId>) -> Self {
         Self { slot, entity }
+    }
+}
+
+/// The [`BASE`](super::EntityDef::BASE) of an entity that is only its [`PARTS`](super::EntityDef::PARTS).
+pub const NO_BASE: ResourceId = ResourceId(0);
+
+/// A component of an entity, with the record that it has in another one: see [`EntityDef::PARTS`](super::EntityDef::PARTS).
+#[derive(Debug, Clone, Copy)]
+pub struct Part {
+    pub(super) component: Component,
+    pub(super) from: Option<Use<ResourceId>>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(super) enum Component {
+    Named(&'static CStr),
+    Numbered(u16),
+}
+
+impl Part {
+    /// The component `R` as this entity has it: `Part::of::<fields::Behavior>(vanilla(entity::CHARGER))`.
+    ///
+    /// It can be from one of the mod's own entities, with [`own`](super::own).
+    ///
+    /// Only the [records](crate::fields) of entities are components:
+    ///
+    /// ```compile_fail,E0271
+    /// use hellforge::content::{Part, vanilla};
+    /// use hellforge::{fields, vanilla::entity};
+    ///
+    /// const PART: Part = Part::of::<fields::DamageInfo>(vanilla(entity::CHARGER));
+    /// ```
+    pub const fn of<R: Record<Id = ResourceId>>(from: Use<ResourceId>) -> Self {
+        Self { component: Component::Named(R::NAME), from: Some(from) }
+    }
+
+    /// A component that has no records, by its number in the game. HellForge has no names for them.
+    ///
+    /// # Panics
+    ///
+    /// For 324 and above, which no component has. In a `const`, that is a compile error.
+    pub const fn numbered(component: u16) -> Self {
+        assert!(component < 324, "the game has the components 0 to 323");
+        Self { component: Component::Numbered(component), from: None }
     }
 }
 

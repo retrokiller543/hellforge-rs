@@ -128,6 +128,9 @@
 //! What has no kind of its own yet is of [`kind::Any`]. Such an entity sets the fields of its components in
 //! [`EntityDef::FIELDS`] or [`EntityDef::tune`], and such a stratagem has a [`PAYLOAD`](StratagemDef::PAYLOAD).
 //!
+//! An entity can also be put together from [parts](EntityDef::PARTS): components, each as another entity has it. They go in
+//! the place of its base's, or make up all of it.
+//!
 //! # Values from the init function
 //!
 //! What HellForge gets is a [`Weapon`], [`Projectile`], [`Entity`], [`Stratagem`] and so on: the trait's name without `Def`.
@@ -206,7 +209,9 @@ pub use kinds::{
     ThrowableDef, Weapon, WeaponBuilder, WeaponBuilderOf, WeaponDef,
 };
 pub use resource::{Icon, Material, Other, Particles, Resource, SoundBank, Texture, Unit};
-pub use values::{Beacon, Burst, Category, Direction, EditorEntity, Mount, Orbit, Package, Payload, Traits, Uses};
+pub use values::{
+    Beacon, Burst, Category, Direction, EditorEntity, Mount, NO_BASE, Orbit, Package, Part, Payload, Traits, Uses,
+};
 
 /// Which damage type, projectile, entity or other content something uses.
 ///

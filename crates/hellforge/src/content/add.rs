@@ -8,7 +8,9 @@ use std::time::Duration;
 use hellforge_sys as sys;
 
 use super::resource::{UNIT_NAME, check_name};
-use super::values::{Burst, Direction, EditorEntity, Mount, Orbit, Package, Payload, Traits, Uses};
+use super::values::{
+    Burst, Component, Direction, EditorEntity, Mount, NO_BASE, Orbit, Package, Part, Payload, Traits, Uses,
+};
 use super::{
     Ability, Arc, Beam, Countdown, Damage, Entity, EntityView, Explosion, Heading, Pelican, PelicanTurret, Projectile,
     Resource, Sentry, Stratagem, StratagemView, Use, Weapon, WeaponId, WeaponView,
@@ -182,6 +184,45 @@ pub(super) const fn check_mounts(mounts: Option<&[Mount]>) -> Result<(), &'stati
         i += 1;
     }
     Ok(())
+}
+
+pub(super) const fn check_parts(parts: Option<&[Part]>) -> Result<(), &'static str> {
+    let Some(parts) = parts else { return Ok(()) };
+    if parts.is_empty() || parts.len() > 128 {
+        return Err("an entity has 1 to 128 parts");
+    }
+    let mut i = 0;
+    while i < parts.len() {
+        let mut j = 0;
+        while j < i {
+            if same_component(parts[i].component, parts[j].component) {
+                return Err("two parts are the same component");
+            }
+            j += 1;
+        }
+        i += 1;
+    }
+    Ok(())
+}
+
+const fn same_component(one: Component, other: Component) -> bool {
+    match (one, other) {
+        (Component::Numbered(one), Component::Numbered(other)) => one == other,
+        (Component::Named(one), Component::Named(other)) => {
+            let (one, other) = (one.to_bytes(), other.to_bytes());
+            let mut i = 0;
+            while i < one.len() && i < other.len() && one[i] == other[i] {
+                i += 1;
+            }
+            i == one.len() && i == other.len()
+        }
+        _ => false,
+    }
+}
+
+/// HellForge's `base` is 0 for none.
+fn check_base(base: ResourceId, parts: bool) -> Result<(), &'static str> {
+    if base == NO_BASE && !parts { Err("an entity needs a base or parts") } else { Ok(()) }
 }
 
 const PROJECTILE_TWICE: &str = "the projectile is set twice: by itself and in the fields";
@@ -862,6 +903,8 @@ pub(super) fn entity(hf: &Mod<Init>, entity: &(impl Entity + ?Sized)) -> Result<
     valid(name, check_title(text[0]))?;
     valid(name, check_model(entity.unit().is_some(), entity.model_from().is_some()))?;
     valid(name, check_mounts(entity.mounts()))?;
+    valid(name, check_parts(entity.parts()))?;
+    valid(name, check_base(entity.base(), entity.parts().is_some()))?;
     let kind = entity.kind();
     check_entity(entity, kind).or_else(|reason| valid(name, Err(reason)))?;
     let (projectile, turret, behaves) = match kind {
@@ -879,7 +922,8 @@ pub(super) fn entity(hf: &Mod<Init>, entity: &(impl Entity + ?Sized)) -> Result<
         || entity.remove_tags().is_some()
         || Entity::fields(entity).is_some();
     let own_records = entity.own_records().unwrap_or(false);
-    let needs = needs(4, &[(edits, 6), (own_records || text.iter().any(Option::is_some), 7)]);
+    let needs =
+        needs(4, &[(edits, 6), (own_records || text.iter().any(Option::is_some), 7), (entity.parts().is_some(), 17)]);
     hf.require("add_entity", needs, api_fn!(hf, add_entity))?;
 
     // Before the entity itself, which HellForge would keep if one of these is refused.
@@ -890,6 +934,19 @@ pub(super) fn entity(hf: &Mod<Init>, entity: &(impl Entity + ?Sized)) -> Result<
     if let Some(turret) = turret {
         mounts.push((PELICAN_TURRET, turret.id(hf)?.into()));
     }
+    let mut parts = Vec::new();
+    for part in entity.parts().unwrap_or_default() {
+        let component = match part.component {
+            Component::Named(name) => name.to_owned(),
+            Component::Numbered(number) => c_text(&format!("#{number}")),
+        };
+        parts.push((component, part.from.map_or(Ok(0), |from| from.id(hf).map(u64::from))?));
+    }
+    let mut c_parts: Vec<_> = parts
+        .iter()
+        .map(|(component, from)| sys::HfEntityPart { component: component.as_ptr(), from: *from })
+        .collect();
+    c_parts.push(sys::HfEntityPart { component: ptr::null(), from: 0 });
     let projectile = projectile.map(|projectile| projectile.id(hf)).transpose()?;
     let behaviour = behaves.map_or(Ok(0), |behaves| behaviour(hf, &behaves))?;
 
@@ -919,7 +976,7 @@ pub(super) fn entity(hf: &Mod<Init>, entity: &(impl Entity + ?Sized)) -> Result<
             title: pointer(&title),
             designation: pointer(&designation),
             description: pointer(&description),
-            parts: ptr::null(),
+            parts: if parts.is_empty() { ptr::null() } else { c_parts.as_ptr() },
         }
     )?);
 

@@ -7,8 +7,8 @@ use std::time::Duration;
 use super::add::{
     Fields, Fires, InField, NAME, SetFields, check_ability, check_blast, check_burst, check_capacity, check_code,
     check_cooldown, check_count, check_editor, check_flight, check_gun, check_health, check_hold, check_magazine,
-    check_model, check_mounts, check_name_of, check_payload, check_recoil, check_scale, check_size, check_slots,
-    check_spray, check_spread, check_status, check_text, check_title, check_turret, check_weapon,
+    check_model, check_mounts, check_name_of, check_parts, check_payload, check_recoil, check_scale, check_size,
+    check_slots, check_spray, check_spread, check_status, check_text, check_title, check_turret, check_weapon,
 };
 use super::family::*;
 use super::resource::{UNIT_NAME, check_name};
@@ -1029,7 +1029,8 @@ content! {
         /// What it is, such as [`kind::Sentry`](super::kind::Sentry).
         kind;
         /// The one it copies, such as [`entity::PELICAN_TRANSPORT`](crate::vanilla::entity::PELICAN_TRANSPORT). Its kind can
-        /// have a type of its own for it.
+        /// have a type of its own for it. One that is only its [`PARTS`](EntityDef::PARTS) has
+        /// [`NO_BASE`](super::NO_BASE).
         BASE base: ResourceId
     }
     name {
@@ -1050,6 +1051,40 @@ content! {
     lists {
         /// The entities that it carries. Needs mod SDK 6.
         MOUNTS mounts: Mount;
+        /// Components that it has as other entities have them, at most 128. One that its base has too takes the place of the
+        /// base's, and any other is added to it.
+        ///
+        /// ```
+        /// use hellforge::content::{EntityDef, Part, kind, vanilla};
+        /// use hellforge::fields;
+        /// use hellforge::id::ResourceId;
+        /// use hellforge::vanilla::entity;
+        ///
+        /// struct Brute;
+        ///
+        /// impl EntityDef for Brute {
+        ///     type Kind = kind::Any;
+        ///     const BASE: ResourceId = entity::BILE_WARRIOR;
+        ///     /// It walks as a Charger does.
+        ///     const PARTS: Option<&'static [Part]> =
+        ///         Some(&[Part::of::<fields::Locomotion>(vanilla(entity::CHARGER))]);
+        /// }
+        /// ```
+        ///
+        /// With [`NO_BASE`](super::NO_BASE) as its base, it has the parts and nothing else.
+        ///
+        /// What HellForge can only check when the game loads its entities is in the mod's log, and the entity is then not
+        /// there:
+        ///
+        /// - The other entity must have the component.
+        /// - Some components are sent to other players. Those that it has must be the same as those of some entity of the
+        ///   game, so adding or leaving out one of them mostly does not work, and taking the place of one does.
+        ///
+        /// It does not check that the records fit together. Take all that name the bones or nodes of a model, such as
+        /// [`Unit`](crate::fields::Unit) and [`Health`](crate::fields::Health), from one entity.
+        ///
+        /// Needs mod SDK 17.
+        PARTS parts: Part;
         /// The tags it has besides its base's. Needs mod SDK 6.
         ADD_TAGS add_tags: TagId;
         /// The tags of its base that it does not have. Needs mod SDK 6.
@@ -1079,6 +1114,7 @@ content! {
         check_title(T::TITLE);
         check_model(T::UNIT.is_some(), T::MODEL_FROM.is_some());
         check_mounts(T::MOUNTS);
+        check_parts(T::PARTS);
     }
 }
 

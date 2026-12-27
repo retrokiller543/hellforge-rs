@@ -7,7 +7,7 @@ use std::mem::MaybeUninit;
 use std::time::Duration;
 
 use hellforge::content::*;
-use hellforge::fields::{Health, Settings, WeaponMagazine, settings};
+use hellforge::fields::{self, Health, Settings, WeaponMagazine, settings};
 use hellforge::id::*;
 use hellforge::sys::{self, HfApi, HfEvent, HfField, HfMod, HfValue};
 use hellforge::vanilla::{beam, damage, entity, explosion, item, projectile, sentry, status, stratagem, tag};
@@ -102,8 +102,15 @@ unsafe extern "C" fn add_entity(_: *mut HfMod, definition: *const sys::HfEntity)
     assert_eq!(it.size as usize, size_of::<sys::HfEntity>());
     let text = |at| text(at);
     let [title, designation, description] = [it.title, it.designation, it.description].map(text);
+    let mut parts = String::new();
+    let mut at = it.parts;
+    // SAFETY: the crate passes null, or a list that ends with a part without a component.
+    while let Some(part) = unsafe { at.as_ref() }.filter(|part| !part.component.is_null()) {
+        parts += &format!(" {}<{:x}", text(part.component), part.from);
+        at = at.wrapping_add(1);
+    }
     let what = format!(
-        "{} of {:x} unit {} model {:x} own {} text {designation}|{title}|{description}{}",
+        "{} of {:x} unit {} model {:x} own {} text {designation}|{title}|{description}{}{parts}",
         text(it.name),
         it.base,
         text(it.unit),
@@ -798,6 +805,30 @@ fn an_entity_of_any_kind_carries_others() {
 }
 
 #[test]
+fn an_entity_can_have_parts_of_others() {
+    /// Implemented for an entity without a base, whose own part is added first.
+    struct Whole;
+    impl EntityDef for Whole {
+        type Kind = kind::Any;
+        const BASE: ResourceId = NO_BASE;
+        const PARTS: Option<&'static [Part]> = Some(&[
+            Part::of::<fields::Unit>(vanilla(ResourceId(0xa))),
+            Part::numbered(52),
+            Part::of::<fields::WeaponMagazine>(own(&Heavy)),
+        ]);
+    }
+    let calls = in_init(|hf| {
+        hf.add(&Whole).unwrap();
+        let part = Part::of::<fields::Behavior>(ResourceId(0xb).into());
+        hf.add(&EntityBuilder::new("copy", ResourceId(1)).parts([part])).unwrap();
+    });
+    let added: Vec<_> = calls.iter().filter(|call| call.starts_with("add_entity: ")).collect();
+    let parts = "UnitComponentData<a #52<0 WeaponMagazineComponentData<3eb"; // 1003: after its damage and its round
+    assert_eq!(added[1], &format!("add_entity: Whole of 0 unit - model 0 own 0 text -|-|- {parts}"));
+    assert_eq!(added[2], "add_entity: copy of 1 unit - model 0 own 0 text -|-|- BehaviorComponentData<b");
+}
+
+#[test]
 fn an_entity_that_carries_itself_is_an_error() {
     struct Outer;
     impl EntityDef for Outer {
@@ -1077,6 +1108,12 @@ fn stratagems_and_entities_that_hellforge_would_change_are_errors() {
         assert!(entity(new().unit(Resource::new("a/b")).model_from(ResourceId(2))).contains("not both"));
         assert!(entity(new().mounts([Mount::new(5, ResourceId(2).into())])).contains("slots 0 to 4"));
 
+        assert!(entity(EntityBuilder::new("it", NO_BASE)).contains("a base or parts"));
+        assert!(entity(new().parts([])).contains("1 to 128"));
+        assert!(entity(new().parts([Part::numbered(1); 129])).contains("1 to 128"));
+        let part = Part::of::<fields::Unit>(ResourceId(1).into());
+        assert!(entity(new().parts([part, Part::numbered(1), part])).contains("the same component"));
+
         let sentry = |builder: SentryBuilder| reason(hf.add(&builder).unwrap_err());
         let new = || SentryBuilder::new("it", SentryId(1));
         for rounds in [0, 2048] {
@@ -1278,6 +1315,7 @@ fn an_older_hellforge_is_an_error_before_an_entity_or_stratagem_is_added() {
         (6, entity().mounts([Mount::new(0, own(&Heavy))])),
         (7, entity().mounts([Mount::new(0, own(&Heavy))]).title("It")),
         (7, entity().own_records(true)),
+        (17, entity().own_records(true).parts([Part::of::<fields::Unit>(own(&Heavy))])),
     ] {
         load_with(needs - 1, |hf| {
             assert_eq!(hf.add(&entity).unwrap_err(), unsupported(needs - 1, "add_entity", needs));

@@ -97,6 +97,12 @@ impl SentryStratagemDef for CallHeavySentry {
 `examples/shredder-silo` a silo whose remote counts down before the missile launches. Entities
 and stratagems of any other kind have `type Kind = kind::Any;`.
 
+An entity can take components from others, in place of its base's:
+
+```rust
+const PARTS: Option<&'static [Part]> = Some(&[Part::of::<fields::Locomotion>(vanilla(entity::CHARGER))]);
+```
+
 ## Co-op
 
 The copies of a mod in a co-op lobby send each other values of the mod's own types, which derive `serde`'s traits:
