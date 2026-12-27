@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "retrokiller543.team-score",
+  "name": "Team Score (Rust)",
+  "version": "0.1.0",
+  "description": "Counts the kills of the whole team in co-op, in the mod's log.",
+  "gameplay": true,
+  "code": { "dll": "team_score.dll", "sdk": 16, "prebuilt": true }
+}

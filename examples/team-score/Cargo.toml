@@ -1,0 +1,17 @@
+[package]
+name = "team-score"
+description = "Counts the kills of the whole team in co-op"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+hellforge.workspace = true
+serde = { workspace = true, features = ["derive"] }
+
+[lints]
+workspace = true

@@ -115,7 +115,9 @@ fn crowned(hf: &Mod<Game>, crowned: &Crowned, from: PeerId) {
 }
 ```
 
-`hf.send(To::Everyone, &Crowned { champion })` sends one. The docs of `hellforge::coop` have the rest.
+`hf.send(To::Everyone, &Crowned { champion })` sends one. What a player who joins later must know too goes in a row of the
+table that the host keeps for everyone: `hf.set_row(champion, &Lives(3))`, and `#[on(row)]` for its changes.
+`examples/team-score` uses both. The docs of `hellforge::coop` have the rest.
 
 ## What is where
 
@@ -131,6 +133,7 @@ fn crowned(hf: &Mod<Game>, crowned: &Crowned, from: PeerId) {
 | `examples/heavy-sentry` | adds a sentry with its own projectile, and the stratagem that calls it in |
 | `examples/pelican-support` | adds a Pelican that circles the beacon with its own turret, and the stratagem that calls it in |
 | `examples/shredder-silo` | adds a silo with a bigger blast and a countdown, and the stratagem that calls it in |
+| `examples/team-score` | counts the kills of the whole team in co-op |
 | `tests/library` | a library crate with a listener, for the tests |
 | `tests/loader` | loads a mod through HellForge's real mod loader and plays it a short mission, without the game |
 
