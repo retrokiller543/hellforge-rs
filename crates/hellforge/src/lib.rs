@@ -35,6 +35,7 @@
 //! [`StratagemDef`](content::StratagemDef), which [`#[register]`](macro@register) adds: see [`content`].
 //!
 //! On the game's thread, a mod can also act on the player's [Helldiver](helldiver): heal it, injure it, push it.
+//! What it can do to anything else is in [`entity`].
 //!
 //! In co-op, the copies of the mod on the players' machines send each other [messages](coop).
 //!
@@ -70,6 +71,7 @@ pub mod content;
 mod context;
 pub mod coop;
 mod discover;
+pub mod entity;
 mod entry;
 mod error;
 pub mod event;
