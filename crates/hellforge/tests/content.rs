@@ -4,6 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::ffi::{CStr, c_char, c_int, c_void};
 use std::fmt::Display;
 use std::mem::MaybeUninit;
+use std::num::NonZeroU32;
 use std::time::Duration;
 
 use hellforge::content::*;
@@ -14,8 +15,8 @@ use hellforge::vanilla::{
     beam, damage, entity, explosion, item, paint, projectile, sentry, skin, status, stratagem, tag,
 };
 use hellforge::{
-    __private::run, Color, Error, Init, Mod, Result, code, mounts, parts, register, remove_tags, set_fields, swaps,
-    swatch, with_tags,
+    __private::run, Color, Error, Init, Mod, Result, code, mission_rules, mounts, parts, register, remove_tags,
+    set_fields, swaps, swatch, with_tags,
 };
 
 thread_local! {
@@ -79,6 +80,13 @@ adds! {
         "{} of {:x} text {}|{}|{} projectile {} sounds {:x} own {} beam {} arc {} spray {}",
         text(it.unit), it.base, text(it.designation), text(it.name), text(it.description), it.projectile, it.sound_from,
         it.own_all, it.beam, it.arc, it.spray_damage
+    );
+    add_difficulty(HfDifficulty) |it| format!(
+        "{} {} points {} {} every {} icon {} map {} objectives {} {} outposts {} minutes {} flags {:x} patrols {} {} \
+         stratagem {}",
+        text(it.name), text(it.title), it.encounter_points, it.guardforce_points, it.spawner_cooldown, text(it.icon),
+        it.map_scale, it.optional_objectives, it.major_objectives, it.outpost_scale, it.mission_minutes, it.flags,
+        it.patrol_frequency, it.patrol_cap, it.mission_stratagem
     );
     add_stratagem_category(HfStratagemCategory) |it| format!("{} {} at {}", text(it.name), text(it.title), it.sort_order);
     add_stratagem(HfStratagem) |it| format!(
@@ -325,6 +333,7 @@ fn load_with(version: u32, init: impl FnOnce(&Mod<Init>) -> Result) -> c_int {
         (*table).add_enemy_squad = Some(add_enemy_squad);
         (*table).add_enemy_swap = Some(add_enemy_swap);
         (*table).add_attachment = Some(add_attachment);
+        (*table).add_difficulty = Some(add_difficulty);
         (*table).add_pattern = Some(add_pattern);
         (*table).add_behaviour = Some(add_behaviour);
         (*table).set_tag = Some(set_tag);
@@ -1784,5 +1793,69 @@ fn looks_that_hellforge_would_refuse_are_errors() {
         assert!(matches!(hf.add(&drum), Err(Error::Unsupported { call: "add_attachment", needs: 17, has: 16 })));
         assert_eq!(CALLS.take(), [""; 0]);
         Err("done".into())
+    });
+}
+
+#[test]
+fn a_difficulty_level_keeps_what_it_does_not_set() {
+    struct Harder;
+    impl DifficultyDef for Harder {
+        const TITLE: &'static str = "Harder";
+    }
+    struct Hardest;
+    impl DifficultyDef for Hardest {
+        const NAME: Option<&'static str> = Some("me/mod/hardest");
+        const TITLE: &'static str = "Hardest";
+        const ICON: Option<Resource<Icon>> = Some(Resource::new("me/mod/icon"));
+        const ENCOUNTER_POINTS: Option<f32> = Some(1500.0);
+        const GUARD_POINTS: Option<f32> = Some(1000.0);
+        const SPAWNER_COOLDOWN: Option<Duration> = Some(Duration::from_millis(500));
+        const MAP_SCALE: Option<f32> = Some(2.0);
+        const OPTIONAL_OBJECTIVES: Option<NonZeroU32> = NonZeroU32::new(10);
+        const MAJOR_OBJECTIVES: Option<NonZeroU32> = NonZeroU32::new(8);
+        const OUTPOST_SCALE: Option<f32> = Some(3.0);
+        const MISSION_TIME: Option<Duration> = Some(Duration::from_secs(90));
+        const PATROL_FREQUENCY: Option<f32> = Some(0.5);
+        const PATROL_CAP: Option<f32> = Some(1.5);
+        const STRATAGEM: Option<Use<StratagemId>> = Some(vanilla(StratagemId(105)));
+        mission_rules! { TwoInOne, Radar, HeavyArtillery }
+    }
+    let calls = in_init(|hf| {
+        assert_eq!(hf.add(&Harder), Ok(DifficultyLevel(1001))); // the stand-in counts
+        hf.add(&Hardest).unwrap();
+    });
+    assert_eq!(
+        calls,
+        [
+            "add_difficulty: Harder Harder points 0 0 every 0 icon - map 0 objectives 0 0 outposts 0 minutes 0 flags 0 \
+             patrols 0 0 stratagem 0",
+            "add_difficulty: me/mod/hardest Hardest points 1500 1000 every 0.5 icon me/mod/icon map 2 objectives 10 8 \
+             outposts 3 minutes 1.5 flags 89 patrols 0.5 1.5 stratagem 105",
+        ]
+    );
+}
+
+#[test]
+fn a_difficulty_level_that_hellforge_would_refuse_is_an_error() {
+    in_init(|hf| {
+        let new = || DifficultyBuilder::new("it", "It");
+        let count = |count| NonZeroU32::new(count).unwrap();
+        for (builder, expected) in [
+            (DifficultyBuilder::new("it", ""), InvalidReason::TitleEmpty),
+            (new().encounter_points(0.0), InvalidReason::DifficultyPoints),
+            (new().guard_points(100_001.0), InvalidReason::DifficultyPoints),
+            (new().spawner_cooldown(Duration::from_secs(61)), InvalidReason::DifficultyCooldown),
+            (new().patrol_cap(4.5), InvalidReason::DifficultyPatrols),
+            (new().outpost_scale(f32::NAN), InvalidReason::DifficultyOutposts),
+            (new().map_scale(2.5), InvalidReason::DifficultyMap),
+            (new().major_objectives(count(9)), InvalidReason::DifficultyObjectives),
+            (new().optional_objectives(count(u32::MAX)), InvalidReason::DifficultyObjectives),
+            (new().optional_objectives(count(15)).major_objectives(count(4)), InvalidReason::DifficultyObjectives),
+            (new().mission_time(Duration::from_secs(59)), InvalidReason::DifficultyTime),
+            (new().mission_time(Duration::from_millis(75 * 60_000 + 1)), InvalidReason::DifficultyTime),
+        ] {
+            let error = hf.add(&builder).unwrap_err();
+            assert!(matches!(error, Error::Invalid { reason, .. } if reason == expected), "{error}");
+        }
     });
 }
