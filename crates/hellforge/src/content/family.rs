@@ -4,8 +4,8 @@ use std::fmt::Debug;
 
 use super::kinds::{EntityBuilderOf, StratagemBuilderOf, WeaponBuilderOf};
 use super::{
-    ArcWeapon, BeamWeapon, Gun, MeleeWeapon, Pelican, PelicanStratagem, PelicanTurret, Sentry, SentryStratagem, Silo,
-    SiloMissile, SiloRemote, SiloStratagem, SprayWeapon, Throwable,
+    ArcWeapon, BeamWeapon, Gun, MeleeWeapon, NoBase, Pelican, PelicanStratagem, PelicanTurret, Sentry, SentryStratagem,
+    Silo, SiloMissile, SiloRemote, SiloStratagem, SprayWeapon, Throwable,
 };
 use crate::id::*;
 
@@ -16,6 +16,10 @@ pub mod kind {
     /// Anything. It has no settings but those that all have.
     #[derive(Debug, Clone, Copy)]
     pub enum Any {}
+
+    /// An entity without a base, which is only its [`PARTS`](crate::content::EntityDef::PARTS).
+    #[derive(Debug, Clone, Copy)]
+    pub enum Parts {}
 
     /// A sentry that fires projectiles from a magazine, or a stratagem that calls one in.
     ///
@@ -114,8 +118,11 @@ pub enum WeaponView<'a> {
 
 /// A kind of entity, from [`kind`].
 pub trait EntityKind: Sized + 'static {
-    /// The type of its base's id.
-    type Base: Copy + Into<ResourceId>;
+    /// The type of its base's id, or [`NoBase`].
+    type Base: Copy + Into<Option<ResourceId>>;
+    /// Whether it has a base.
+    #[doc(hidden)]
+    const HAS_BASE: bool = true;
     /// What a builder has for it besides the settings of every entity.
     #[doc(hidden)]
     type More: Clone + Debug;
@@ -205,6 +212,22 @@ impl EntityKind for kind::Any {
 }
 
 impl<T> EntityKindOf<T> for kind::Any {
+    fn of(_: &T) -> EntityView<'_> {
+        EntityView::Any
+    }
+}
+
+impl EntityKind for kind::Parts {
+    type Base = NoBase;
+    type More = ();
+    const HAS_BASE: bool = false;
+
+    fn of_builder(_: &EntityBuilderOf<Self>) -> EntityView<'_> {
+        EntityView::Any
+    }
+}
+
+impl<T> EntityKindOf<T> for kind::Parts {
     fn of(_: &T) -> EntityView<'_> {
         EntityView::Any
     }

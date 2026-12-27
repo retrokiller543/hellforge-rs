@@ -5,13 +5,12 @@
 use std::time::Duration;
 
 use hellforge::content::{
-    Direction::{self, *},
     EntityDef, ProjectileDef, SentryDef, SentryStratagemDef, StratagemDef, Traits, Use, kind, own,
 };
 use hellforge::event::Spawn;
 use hellforge::id::{ItemId, ProjectileId, SentryId, StratagemId};
 use hellforge::vanilla::{item, projectile, sentry, stratagem};
-use hellforge::{Game, Init, Mod, Result, on, register, tracing};
+use hellforge::{Game, Init, Mod, Result, code, on, register, tracing};
 
 struct Round;
 
@@ -45,7 +44,7 @@ impl StratagemDef for CallHeavySentry {
     const BASE: StratagemId = stratagem::AMG43_MACHINE_GUN_SENTRY;
     const TITLE: Option<&'static str> = Some("Heavy Sentry");
     const DESCRIPTION: Option<&'static str> = Some("An automated turret that fires heavy machine gun rounds.");
-    const CODE: Option<&'static [Direction]> = Some(&[Down, Up, Right, Right, Right, Left]);
+    code! { Down, Up, Right, Right, Right, Left }
     const COOLDOWN: Option<Duration> = Some(Duration::from_secs(150));
     const TRAITS: Option<Traits> = Some(Traits::HELLPOD.and(Traits::SENTRY).and(Traits::ARMOR_PIERCING));
     /// The mission loads that weapon for it, and with it the round's effects and sounds.
@@ -63,7 +62,7 @@ fn init(_: &Mod<Init>) -> Result {
 
 #[on(spawn)]
 fn deployed(hf: &Mod<Game>, spawn: &Spawn) {
-    if hf.id_of(&HeavySentry) == Some(spawn.resource) {
+    if spawn.resource.is_some_and(|resource| hf.id_of(&HeavySentry) == Some(resource)) {
         tracing::info!("a heavy sentry is down: entity {}", spawn.entity);
     }
 }

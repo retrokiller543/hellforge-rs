@@ -7,14 +7,12 @@
 use std::time::Duration;
 
 use hellforge::content::{
-    CountdownDef,
-    Direction::{self, *},
-    EntityDef, Package, SiloDef, SiloMissileDef, SiloRemoteDef, SiloStratagemDef, StratagemDef, Use, Uses, kind, own,
-    vanilla,
+    CountdownDef, EntityDef, Package, SiloDef, SiloMissileDef, SiloRemoteDef, SiloStratagemDef, StratagemDef, Use,
+    Uses, kind, own, vanilla,
 };
 use hellforge::id::{CountdownId, ExplosionId, SiloId, SiloMissileId, SiloRemoteId, SoundId, StratagemId};
 use hellforge::vanilla::{silo, stratagem};
-use hellforge::{Init, Mod, Result, register};
+use hellforge::{Init, Mod, Result, code, register};
 
 struct TenSeconds;
 
@@ -74,7 +72,7 @@ impl StratagemDef for CallShredder {
     const TITLE: Option<&'static str> = Some("MS-N223 Shredder Silo");
     const DESCRIPTION: Option<&'static str> =
         Some("A silo with one tactical nuclear missile. Its remote counts down before the launch.");
-    const CODE: Option<&'static [Direction]> = Some(&[Down, Up, Right, Up, Down, Down, Right]);
+    code! { Down, Up, Right, Up, Down, Down, Right }
     const COOLDOWN: Option<Duration> = Some(Duration::from_secs(180));
     const USES: Option<Uses> = Some(Uses::times(1));
 }

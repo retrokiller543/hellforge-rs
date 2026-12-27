@@ -196,10 +196,10 @@ impl BitOr for Traits {
 
 /// The hellpod that support weapons and sentries come in. HellForge's own mods use this id, but its headers have no name for
 /// it.
-const HELLPOD: ResourceId = ResourceId(0x73F8_498B_FFDC_F415);
+const HELLPOD: ResourceId = ResourceId::new(0x73F8_498B_FFDC_F415);
 
 /// The silo that the game's rack comes in, from HellForge's own mods as well.
-const SILO_HELLPOD: ResourceId = ResourceId(0xFBE7_5EC4_4E7C_9A50);
+const SILO_HELLPOD: ResourceId = ResourceId::new(0xFBE7_5EC4_4E7C_9A50);
 
 /// What a stratagem calls in, and what delivers it. The base must be a stratagem that is delivered in the same way.
 #[derive(Debug, Clone, Copy)]
@@ -260,8 +260,15 @@ impl Mount {
     }
 }
 
-/// The [`BASE`](super::EntityDef::BASE) of an entity that is only its [`PARTS`](super::EntityDef::PARTS).
-pub const NO_BASE: ResourceId = ResourceId(0);
+/// The [`BASE`](super::EntityDef::BASE) of an entity of [`kind::Parts`](super::kind::Parts), which has none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NoBase;
+
+impl From<NoBase> for Option<ResourceId> {
+    fn from(_: NoBase) -> Self {
+        None
+    }
+}
 
 /// A component of an entity, with the record that it has in another one: see [`EntityDef::PARTS`](super::EntityDef::PARTS).
 #[derive(Debug, Clone, Copy)]

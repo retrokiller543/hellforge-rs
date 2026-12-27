@@ -153,7 +153,7 @@ fn in_game(code: impl Fn(&Mod<Game>) + Send + Sync + 'static) {
     assert_eq!(LOG.take(), [""; 0]);
 }
 
-const GUN: ResourceId = ResourceId(sys::HF_ENTITY_AR23_LIBERATOR);
+const GUN: ResourceId = ResourceId::new(sys::HF_ENTITY_AR23_LIBERATOR);
 
 #[test]
 fn a_field_reaches_hellforge_as_its_mapping_has_it() {
@@ -164,7 +164,7 @@ fn a_field_reaches_hellforge_as_its_mapping_has_it() {
         hf.set(GUN, ProjectileWeapon::FIRE_RATE.at(1), 700.5)?;
         hf.set(GUN, ProjectileWeapon::MUZZLE_FLASH, u64::MAX)?;
         hf.set(DamageId(7), DamageInfo::STANDARD_DAMAGE, -1)?;
-        hf.copy(GUN, ResourceId(5), ProjectileWeapon::FIRE_RATE)?;
+        hf.copy(GUN, ResourceId::new(5), ProjectileWeapon::FIRE_RATE)?;
         Ok(())
     });
     let expect = |function, ids: &[u64], component: &str, (offset, size, type_), line, value| Call {
@@ -175,7 +175,7 @@ fn a_field_reaches_hellforge_as_its_mapping_has_it() {
         value,
         flags: 0,
     };
-    let (gun, weapon) = (&[GUN.0][..], "ProjectileWeaponComponentData");
+    let (gun, weapon) = (&[GUN.get()][..], "ProjectileWeaponComponentData");
     let capacity = offset_of!(sys::HfWeaponMagazine, capacity);
     let flash = offset_of!(sys::HfProjectileWeapon, muzzle_flash);
     let expected = [
@@ -183,7 +183,7 @@ fn a_field_reaches_hellforge_as_its_mapping_has_it() {
         expect("set_field", gun, weapon, (4 + 4, 4, 5), 2, Some((5, 700.5, 0))),
         expect("set_field", gun, weapon, (flash, 8, 6), 3, Some((6, 0.0, u64::MAX))),
         expect("set_field", &[7], "DamageInfo", (4, 4, 4), 4, Some((4, -1.0, 0))),
-        expect("copy_field", &[GUN.0, 5], weapon, (4, 12, 5), 5, None),
+        expect("copy_field", &[GUN.get(), 5], weapon, (4, 12, 5), 5, None),
     ];
     assert_eq!(CALLS.take(), expected);
 }

@@ -100,8 +100,15 @@ and stratagems of any other kind have `type Kind = kind::Any;`.
 An entity can take components from others, in place of its base's:
 
 ```rust
-const PARTS: Option<&'static [Part]> = Some(&[Part::of::<fields::Locomotion>(vanilla(entity::CHARGER))]);
+impl EntityDef for Brute {
+    type Kind = kind::Any;
+    const BASE: ResourceId = entity::BILE_WARRIOR;
+    parts! { Locomotion: vanilla(entity::CHARGER) }
+}
 ```
+
+One of `kind::Parts` has no base, only its parts. `set_fields!`, `mounts!`, `code!`, `add_tags!` and `remove_tags!` set the
+other lists of a definition.
 
 ## Co-op
 

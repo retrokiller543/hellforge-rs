@@ -195,7 +195,7 @@ fn every_game_event_is_read_from_its_own_struct() {
         })?;
         hf.on_spawn(|hf, e| {
             assert_eq!((e.entity, e.network), (EntityId(1), Some(NetworkId(4))));
-            assert_eq!((e.resource, e.has_authority), (ResourceId(7), true));
+            assert_eq!((e.resource, e.has_authority), (Some(ResourceId::new(7)), true));
             hf.log("spawn");
         })?;
         hf.on_heal(|hf, e| {
@@ -206,12 +206,12 @@ fn every_game_event_is_read_from_its_own_struct() {
         hf.on_stat(|hf, e| {
             assert_eq!((e.stat, e.added, e.total, e.unattributed), (Stat::Kills, 3, 10, 1));
             assert_eq!(e.player, EntityId(1));
-            assert_eq!(e.sources.iter().map(|s| (s.resource, s.added)).collect::<Vec<_>>(), [(ResourceId(7), 2)]);
+            assert_eq!(e.sources.iter().map(|s| (s.resource, s.added)).collect::<Vec<_>>(), [(ResourceId::new(7), 2)]);
             hf.log("stat");
         })?;
         hf.on_weapon(|hf, e| {
             assert_eq!((e.now.helldiver, e.now.entity), (Some(EntityId(1)), Some(EntityId(2))));
-            assert_eq!((e.now.resource, e.now.selection), (Some(ResourceId(7)), Some(Selection::Support)));
+            assert_eq!((e.now.resource, e.now.selection), (Some(ResourceId::new(7)), Some(Selection::Support)));
             assert_eq!((e.before.entity, e.before.resource, e.before.selection), (None, None, None));
             hf.log("weapon");
         })?;
@@ -221,7 +221,7 @@ fn every_game_event_is_read_from_its_own_struct() {
             hf.log("explosion");
         })?;
         hf.on_bughole(|hf, e| {
-            assert_eq!((e.entity, e.resource, e.stage), (EntityId(1), ResourceId(7), 3));
+            assert_eq!((e.entity, e.resource, e.stage), (EntityId(1), Some(ResourceId::new(7)), 3));
             assert_eq!((e.is_owned, e.position), (true, None));
             hf.log("bughole");
         })?;

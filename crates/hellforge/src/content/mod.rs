@@ -83,10 +83,10 @@
 //! [`EntityDef`] and a [`SentryDef`]:
 //!
 //! ```
-//! use hellforge::content::{Direction::*, *};
+//! use hellforge::content::*;
 //! use hellforge::id::{ItemId, ProjectileId, SentryId, StratagemId};
 //! use hellforge::vanilla::{item, projectile, sentry, stratagem};
-//! use hellforge::register;
+//! use hellforge::{code, register};
 //!
 //! struct Round;
 //! impl ProjectileDef for Round {
@@ -111,7 +111,7 @@
 //!     const NAME: &'static str = "heavy_sentry";
 //!     const BASE: StratagemId = stratagem::AMG43_MACHINE_GUN_SENTRY;
 //!     const TITLE: Option<&'static str> = Some("Heavy Sentry");
-//!     const CODE: Option<&'static [Direction]> = Some(&[Down, Up, Right, Right, Right, Left]);
+//!     code! { Down, Up, Right, Right, Right, Left }
 //!     const LOADS_ITEM: Option<ItemId> = Some(item::MG206_HEAVY_MACHINE_GUN); // it has the round
 //! }
 //! impl SentryStratagemDef for CallHeavySentry {
@@ -129,7 +129,11 @@
 //! [`EntityDef::FIELDS`] or [`EntityDef::tune`], and such a stratagem has a [`PAYLOAD`](StratagemDef::PAYLOAD).
 //!
 //! An entity can also be put together from [parts](EntityDef::PARTS): components, each as another entity has it. They go in
-//! the place of its base's, or make up all of it.
+//! the place of its base's, or make up all of it when it is of [`kind::Parts`].
+//!
+//! The constants that are lists have macros that write them: [`parts!`](crate::parts), [`mounts!`](crate::mounts),
+//! [`set_fields!`](crate::set_fields), [`code!`](crate::code), [`add_tags!`](crate::add_tags) and
+//! [`remove_tags!`](crate::remove_tags).
 //!
 //! # Values from the init function
 //!
@@ -200,7 +204,7 @@ pub use kinds::{
     BeamBuilder, BeamDef, BeamWeapon, BeamWeaponBuilder, BeamWeaponDef, Countdown, CountdownBuilder, CountdownDef,
     Damage, DamageBuilder, DamageDef, Entity, EntityBuilder, EntityBuilderOf, EntityDef, Explosion, ExplosionBuilder,
     ExplosionDef, Gun, GunBuilder, GunDef, Heading, HeadingBuilder, HeadingDef, MeleeWeapon, MeleeWeaponBuilder,
-    MeleeWeaponDef, Pelican, PelicanBuilder, PelicanDef, PelicanStratagem, PelicanStratagemBuilder,
+    MeleeWeaponDef, PartsBuilder, Pelican, PelicanBuilder, PelicanDef, PelicanStratagem, PelicanStratagemBuilder,
     PelicanStratagemDef, PelicanTurret, PelicanTurretBuilder, PelicanTurretDef, Projectile, ProjectileBuilder,
     ProjectileDef, Sentry, SentryBuilder, SentryDef, SentryStratagem, SentryStratagemBuilder, SentryStratagemDef, Silo,
     SiloBuilder, SiloDef, SiloMissile, SiloMissileBuilder, SiloMissileDef, SiloRemote, SiloRemoteBuilder,
@@ -210,7 +214,7 @@ pub use kinds::{
 };
 pub use resource::{Icon, Material, Other, Particles, Resource, SoundBank, Texture, Unit};
 pub use values::{
-    Beacon, Burst, Category, Direction, EditorEntity, Mount, NO_BASE, Orbit, Package, Part, Payload, Traits, Uses,
+    Beacon, Burst, Category, Direction, EditorEntity, Mount, NoBase, Orbit, Package, Part, Payload, Traits, Uses,
 };
 
 /// Which damage type, projectile, entity or other content something uses.
@@ -293,7 +297,7 @@ pub struct WeaponId {
 /// ```
 pub trait WeaponIds: WeaponDef {
     /// What its entities are, and what finds its [fields](crate::fields).
-    const ENTITY: ResourceId = ResourceId(Self::UNIT.hash());
+    const ENTITY: ResourceId = ResourceId::new(Self::UNIT.hash());
     /// In the armory and in loadouts.
     const ITEM: ItemId = ItemId(match (Self::UNIT.hash() >> 32) as u32 {
         0 => 1,
@@ -375,7 +379,7 @@ macro_rules! kinds_of_entity {
     ($($def:ident($id:ident);)*) => {$(
         impl<T: $def> Definition<$id> for T {
             fn define(&self, hf: &Mod<Init>) -> Result<$id, Error> {
-                Content::<ResourceId>::add_to(self, hf).map(|id| $id(id.0))
+                Content::<ResourceId>::add_to(self, hf).map(|id| $id::new(id.get()))
             }
         }
     )*};

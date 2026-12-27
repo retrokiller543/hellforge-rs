@@ -288,8 +288,8 @@ content! {
         SPRAY_DAMAGE spray_damage: DamageId;
     }
     lists {
-        /// Any other of its fields, by component:
-        /// `&[&settings::WeaponWindUp { wind_up_seconds: Some(0.2), ..settings::WeaponWindUp::BASE }]`. They are set after the
+        /// Any other of its fields, by component: `set_fields! { WeaponWindUp { wind_up_seconds: Some(0.2) } }`, with
+        /// [`set_fields!`](crate::set_fields). They are set after the
         /// other settings, so they win over those. Needs mod SDK 6.
         FIELDS fields: &'static dyn Settings<ResourceId>;
     }
@@ -1029,9 +1029,8 @@ content! {
         /// What it is, such as [`kind::Sentry`](super::kind::Sentry).
         kind;
         /// The one it copies, such as [`entity::PELICAN_TRANSPORT`](crate::vanilla::entity::PELICAN_TRANSPORT). Its kind can
-        /// have a type of its own for it. One that is only its [`PARTS`](EntityDef::PARTS) has
-        /// [`NO_BASE`](super::NO_BASE).
-        BASE base: ResourceId
+        /// have a type of its own for it. One of [`kind::Parts`](super::kind::Parts) has [`NoBase`](super::NoBase).
+        BASE base: Option<ResourceId>
     }
     name {
         /// Its name for HellForge, after the mod's id, which its id is made from. Without one it is the name of the type.
@@ -1055,9 +1054,9 @@ content! {
         /// base's, and any other is added to it.
         ///
         /// ```
-        /// use hellforge::content::{EntityDef, Part, kind, vanilla};
-        /// use hellforge::fields;
+        /// use hellforge::content::{EntityDef, kind, vanilla};
         /// use hellforge::id::ResourceId;
+        /// use hellforge::parts;
         /// use hellforge::vanilla::entity;
         ///
         /// struct Brute;
@@ -1065,13 +1064,12 @@ content! {
         /// impl EntityDef for Brute {
         ///     type Kind = kind::Any;
         ///     const BASE: ResourceId = entity::BILE_WARRIOR;
-        ///     /// It walks as a Charger does.
-        ///     const PARTS: Option<&'static [Part]> =
-        ///         Some(&[Part::of::<fields::Locomotion>(vanilla(entity::CHARGER))]);
+        ///     // It walks as a Charger does.
+        ///     parts! { Locomotion: vanilla(entity::CHARGER) }
         /// }
         /// ```
         ///
-        /// With [`NO_BASE`](super::NO_BASE) as its base, it has the parts and nothing else.
+        /// One of [`kind::Parts`](super::kind::Parts) has its parts and nothing else.
         ///
         /// What HellForge can only check when the game loads its entities is in the mod's log, and the entity is then not
         /// there:
@@ -1089,7 +1087,8 @@ content! {
         ADD_TAGS add_tags: TagId;
         /// The tags of its base that it does not have. Needs mod SDK 6.
         REMOVE_TAGS remove_tags: TagId;
-        /// Any of its fields, by component: `&[&settings::Health { health: Some(900), ..settings::Health::BASE }]`. They are set
+        /// Any of its fields, by component: `set_fields! { Health { health: Some(900) } }`, with
+        /// [`set_fields!`](crate::set_fields). They are set
         /// after the other settings, so they win over those. Needs mod SDK 6.
         FIELDS fields: &'static dyn Settings<ResourceId>;
     }
@@ -1114,7 +1113,17 @@ content! {
         check_title(T::TITLE);
         check_model(T::UNIT.is_some(), T::MODEL_FROM.is_some());
         check_mounts(T::MOUNTS);
-        check_parts(T::PARTS);
+        check_parts(T::PARTS, <T::Kind as EntityKind>::HAS_BASE);
+    }
+}
+
+/// An [`Entity`] without a base, whose parts are worked out in the init function: `PartsBuilder::new(name, parts)`.
+pub type PartsBuilder = EntityBuilderOf<kind::Parts>;
+
+impl EntityBuilderOf<kind::Parts> {
+    /// With all it must have. It has nothing else until it is set.
+    pub fn new(name: impl Into<Cow<'static, str>>, parts: impl Into<Vec<Part>>) -> Self {
+        Self::start(name.into(), NoBase, ()).parts(parts)
     }
 }
 
@@ -1293,7 +1302,8 @@ kind_of! {
     ///
     /// ```
     /// use hellforge::content::{Burst, EntityDef, PelicanTurretDef, kind};
-    /// use hellforge::id::{PelicanTurretId, TagId};
+    /// use hellforge::id::PelicanTurretId;
+    /// use hellforge::remove_tags;
     /// use hellforge::vanilla::{pelican, tag};
     ///
     /// struct Gatling;
@@ -1301,7 +1311,7 @@ kind_of! {
     /// impl EntityDef for Gatling {
     ///     type Kind = kind::PelicanTurret;
     ///     const BASE: PelicanTurretId = pelican::TURRET;
-    ///     const REMOVE_TAGS: Option<&'static [TagId]> = Some(&[tag::NO_KILL_CREDIT]); // its kills count for the players
+    ///     remove_tags! { tag::NO_KILL_CREDIT } // its kills count for the players
     /// }
     ///
     /// impl PelicanTurretDef for Gatling {
@@ -1597,7 +1607,7 @@ content! {
     /// struct Missile;
     /// impl EntityDef for Missile {
     ///     type Kind = kind::Any;
-    ///     const BASE: ResourceId = ResourceId(silo::MISSILE.0);
+    ///     const BASE: ResourceId = ResourceId::new(silo::MISSILE.get());
     ///
     ///     fn tune(hf: &Mod<Init>, entity: ResourceId) -> Result<(), Error> {
     ///         hf.set(entity, Explosive::ARMED_ABILITY, hf.add(&Held)?.0)
@@ -1648,9 +1658,9 @@ content! {
     /// ```
     /// use std::time::Duration;
     ///
-    /// use hellforge::content::{Direction::*, *};
+    /// use hellforge::content::*;
     /// use hellforge::id::StratagemId;
-    /// use hellforge::register;
+    /// use hellforge::{code, register};
     /// use hellforge::vanilla::{entity, stratagem};
     ///
     /// struct Gatling;
@@ -1661,7 +1671,7 @@ content! {
     ///     const NAME: &'static str = "gatling";
     ///     const BASE: StratagemId = stratagem::AG16_GATLING_SENTRY;
     ///     const PAYLOAD: Option<Payload> = Some(Payload::hellpod(vanilla(entity::GATLING_SENTRY)));
-    ///     const CODE: Option<&'static [Direction]> = Some(&[Down, Up, Right, Up, Left]);
+    ///     code! { Down, Up, Right, Up, Left }
     ///     const COOLDOWN: Option<Duration> = Some(Duration::from_secs(60));
     /// }
     /// # fn main() {}
