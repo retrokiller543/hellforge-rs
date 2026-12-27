@@ -1,8 +1,9 @@
 //! New weapons, projectiles and what they do, and new stratagems and the entities they call in.
 //!
 //! Each is a type that implements a trait: [`WeaponDef`], [`ProjectileDef`], [`DamageDef`], [`ExplosionDef`], [`BeamDef`],
-//! [`ArcDef`], [`EntityDef`], [`StratagemDef`] or [`HeadingDef`]. It is a copy of something of the game's, and the trait's
-//! constants say what is different. One that is left out is `None`, which keeps the base's.
+//! [`ArcDef`], [`EntityDef`], [`StratagemDef`], [`HeadingDef`], [`CountdownDef`] or [`AbilityDef`]. Most are a copy of
+//! something of the game's, and the trait's constants say what is different. One that is left out is `None`, which keeps the
+//! base's.
 //!
 //! ```
 //! use hellforge::content::{DamageDef, GunDef, ProjectileDef, Resource, Unit, Use, WeaponDef, kind, own};
@@ -121,6 +122,9 @@
 //!
 //! A Pelican has a [`PelicanDef`], and its turret a [`PelicanTurretDef`]. A [`PelicanStratagemDef`] calls it in.
 //!
+//! A silo has a [`SiloDef`], its missile a [`SiloMissileDef`], and its targeting remote a [`SiloRemoteDef`]. A
+//! [`SiloStratagemDef`] calls it in. The remote can have a [`CountdownDef`], which holds the launch for some seconds.
+//!
 //! What has no kind of its own yet is of [`kind::Any`]. Such an entity sets the fields of its components in
 //! [`EntityDef::FIELDS`] or [`EntityDef::tune`], and such a stratagem has a [`PAYLOAD`](StratagemDef::PAYLOAD).
 //!
@@ -189,15 +193,17 @@ pub use family::{
     WeaponView, kind,
 };
 pub use kinds::{
-    Arc, ArcBuilder, ArcDef, ArcWeapon, ArcWeaponBuilder, ArcWeaponDef, Beam, BeamBuilder, BeamDef, BeamWeapon,
-    BeamWeaponBuilder, BeamWeaponDef, Damage, DamageBuilder, DamageDef, Entity, EntityBuilder, EntityBuilderOf,
-    EntityDef, Explosion, ExplosionBuilder, ExplosionDef, Gun, GunBuilder, GunDef, Heading, HeadingBuilder, HeadingDef,
-    MeleeWeapon, MeleeWeaponBuilder, MeleeWeaponDef, Pelican, PelicanBuilder, PelicanDef, PelicanStratagem,
-    PelicanStratagemBuilder, PelicanStratagemDef, PelicanTurret, PelicanTurretBuilder, PelicanTurretDef, Projectile,
-    ProjectileBuilder, ProjectileDef, Sentry, SentryBuilder, SentryDef, SentryStratagem, SentryStratagemBuilder,
-    SentryStratagemDef, SprayWeapon, SprayWeaponBuilder, SprayWeaponDef, Stratagem, StratagemBuilder,
-    StratagemBuilderOf, StratagemDef, Throwable, ThrowableBuilder, ThrowableDef, Weapon, WeaponBuilder,
-    WeaponBuilderOf, WeaponDef,
+    Ability, AbilityBuilder, AbilityDef, Arc, ArcBuilder, ArcDef, ArcWeapon, ArcWeaponBuilder, ArcWeaponDef, Beam,
+    BeamBuilder, BeamDef, BeamWeapon, BeamWeaponBuilder, BeamWeaponDef, Countdown, CountdownBuilder, CountdownDef,
+    Damage, DamageBuilder, DamageDef, Entity, EntityBuilder, EntityBuilderOf, EntityDef, Explosion, ExplosionBuilder,
+    ExplosionDef, Gun, GunBuilder, GunDef, Heading, HeadingBuilder, HeadingDef, MeleeWeapon, MeleeWeaponBuilder,
+    MeleeWeaponDef, Pelican, PelicanBuilder, PelicanDef, PelicanStratagem, PelicanStratagemBuilder,
+    PelicanStratagemDef, PelicanTurret, PelicanTurretBuilder, PelicanTurretDef, Projectile, ProjectileBuilder,
+    ProjectileDef, Sentry, SentryBuilder, SentryDef, SentryStratagem, SentryStratagemBuilder, SentryStratagemDef, Silo,
+    SiloBuilder, SiloDef, SiloMissile, SiloMissileBuilder, SiloMissileDef, SiloRemote, SiloRemoteBuilder,
+    SiloRemoteDef, SiloStratagem, SiloStratagemBuilder, SiloStratagemDef, SprayWeapon, SprayWeaponBuilder,
+    SprayWeaponDef, Stratagem, StratagemBuilder, StratagemBuilderOf, StratagemDef, Throwable, ThrowableBuilder,
+    ThrowableDef, Weapon, WeaponBuilder, WeaponBuilderOf, WeaponDef,
 };
 pub use resource::{Icon, Material, Other, Particles, Resource, SoundBank, Texture, Unit};
 pub use values::{Beacon, Burst, Category, Direction, EditorEntity, Mount, Orbit, Package, Payload, Traits, Uses};
@@ -355,6 +361,8 @@ kinds! {
     Entity EntityDef entity(ResourceId);
     Stratagem StratagemDef stratagem(StratagemId);
     Heading HeadingDef heading(HeadingId);
+    Countdown CountdownDef countdown(CountdownId);
+    Ability AbilityDef ability(AbilityId);
 }
 
 /// Makes a kind of entity a definition of its own id too.
@@ -371,6 +379,9 @@ kinds_of_entity! {
     SentryDef(SentryId);
     PelicanDef(PelicanId);
     PelicanTurretDef(PelicanTurretId);
+    SiloDef(SiloId);
+    SiloMissileDef(SiloMissileId);
+    SiloRemoteDef(SiloRemoteId);
 }
 
 /// The mod, the type of a definition, and which of its kinds. A process has one mod for each copy of this crate, but for

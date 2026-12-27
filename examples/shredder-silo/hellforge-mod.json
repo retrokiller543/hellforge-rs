@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "retrokiller543.shredder-silo",
+  "name": "Shredder Silo (Rust)",
+  "version": "0.1.0",
+  "description": "A new stratagem: a silo with a bigger blast, whose remote counts down for 10 seconds before the launch.",
+  "gameplay": true,
+  "code": { "dll": "shredder_silo.dll", "sdk": 7, "prebuilt": true }
+}

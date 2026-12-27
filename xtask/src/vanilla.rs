@@ -34,6 +34,13 @@ const PELICANS: [(&str, &str, &str); 2] = [
     ("TURRET", "PelicanTurretId", "HF_ENTITY_PELICAN_TURRET"),
 ];
 
+/// The game's silo. HellForge's own `stratagem-compendium` example has the first two, which the SDK has no name for.
+const SILO: [(&str, &str, &str, &str); 3] = [
+    ("SOLO_SILO", "SiloId", "0xDE18_775F_A447_A9BF", "The MS-11 Solo Silo: the rack that holds its missile and remote"),
+    ("MISSILE", "SiloMissileId", "0xDDDB_2910_FF2B_24E9", "Its missile"),
+    ("REMOTE", "SiloRemoteId", "sys::HF_ENTITY_SOLO_SILO_TARGETING_REMOTE", "Its targeting remote"),
+];
+
 /// Reads lines of the headers such as `#define HF_ITEM_LAS16_SICKLE 0x6AF4EC48u /* LAS-16 Sickle */`.
 pub fn generate(headers: &[&str]) -> Result<String> {
     let mut out = String::from(
@@ -80,6 +87,19 @@ pub fn generate(headers: &[&str]) -> Result<String> {
         writeln!(out, "    #[doc = \"[`{constant}`](sys::{constant})\"]")?;
         writeln!(out, "    pub const {name}: {id} = {id}(sys::{constant});")?;
     }
-    out.push_str("}\n");
+    out.push_str(
+        "}\n\n/// The silo that a stratagem calls in, and what it holds.\npub mod silo {\n    \
+         use crate::{id::{SiloId, SiloMissileId, SiloRemoteId}, sys};\n\n",
+    );
+    for (name, id, value, what) in SILO {
+        writeln!(out, "    /// {what}.")?;
+        writeln!(out, "    pub const {name}: {id} = {id}({value});")?;
+    }
+    // The only one with a name. The other `HF_ABILITY_...` is a flag.
+    out.push_str(
+        "}\n\n/// Abilities.\npub mod ability {\n    use crate::{id::AbilityId, sys};\n\n    \
+         /// The flight of the MS-11 Solo Silo's missile, once it is launched.\n    \
+         pub const SILO_LAUNCH: AbilityId = AbilityId(sys::HF_ABILITY_SILO_LAUNCH);\n}\n",
+    );
     Ok(out)
 }

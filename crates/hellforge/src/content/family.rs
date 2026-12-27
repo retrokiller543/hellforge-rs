@@ -4,8 +4,8 @@ use std::fmt::Debug;
 
 use super::kinds::{EntityBuilderOf, StratagemBuilderOf, WeaponBuilderOf};
 use super::{
-    ArcWeapon, BeamWeapon, Gun, MeleeWeapon, Pelican, PelicanStratagem, PelicanTurret, Sentry, SentryStratagem,
-    SprayWeapon, Throwable,
+    ArcWeapon, BeamWeapon, Gun, MeleeWeapon, Pelican, PelicanStratagem, PelicanTurret, Sentry, SentryStratagem, Silo,
+    SiloMissile, SiloRemote, SiloStratagem, SprayWeapon, Throwable,
 };
 use crate::id::*;
 
@@ -34,6 +34,21 @@ pub mod kind {
     /// The turret on a Pelican's chin. It implements [`PelicanTurretDef`](crate::content::PelicanTurretDef).
     #[derive(Debug, Clone, Copy)]
     pub enum PelicanTurret {}
+
+    /// A silo with a missile and its targeting remote, or a stratagem that calls one in.
+    ///
+    /// An entity of this kind implements [`SiloDef`](crate::content::SiloDef), and a stratagem
+    /// [`SiloStratagemDef`](crate::content::SiloStratagemDef).
+    #[derive(Debug, Clone, Copy)]
+    pub enum Silo {}
+
+    /// A silo's missile. It implements [`SiloMissileDef`](crate::content::SiloMissileDef).
+    #[derive(Debug, Clone, Copy)]
+    pub enum SiloMissile {}
+
+    /// A silo's targeting remote. It implements [`SiloRemoteDef`](crate::content::SiloRemoteDef).
+    #[derive(Debug, Clone, Copy)]
+    pub enum SiloRemote {}
 
     /// A weapon that fires projectiles. It implements [`GunDef`](crate::content::GunDef).
     #[derive(Debug, Clone, Copy)]
@@ -126,6 +141,12 @@ pub enum EntityView<'a> {
     Pelican(&'a dyn Pelican),
     /// The turret on a Pelican's chin.
     PelicanTurret(&'a dyn PelicanTurret),
+    /// A silo.
+    Silo(&'a dyn Silo),
+    /// A silo's missile.
+    SiloMissile(&'a dyn SiloMissile),
+    /// A silo's targeting remote.
+    SiloRemote(&'a dyn SiloRemote),
 }
 
 /// A kind of stratagem, from [`kind`].
@@ -155,6 +176,8 @@ pub enum StratagemView<'a> {
     Sentry(&'a dyn SentryStratagem),
     /// One that calls in a Pelican.
     Pelican(&'a dyn PelicanStratagem),
+    /// One that calls in a silo.
+    Silo(&'a dyn SiloStratagem),
 }
 
 impl WeaponKind for kind::Any {

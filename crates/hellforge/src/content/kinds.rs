@@ -4,10 +4,10 @@ use std::any::{TypeId, type_name};
 use std::borrow::Cow;
 
 use super::add::{
-    Fields, Fires, NAME, SetFields, check_burst, check_capacity, check_code, check_cooldown, check_count, check_editor,
-    check_flight, check_gun, check_health, check_magazine, check_model, check_mounts, check_name_of, check_payload,
-    check_recoil, check_scale, check_size, check_spray, check_spread, check_status, check_text, check_title,
-    check_turret, check_weapon,
+    Fields, Fires, NAME, SetFields, check_ability, check_blast, check_burst, check_capacity, check_code,
+    check_cooldown, check_count, check_editor, check_flight, check_gun, check_health, check_hold, check_magazine,
+    check_model, check_mounts, check_name_of, check_payload, check_recoil, check_scale, check_size, check_slots,
+    check_spray, check_spread, check_status, check_text, check_title, check_turret, check_weapon,
 };
 use super::family::*;
 use super::resource::{UNIT_NAME, check_name};
@@ -1319,6 +1319,276 @@ kind_of! {
     }
 }
 
+kind_of! {
+    Entity EntityDef EntityBuilderOf<EntityKind, EntityKindOf, EntityView>;
+    kind Silo[name](base: SiloId);
+    /// A silo with a missile and its targeting remote, as HellForge gets it.
+    ///
+    /// A type with a [`SiloDef`] has it, and so does [`SiloBuilder`]. A type that implements it itself also needs [`Entity`]
+    /// with a [`kind`](Entity::kind) that returns `EntityView::Silo(self)`: without that, it is added as any entity, and
+    /// these settings are not used.
+    trait Silo;
+    /// The settings that a silo has besides those of every [`EntityDef`].
+    ///
+    /// ```
+    /// # use hellforge::content::{SiloMissileDef, SiloRemoteDef};
+    /// use hellforge::content::{EntityDef, SiloDef, Use, kind, own};
+    /// use hellforge::id::{SiloId, SiloMissileId, SiloRemoteId};
+    /// use hellforge::vanilla::silo;
+    ///
+    /// # struct Missile;
+    /// # impl EntityDef for Missile { type Kind = kind::SiloMissile; const BASE: SiloMissileId = silo::MISSILE; }
+    /// # impl SiloMissileDef for Missile {}
+    /// # struct Remote;
+    /// # impl EntityDef for Remote { type Kind = kind::SiloRemote; const BASE: SiloRemoteId = silo::REMOTE; }
+    /// # impl SiloRemoteDef for Remote {}
+    /// struct Shredder;
+    ///
+    /// impl EntityDef for Shredder {
+    ///     type Kind = kind::Silo;
+    ///     const BASE: SiloId = silo::SOLO_SILO;
+    /// }
+    ///
+    /// impl SiloDef for Shredder {
+    ///     const MISSILE: Option<Use<SiloMissileId>> = Some(own(&Missile)); // with an `impl SiloMissileDef for Missile`
+    ///     const REMOTE: Option<Use<SiloRemoteId>> = Some(own(&Remote)); // with an `impl SiloRemoteDef for Remote`
+    /// }
+    /// ```
+    ///
+    /// Needs mod SDK 6.
+    def SiloDef;
+    /// A [`Silo`] whose settings are worked out in the init function: `SiloBuilder::new(name, base)`.
+    builder SiloBuilder;
+    more SiloSettings;
+    required {}
+    uses {
+        /// Its missile, which is in slot 0 of its rack.
+        MISSILE missile: SiloMissileId;
+        /// The remote that launches the missile, which is in slot 1 of its rack.
+        REMOTE remote: SiloRemoteId;
+    }
+    settings {
+        /// More about its rack.
+        RACK rack: settings::HellpodRack;
+    }
+    check(T) { check_slots(T::MISSILE.is_some(), T::REMOTE.is_some(), T::RACK); }
+}
+
+kind_of! {
+    Entity EntityDef EntityBuilderOf<EntityKind, EntityKindOf, EntityView>;
+    kind SiloMissile[name](base: SiloMissileId);
+    /// A silo's missile, as HellForge gets it.
+    ///
+    /// A type with a [`SiloMissileDef`] has it, and so does [`SiloMissileBuilder`]. A type that implements it itself also
+    /// needs [`Entity`] with a [`kind`](Entity::kind) that returns `EntityView::SiloMissile(self)`: without that, it is added
+    /// as any entity, and these settings are not used.
+    trait SiloMissile;
+    /// The settings that a silo's missile has besides those of every [`EntityDef`].
+    ///
+    /// ```
+    /// use hellforge::content::{EntityDef, SiloMissileDef, Use, kind, vanilla};
+    /// use hellforge::id::{ExplosionId, SiloMissileId};
+    /// use hellforge::vanilla::silo;
+    ///
+    /// struct Missile;
+    ///
+    /// impl EntityDef for Missile {
+    ///     type Kind = kind::SiloMissile;
+    ///     const BASE: SiloMissileId = silo::MISSILE;
+    /// }
+    ///
+    /// impl SiloMissileDef for Missile {
+    ///     const EXPLOSION: Option<Use<ExplosionId>> = Some(vanilla(ExplosionId(293)));
+    /// }
+    /// ```
+    ///
+    /// An explosion that is also in [`EXPLOSIVE`](Self::EXPLOSIVE) does not build. Needs mod SDK 6. HellForge has not confirmed
+    /// the fields of the explosions, but its own example sets the first.
+    def SiloMissileDef;
+    /// A [`SiloMissile`] whose settings are worked out in the init function: `SiloMissileBuilder::new(name, base)`.
+    builder SiloMissileBuilder;
+    more SiloMissileSettings;
+    required {}
+    uses {
+        /// The explosion when it goes off.
+        EXPLOSION explosion: ExplosionId;
+        /// The explosion where it hits something.
+        IMPACT impact: ExplosionId;
+    }
+    settings {
+        /// More about how it explodes. Its `armed_ability` is its flight: held by an [`AbilityDef`], the missile never comes
+        /// down.
+        EXPLOSIVE explosive: settings::Explosive;
+    }
+    check(T) { check_blast(T::EXPLOSION.is_some(), T::IMPACT.is_some(), T::EXPLOSIVE); }
+}
+
+kind_of! {
+    Entity EntityDef EntityBuilderOf<EntityKind, EntityKindOf, EntityView>;
+    kind SiloRemote[name](base: SiloRemoteId);
+    /// A silo's targeting remote, as HellForge gets it.
+    ///
+    /// A type with a [`SiloRemoteDef`] has it, and so does [`SiloRemoteBuilder`]. A type that implements it itself also needs
+    /// [`Entity`] with a [`kind`](Entity::kind) that returns `EntityView::SiloRemote(self)`: without that, it is added as any
+    /// entity, and these settings are not used.
+    trait SiloRemote;
+    /// The settings that a silo's targeting remote has besides those of every [`EntityDef`].
+    ///
+    /// ```
+    /// use hellforge::content::{CountdownDef, EntityDef, SiloRemoteDef, Use, kind, own};
+    /// use hellforge::id::{CountdownId, SiloRemoteId};
+    /// use hellforge::vanilla::silo;
+    ///
+    /// struct TenSeconds;
+    /// impl CountdownDef for TenSeconds {
+    ///     const HOLD: f32 = 10.0;
+    /// }
+    ///
+    /// struct Remote;
+    ///
+    /// impl EntityDef for Remote {
+    ///     type Kind = kind::SiloRemote;
+    ///     const BASE: SiloRemoteId = silo::REMOTE;
+    /// }
+    ///
+    /// impl SiloRemoteDef for Remote {
+    ///     const COUNTDOWN: Option<Use<CountdownId>> = Some(own(&TenSeconds));
+    /// }
+    /// ```
+    ///
+    /// Needs mod SDK 6, and 7 with a countdown.
+    def SiloRemoteDef;
+    /// A [`SiloRemote`] whose settings are worked out in the init function: `SiloRemoteBuilder::new(name, base)`.
+    builder SiloRemoteBuilder;
+    more SiloRemoteSettings;
+    required {}
+    uses {
+        /// What it does before the missile launches. Without this the missile launches at once.
+        COUNTDOWN countdown: CountdownId;
+    }
+    settings {}
+    check(T) {}
+}
+
+content! {
+    /// The countdown of a silo's targeting remote, as HellForge gets it.
+    ///
+    /// A type with a [`CountdownDef`] has it, and so does [`CountdownBuilder`]. Implement it yourself for a type whose values
+    /// are only known in the init function. A type has one of the two traits, not both.
+    trait Countdown;
+    /// The countdown of a silo's targeting remote, with settings that are known when the mod is built.
+    ///
+    /// Firing the remote starts it, on the missile: it goes on when the player drops the remote. When it ends, the missile
+    /// launches at the last point that the remote's laser marked, and follows the laser while that stays on.
+    ///
+    /// A [`SiloRemoteDef`] names it. One of more than 600 seconds does not build:
+    ///
+    /// ```compile_fail,E0080
+    /// # use hellforge::{Init, Mod, content::CountdownDef};
+    /// struct TooLong;
+    /// impl CountdownDef for TooLong {
+    ///     const HOLD: f32 = 601.0;
+    /// }
+    /// # fn example(hf: &Mod<Init>) { let _ = hf.add(&TooLong); }
+    /// # fn main() { example as fn(&Mod<Init>); }
+    /// ```
+    ///
+    /// All mods together have 8 places for countdowns and [held abilities](AbilityDef). HellForge calls its countdown
+    /// experimental. There is none when the laser launches the missile before the shot is handled, or when HellForge does not
+    /// know the game's version: then the missile launches at once.
+    ///
+    /// Needs mod SDK 7.
+    def CountdownDef;
+    /// A [`Countdown`] whose settings are worked out in the init function: `CountdownBuilder::new(hold)`.
+    builder CountdownBuilder(hold: f32);
+    required {
+        /// How many seconds it holds the launch: 0 to 600.
+        HOLD hold: f32;
+    }
+    text {}
+    uses {}
+    settings {
+        /// Played when it starts.
+        START_SOUND start_sound: SoundId;
+        /// Played at every whole second of the hold after the first.
+        SECOND_SOUND second_sound: SoundId;
+        /// Played when the hold ends.
+        END_SOUND end_sound: SoundId;
+        /// The game's package that has the sounds. A sound that is not loaded plays nothing.
+        SOUND_PACKAGE sound_package: Package;
+    }
+    fields {}
+    check(T) { check_hold(T::HOLD); }
+}
+
+content! {
+    /// One of the game's abilities after a delay, as HellForge gets it.
+    ///
+    /// A type with an [`AbilityDef`] has it, and so does [`AbilityBuilder`]. Implement it yourself for a type whose values are
+    /// only known in the init function. A type has one of the two traits, not both.
+    trait Ability;
+    /// One of the game's abilities after a delay, with settings that are known when the mod is built.
+    ///
+    /// **Experimental:** HellForge has no example of one. The use it did try, which was to hold the flight of a silo's missile,
+    /// left the missile in the air. For a silo there is [`CountdownDef`].
+    ///
+    /// An ability is something that an entity does when its data sets it off. A mod cannot say what one does, only which of the
+    /// game's runs and when. It goes in a field that names one, such as an explosive's
+    /// [`ARMED_ABILITY`](crate::fields::Explosive::ARMED_ABILITY) or an ability weapon's
+    /// [`MODE0_ABILITY`](crate::fields::AbilityWeapon::MODE0_ABILITY):
+    ///
+    /// ```
+    /// use hellforge::content::{AbilityDef, EntityDef, kind};
+    /// use hellforge::fields::Explosive;
+    /// use hellforge::id::{AbilityId, ResourceId};
+    /// use hellforge::vanilla::{ability, silo};
+    /// use hellforge::{Error, Init, Mod};
+    ///
+    /// struct Held;
+    /// impl AbilityDef for Held {
+    ///     const BASE: AbilityId = ability::SILO_LAUNCH;
+    ///     const HOLD: f32 = 3.0;
+    /// }
+    ///
+    /// struct Missile;
+    /// impl EntityDef for Missile {
+    ///     type Kind = kind::Any;
+    ///     const BASE: ResourceId = ResourceId(silo::MISSILE.0);
+    ///
+    ///     fn tune(hf: &Mod<Init>, entity: ResourceId) -> Result<(), Error> {
+    ///         hf.set(entity, Explosive::ARMED_ABILITY, hf.add(&Held)?.0)
+    ///     }
+    /// }
+    /// ```
+    ///
+    /// All mods together have 8 places for these and [countdowns](CountdownDef). Where HellForge does not know the game's
+    /// version, an entity that names one does nothing in its place. Needs mod SDK 7.
+    def AbilityDef;
+    /// An [`Ability`] whose settings are worked out in the init function: `AbilityBuilder::new(base, hold)`.
+    builder AbilityBuilder(base: AbilityId, hold: f32);
+    required {
+        /// The game's ability that runs after the hold, such as
+        /// [`SILO_LAUNCH`](crate::vanilla::ability::SILO_LAUNCH). It cannot be a mod's.
+        BASE base: AbilityId;
+        /// How many seconds it waits: 0 to 600.
+        HOLD hold: f32;
+    }
+    text {}
+    uses {}
+    settings {
+        /// Played when it starts.
+        START_SOUND start_sound: SoundId;
+        /// Played at every whole second of the hold after the first.
+        SECOND_SOUND second_sound: SoundId;
+        /// Played when the hold ends.
+        END_SOUND end_sound: SoundId;
+        /// The game's package that has the sounds. A sound that is not loaded plays nothing.
+        SOUND_PACKAGE sound_package: Package;
+    }
+    fields {}
+    check(T) { check_ability(T::BASE); check_hold(T::HOLD); }
+}
+
 content! {
     /// A stratagem, as HellForge gets it.
     ///
@@ -1538,6 +1808,58 @@ kind_of! {
         /// What the Pelican delivers. Without this it is nothing.
         CARGO cargo: ResourceId;
     }
+    settings {}
+    check(T) { check_payload(T::PAYLOAD.is_some()); }
+}
+
+kind_of! {
+    Stratagem StratagemDef StratagemBuilderOf<StratagemKind, StratagemKindOf, StratagemView>;
+    kind Silo[name](base: StratagemId);
+    /// A stratagem that calls in a silo, as HellForge gets it.
+    ///
+    /// A type with a [`SiloStratagemDef`] has it, and so does [`SiloStratagemBuilder`]. A type that implements it itself also
+    /// needs [`Stratagem`] with a [`kind`](Stratagem::kind) that returns `StratagemView::Silo(self)`: without that, it is
+    /// added as any stratagem, and calls in what its base does.
+    trait SiloStratagem;
+    /// The settings that a stratagem for a silo has besides those of every [`StratagemDef`].
+    ///
+    /// ```
+    /// # use hellforge::content::{EntityDef, SiloDef};
+    /// use hellforge::content::{SiloStratagemDef, StratagemDef, Use, Uses, kind, own};
+    /// use hellforge::id::{SiloId, StratagemId};
+    /// use hellforge::register;
+    /// use hellforge::vanilla::stratagem;
+    ///
+    /// # struct Shredder;
+    /// # impl EntityDef for Shredder { type Kind = kind::Silo; const BASE: SiloId = hellforge::vanilla::silo::SOLO_SILO; }
+    /// # impl SiloDef for Shredder {}
+    /// struct CallShredder;
+    ///
+    /// #[register]
+    /// impl StratagemDef for CallShredder {
+    ///     type Kind = kind::Silo;
+    ///     const NAME: &'static str = "shredder_silo";
+    ///     const BASE: StratagemId = stratagem::MS11_SOLO_SILO;
+    ///     const USES: Option<Uses> = Some(Uses::times(1));
+    /// }
+    ///
+    /// impl SiloStratagemDef for CallShredder {
+    ///     const SILO: Use<SiloId> = own(&Shredder); // with an `impl SiloDef for Shredder`
+    /// }
+    /// # fn main() {}
+    /// ```
+    ///
+    /// Its base is [`MS11_SOLO_SILO`](crate::vanilla::stratagem::MS11_SOLO_SILO), the only one of the game's that calls in a
+    /// silo.
+    def SiloStratagemDef;
+    /// A [`SiloStratagem`] whose settings are worked out in the init function: `SiloStratagemBuilder::new(name, base, silo)`.
+    builder SiloStratagemBuilder;
+    more SiloStratagemSettings;
+    required {
+        /// The silo it calls in.
+        SILO silo: Use<SiloId>;
+    }
+    uses {}
     settings {}
     check(T) { check_payload(T::PAYLOAD.is_some()); }
 }

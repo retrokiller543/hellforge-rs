@@ -9,8 +9,8 @@ use hellforge_sys as sys;
 use super::resource::{UNIT_NAME, check_name};
 use super::values::{Burst, Direction, EditorEntity, Mount, Orbit, Package, Payload, Traits, Uses};
 use super::{
-    Arc, Beam, Damage, Entity, EntityView, Explosion, Heading, Pelican, PelicanTurret, Projectile, Resource, Sentry,
-    Stratagem, StratagemView, Use, Weapon, WeaponId, WeaponView,
+    Ability, Arc, Beam, Countdown, Damage, Entity, EntityView, Explosion, Heading, Pelican, PelicanTurret, Projectile,
+    Resource, Sentry, Stratagem, StratagemView, Use, Weapon, WeaponId, WeaponView,
 };
 use crate::fields::{
     self, DamageInfo, Field, Health, ProjectileWeapon, Record, Settings, Value, WeaponData, WeaponMagazine, settings,
@@ -346,6 +346,46 @@ pub(super) const fn check_burst(
     }
 }
 
+pub(super) const fn check_hold(hold: f32) -> Result<(), &'static str> {
+    if hold >= 0.0 && hold <= 600.0 { Ok(()) } else { Err("it holds for 0 to 600 seconds") }
+}
+
+/// HellForge takes 0 for none.
+pub(super) const fn check_ability(base: AbilityId) -> Result<(), &'static str> {
+    match base {
+        AbilityId(1..=2867) => Ok(()),
+        _ => Err("only one of the game's abilities can be held: 1 to 2867"),
+    }
+}
+
+pub(super) const fn check_blast(
+    explosion: bool,
+    impact: bool,
+    explosive: Option<settings::Explosive>,
+) -> Result<(), &'static str> {
+    match explosive {
+        Some(explosive)
+            if explosion && explosive.explosion.is_some() || impact && explosive.impact_explosion.is_some() =>
+        {
+            Err("an explosion is set twice: by itself and in the explosive's fields")
+        }
+        _ => Ok(()),
+    }
+}
+
+pub(super) const fn check_slots(
+    missile: bool,
+    remote: bool,
+    rack: Option<settings::HellpodRack>,
+) -> Result<(), &'static str> {
+    match rack {
+        Some(rack) if missile && rack.slot0_item.is_some() || remote && rack.slot1_item.is_some() => {
+            Err("the silo's missile or remote is set twice: by itself and in the rack's fields")
+        }
+        _ => Ok(()),
+    }
+}
+
 pub(super) const fn check_code(code: Option<&[Direction]>) -> Result<(), &'static str> {
     match code {
         Some(code) if code.is_empty() || code.len() > 9 => Err("a code has 1 to 9 directions"),
@@ -375,13 +415,19 @@ pub(super) const fn check_payload(payload: bool) -> Result<(), &'static str> {
     if payload { Err("the stratagem's kind has the payload: only one of `kind::Any` sets it") } else { Ok(()) }
 }
 
-/// The id of what a setting uses, which is added first if it is the mod's own. 0 is the base's.
+/// The id of what a setting uses, which is added first if it is the mod's own.
+fn part<Id: Copy + Into<u64>>(hf: &Mod<Init>, content: Option<Use<Id>>) -> Result<Option<u64>, Error> {
+    content.map(|content| content.id(hf).map(Into::into)).transpose()
+}
+
+/// The id of content other than an entity.
+fn row(id: u64) -> u32 {
+    u32::try_from(id).expect("the ids of content are 32 bits")
+}
+
+/// The same as [`part`], for content other than an entity. 0 is the base's.
 fn used<Id: Copy + Into<u64>>(hf: &Mod<Init>, content: Option<Use<Id>>) -> Result<u32, Error> {
-    let id: u64 = match content {
-        Some(content) => content.id(hf)?.into(),
-        None => return Ok(0),
-    };
-    Ok(u32::try_from(id).expect("the ids of content are 32 bits"))
+    Ok(part(hf, content)?.map_or(0, row))
 }
 
 /// The first SDK that has all the settings in use. An older HellForge ignores what it does not know, without a word.
@@ -787,7 +833,9 @@ pub(super) fn entity(hf: &Mod<Init>, entity: &(impl Entity + ?Sized)) -> Result<
     let kind = entity.kind();
     check_entity(entity, kind).or_else(|reason| valid(name, Err(reason)))?;
     let (projectile, turret, behaves) = match kind {
-        EntityView::Any => (None, None, None),
+        EntityView::Any | EntityView::Silo(_) | EntityView::SiloMissile(_) | EntityView::SiloRemote(_) => {
+            (None, None, None)
+        }
         EntityView::Sentry(sentry) => (sentry.projectile(), None, None),
         EntityView::Pelican(pelican) => (None, pelican.turret(), flight(pelican)),
         EntityView::PelicanTurret(turret) => (turret.projectile(), None, fire(turret)),
@@ -812,6 +860,14 @@ pub(super) fn entity(hf: &Mod<Init>, entity: &(impl Entity + ?Sized)) -> Result<
     }
     let projectile = projectile.map(|projectile| projectile.id(hf)).transpose()?;
     let behaviour = behaves.map_or(Ok(0), |behaves| behaviour(hf, &behaves))?;
+
+    // At most two others that its fields name.
+    let parts = match kind {
+        EntityView::Silo(silo) => [part(hf, silo.missile())?, part(hf, silo.remote())?],
+        EntityView::SiloMissile(missile) => [part(hf, missile.explosion())?, part(hf, missile.impact())?],
+        EntityView::SiloRemote(remote) => [part(hf, remote.countdown())?, None],
+        _ => [None, None],
+    };
 
     let [title, designation, description] = text.map(|text| text.map(c_text));
     let unit = entity.unit().map(|unit| c_text(unit.name()));
@@ -858,6 +914,23 @@ pub(super) fn entity(hf: &Mod<Init>, entity: &(impl Entity + ?Sized)) -> Result<
         EntityView::Any | EntityView::Pelican(_) => {}
         EntityView::Sentry(sentry) => set_sentry(hf, id, sentry)?,
         EntityView::PelicanTurret(turret) => set_turret(hf, id, turret)?,
+        EntityView::Silo(silo) => {
+            set(hf, id, fields::HellpodRack::SLOT0_ITEM, parts[0])?;
+            set(hf, id, fields::HellpodRack::SLOT1_ITEM, parts[1])?;
+            set_group(hf, id, silo.rack())?;
+        }
+        EntityView::SiloMissile(missile) => {
+            let [explosion, impact] = parts.map(|part| part.map(row));
+            set(hf, id, fields::Explosive::EXPLOSION, explosion)?;
+            set(hf, id, fields::Explosive::IMPACT_EXPLOSION, impact)?;
+            set_group(hf, id, missile.explosive())?;
+        }
+        EntityView::SiloRemote(_) => {
+            // The remote starts it in both of its fire modes, as in HellForge's own example.
+            let countdown = parts[0].map(row);
+            set(hf, id, fields::AbilityWeapon::MODE0_ABILITY, countdown)?;
+            set(hf, id, fields::AbilityWeapon::MODE1_ABILITY, countdown)?;
+        }
     }
     for fields in Entity::fields(entity).unwrap_or_default() {
         hf.set_all(id, *fields)?;
@@ -869,7 +942,11 @@ pub(super) fn entity(hf: &Mod<Init>, entity: &(impl Entity + ?Sized)) -> Result<
 /// What a definition has checked when it was built.
 fn check_entity(entity: &(impl Entity + ?Sized), kind: EntityView) -> Result<(), &'static str> {
     match kind {
-        EntityView::Any => Ok(()),
+        EntityView::Any | EntityView::SiloRemote(_) => Ok(()),
+        EntityView::Silo(silo) => check_slots(silo.missile().is_some(), silo.remote().is_some(), silo.rack()),
+        EntityView::SiloMissile(missile) => {
+            check_blast(missile.explosion().is_some(), missile.impact().is_some(), missile.explosive())
+        }
         EntityView::Sentry(sentry) => {
             let projectile = sentry.projectile().is_some();
             check_gun(projectile, sentry.fire_rate().is_some(), sentry.gun())?;
@@ -933,6 +1010,51 @@ fn set_sentry(hf: &Mod<Init>, id: ResourceId, sentry: &dyn Sentry) -> Result<(),
     set_group(hf, id, sentry.turret())
 }
 
+pub(super) fn countdown(hf: &Mod<Init>, countdown: &(impl Countdown + ?Sized)) -> Result<CountdownId, Error> {
+    valid(name_or(None, countdown.type_name()), check_hold(countdown.hold()))?;
+    let sounds = [countdown.start_sound(), countdown.second_sound(), countdown.end_sound()];
+    let flags = sys::HF_ABILITY_HOLDS_LINKED_LAUNCH;
+    held(hf, 0, countdown.hold(), sounds, countdown.sound_package(), flags).map(CountdownId)
+}
+
+pub(super) fn ability(hf: &Mod<Init>, ability: &(impl Ability + ?Sized)) -> Result<AbilityId, Error> {
+    let name = name_or(None, ability.type_name());
+    valid(name, check_ability(ability.base()))?;
+    valid(name, check_hold(ability.hold()))?;
+    let sounds = [ability.start_sound(), ability.second_sound(), ability.end_sound()];
+    held(hf, ability.base().0, ability.hold(), sounds, ability.sound_package(), 0).map(AbilityId)
+}
+
+/// HellForge adds both in the same way. The first HellForge for players already had the flag, which came after SDK 7.
+fn held(
+    hf: &Mod<Init>,
+    base: u32,
+    hold_seconds: f32,
+    sounds: [Option<SoundId>; 3],
+    package: Option<Package>,
+    flags: u32,
+) -> Result<u32, Error> {
+    let [start, second, end] = sounds.map(|sound| sound.map_or(0, |sound| sound.0));
+    call!(
+        hf,
+        add_ability,
+        7,
+        HfAbility {
+            base: base,
+            hold_seconds: hold_seconds,
+            start_event: start,
+            second_event: second,
+            final_event: end,
+            // Here 0 is none, and not the base's.
+            package: match package {
+                Some(Package::Id(id)) => id,
+                Some(Package::None) | None => 0,
+            },
+            flags: flags,
+        }
+    )
+}
+
 pub(super) fn heading(hf: &Mod<Init>, heading: &(impl Heading + ?Sized)) -> Result<HeadingId, Error> {
     let name = c_name(hf, heading.name(), UNIT_NAME)?;
     valid(heading.name(), check_title(Some(heading.title())))?;
@@ -971,6 +1093,10 @@ pub(super) fn stratagem(hf: &Mod<Init>, stratagem: &(impl Stratagem + ?Sized)) -
             let traits = stratagem.traits().unwrap_or(Traits::HELLPOD.and(Traits::SENTRY));
             let sentry: ResourceId = sentry.sentry().id(hf)?.into();
             (Some(Payload::hellpod(sentry.into())), Some(traits))
+        }
+        StratagemView::Silo(call) => {
+            let silo: ResourceId = call.silo().id(hf)?.into();
+            (Some(Payload::silo(silo.into())), stratagem.traits())
         }
         StratagemView::Pelican(call) => {
             let pelican: ResourceId = call.pelican().id(hf)?.into();
