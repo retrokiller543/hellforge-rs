@@ -1,8 +1,9 @@
-//! New weapons, projectiles and what they do, new stratagems and the entities they call in, new enemies, and new looks.
+//! New weapons, projectiles and what they do, new stratagems and the entities they call in, new enemies, new looks,
+//! and a new difficulty level.
 //!
 //! Each is a type that implements a trait: [`WeaponDef`], [`ProjectileDef`], [`DamageDef`], [`ExplosionDef`], [`BeamDef`],
 //! [`ArcDef`], [`EntityDef`], [`StratagemDef`], [`HeadingDef`], [`CountdownDef`], [`AbilityDef`], [`EnemyDef`],
-//! [`EnemySquadDef`], [`EnemySwapDef`], [`AttachmentDef`], [`PaintDef`] or [`SkinDef`]. Most are a copy of something of the game's, and the trait's constants say what is
+//! [`EnemySquadDef`], [`EnemySwapDef`], [`AttachmentDef`], [`PaintDef`], [`SkinDef`] or [`DifficultyDef`]. Most are a copy of something of the game's, and the trait's constants say what is
 //! different. One that is left out is `None`, which keeps the base's.
 //!
 //! ```
@@ -135,7 +136,7 @@
 //! [`set_fields!`](crate::set_fields), [`code!`](crate::code), [`editor_entities!`](crate::editor_entities),
 //! [`add_tags!`](crate::add_tags) and [`remove_tags!`](crate::remove_tags). An enemy's are [`with_tags!`](crate::with_tags),
 //! [`without_tags!`](crate::without_tags) and [`packages!`](crate::packages), and a look's are [`swaps!`](crate::swaps) and
-//! [`swatch!`](crate::swatch).
+//! [`swatch!`](crate::swatch). A difficulty level's are [`mission_rules!`](crate::mission_rules).
 //!
 //! # Enemies
 //!
@@ -143,6 +144,8 @@
 //! weights, cost and difficulty levels. An [`EnemySquadDef`] is a mix of groups that the game sends, which is how the enemies
 //! of a mod's own group get to the map. An [`EnemySwapDef`] has one enemy spawn in place of another, such as on planets with
 //! a modifier.
+//!
+//! A [`DifficultyDef`] is a level after Super Helldive, with more enemies, objectives or time.
 //!
 //! # Attachments and looks
 //!
@@ -205,6 +208,7 @@ use crate::{Context, Error, Init, Mod};
 
 mod add;
 mod customization;
+mod difficulty;
 mod enemies;
 mod family;
 mod kinds;
@@ -216,6 +220,7 @@ pub use customization::{
     Attachment, AttachmentBuilder, AttachmentDef, Paint, PaintBuilder, PaintDef, Skin, SkinBuilder, SkinDef,
     TextureSwap, Weapons,
 };
+pub use difficulty::{Difficulty, DifficultyBuilder, DifficultyDef, MissionRule};
 pub use enemies::{
     DirectorTag, Enemy, EnemyBuilder, EnemyDef, EnemySquad, EnemySquadBuilder, EnemySquadDef, EnemySquadId, EnemySwap,
     EnemySwapBuilder, EnemySwapDef, EnemySwapId, Factions, Group, Levels, Members, Players, Size, SquadKind,
@@ -404,6 +409,7 @@ kinds! {
     Attachment AttachmentDef attachment(AttachmentId);
     Paint PaintDef paint(PaintId);
     Skin SkinDef skin(SkinId);
+    Difficulty DifficultyDef difficulty(DifficultyLevel);
 }
 
 /// As one of the weapons in the armory, beside the game's.

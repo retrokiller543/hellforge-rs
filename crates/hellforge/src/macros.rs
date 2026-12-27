@@ -219,3 +219,13 @@ macro_rules! swatch {
             ::core::option::Option::Some(&[$($crate::Color::rgb($rgb)),+]);
     };
 }
+
+/// Sets the [`MISSION_RULES`](crate::content::DifficultyDef::MISSION_RULES) of a difficulty level, each a
+/// [`MissionRule`](crate::content::MissionRule): `mission_rules! { TwoInOne, Radar }`.
+#[macro_export]
+macro_rules! mission_rules {
+    ($($rule:ident),+ $(,)?) => {
+        const MISSION_RULES: ::core::option::Option<&'static [$crate::content::MissionRule]> =
+            ::core::option::Option::Some(&[$($crate::content::MissionRule::$rule),+]);
+    };
+}

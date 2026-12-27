@@ -8,6 +8,7 @@ use std::time::Duration;
 use hellforge_sys as sys;
 
 pub(super) use super::customization::{attachment, paint, skin};
+pub(super) use super::difficulty::difficulty;
 pub(super) use super::enemies::{enemy, enemy_squad, enemy_swap};
 use super::reason::InvalidReason;
 use super::resource::{UNIT_NAME, check_name};
@@ -356,7 +357,7 @@ pub(super) const fn check_health(health: bool, fields: Option<settings::Health>)
     }
 }
 
-const fn positive_up_to(time: Duration, seconds: u64) -> bool {
+pub(super) const fn positive_up_to(time: Duration, seconds: u64) -> bool {
     !time.is_zero() && time.as_nanos() <= Duration::from_secs(seconds).as_nanos()
 }
 

@@ -2,8 +2,8 @@
 
 Rust bindings for the [HellForge](https://github.com/SkyeShade/HellForge) mod SDK. Early days: a mod can load, write to
 its log, react to the game's events, change the game's data, add weapons, projectiles, damage types, stratagems, entities,
-enemies and looks, act on the player's Helldiver and the mission, open screens in the game's UI, and talk to its copies on
-the other players' machines.
+enemies, looks and a difficulty level, act on the player's Helldiver and the mission, open screens in the game's UI, and
+talk to its copies on the other players' machines.
 
 ```rust
 use hellforge::event::Kill;
@@ -150,6 +150,24 @@ impl PaintDef for Tiger {
 
 `examples/tiger-stripe` has one of each look.
 
+## A new difficulty level
+
+The game has room for one level after Super Helldive. What a `DifficultyDef` leaves out is as at level 10:
+
+```rust
+struct HellForge;
+
+#[register]
+impl DifficultyDef for HellForge {
+    const TITLE: &'static str = "Hell Forge";
+    const ENCOUNTER_POINTS: Option<f32> = Some(1500.0); // level 10 has 600
+    const MISSION_TIME: Option<Duration> = Some(Duration::from_mins(72));
+    mission_rules! { TwoInOne, NoBlitz, Radar }
+}
+```
+
+`examples/hell-forge` is the whole of it.
+
 ## Acting in the game
 
 On the game's thread, a mod can have the game do things:
@@ -245,6 +263,7 @@ table that the host keeps for everyone: `hf.set_row(champion, &Lives(3))`, and `
 | `examples/killing-spree` | has the Liberator's rounds home in on enemies, and get stronger with every kill |
 | `examples/after-action` | counts kills on the screen, and shows them in a menu after the mission |
 | `examples/tiger-stripe` | adds a paint for weapons, and a skin for the Pelican |
+| `examples/hell-forge` | adds a difficulty level after Super Helldive |
 | `tests/library` | a library crate with a listener, for the tests |
 | `tests/loader` | loads a mod through HellForge's real mod loader and plays it a short mission, without the game |
 

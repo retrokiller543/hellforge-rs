@@ -93,6 +93,13 @@ reasons! {
     NotAPaint = "a paint copies one of the game's paints, and not the default";
     SwapCount = "a look swaps at most 16 textures";
     SwatchCount = "a swatch has 1 to 8 colours";
+    DifficultyPoints = "a difficulty's points are above 0 and at most 100000: leave them out to keep level 10's";
+    DifficultyCooldown = "a difficulty's cooldown is above 0 and at most a minute: leave it out to keep level 10's";
+    DifficultyPatrols = "a difficulty has patrols times more than 0 and at most 4";
+    DifficultyOutposts = "a difficulty has outposts times more than 0 and at most 8";
+    DifficultyMap = "a difficulty's map is above 0 and at most twice that of level 10";
+    DifficultyObjectives = "a difficulty has at most 8 major objectives, and 18 with the optional ones";
+    DifficultyTime = "a difficulty's missions last 1 to 75 minutes";
     ShotDamage = "a shot's damage is multiplied by 0.01 to 100";
     ShotArmorPenetration = "a shot's armor penetration is multiplied by 0.1 to 10";
     ShotSpeed = "a shot's speed is multiplied by 0.1 to 10";

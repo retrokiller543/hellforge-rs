@@ -477,7 +477,7 @@ const fn check_enemy_numbers(
     }
 }
 
-const fn above_zero(number: Option<f32>, most: f32) -> bool {
+pub(super) const fn above_zero(number: Option<f32>, most: f32) -> bool {
     match number {
         Some(number) => number > 0.0 && number <= most,
         None => true,

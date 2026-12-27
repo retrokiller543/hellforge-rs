@@ -140,6 +140,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "hell-forge"
+version = "0.1.0"
+dependencies = [
+ "hellforge",
+]
+
+[[package]]
 name = "hellforge"
 version = "0.1.0"
 dependencies = [
