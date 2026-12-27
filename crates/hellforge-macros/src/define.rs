@@ -694,7 +694,7 @@ impl VisitMut for InScope<'_> {
         if let Expr::Call(call) = value
             && let Expr::Path(ExprPath { qself: None, path, .. }) = &*call.func
             && let Some(name) = path.get_ident()
-            && (name == "own" || name == "vanilla")
+            && (name == "own" || name == "provided" || name == "vanilla")
         {
             let span = name.span();
             let is_own = name == "own";
@@ -728,9 +728,9 @@ fn is_call_of(value: &Expr, names: &[&str]) -> bool {
         if path.path.segments.last().is_some_and(|last| names.iter().any(|name| last.ident == name))))
 }
 
-/// As a `Use`: `own(...)` and `vanilla(...)` are, and an id is one of the game's.
+/// As a `Use`: `own(...)`, `provided(...)` and `vanilla(...)` are, and an id is one of the game's.
 fn used(value: Expr) -> Expr {
-    if is_call_of(&value, &["own", "vanilla"]) {
+    if is_call_of(&value, &["own", "provided", "vanilla"]) {
         return value;
     }
     syn::parse_quote_spanned!(value.span()=> ::hellforge::content::vanilla(#value))
@@ -793,6 +793,11 @@ fn tune(place: usize, value: TokenStream) -> Result<Option<TokenStream>> {
             && let Some(own) = call.args.first()
         {
             quote_spanned!(span=> hf.set(entity, #field, ::hellforge::__private::Number::number(hf.add(&#own)?))?;)
+        } else if let Expr::Call(call) = &other
+            && is_call_of(&other, &["provided"])
+            && let Some(content) = call.args.first()
+        {
+            quote_spanned!(span=> hf.set(entity, #field, ::hellforge::__private::Number::number(hf.provided(#content)?))?;)
         } else {
             quote_spanned!(span=> hf.set(entity, #field, #other)?;)
         });
@@ -896,6 +901,15 @@ mod tests {
         let flags = "::hellforge::content::Traits::";
         assert!(text.contains(&format!("{flags}ORBITAL.and({flags}GAS).and({flags}STUN)")), "{text}");
         assert!(text.contains(&format!("Some({flags}ORBITAL)")), "{text}");
+    }
+
+    #[test]
+    fn a_value_can_be_provided_by_another_mod() {
+        let text = text(quote!(
+            Gun: Sentry(base) { projectile: provided(core::ROUND), set: [Fires::ROUND => provided(core::ROUND)] }
+        ));
+        assert!(text.contains("Some(::hellforge::content::provided(core::ROUND))"), "{text}");
+        assert!(text.contains("hf.provided(core::ROUND)?"), "{text}");
     }
 
     #[test]

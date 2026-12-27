@@ -1,6 +1,7 @@
 use crate::content::InvalidReason;
 use crate::coop::UnsendableReason;
 use crate::module::api_fn;
+use crate::provided::{NeedsReason, OtherMod};
 use crate::{Context, Mod};
 
 /// Why a call into HellForge failed.
@@ -41,6 +42,24 @@ pub enum Error {
         value: &'static str,
         /// What is wrong.
         reason: UnsendableReason,
+    },
+    /// Another mod, whose content this one [uses](crate::provided), is not there.
+    #[error("this mod needs {} ({}), which {reason}", .other.title(), .other.id())]
+    Needs {
+        /// The other mod.
+        other: OtherMod,
+        /// What is wrong with it.
+        reason: NeedsReason,
+    },
+    /// Another mod is there, but it has not added what this one [uses](crate::provided).
+    #[error("{} ({}) has no {what} named {name:?}: do the versions of the two mods fit together?", .other.title(), .other.id())]
+    NotProvided {
+        /// The other mod.
+        other: OtherMod,
+        /// What it should be, such as `projectile`.
+        what: &'static str,
+        /// Its name.
+        name: &'static str,
     },
 }
 

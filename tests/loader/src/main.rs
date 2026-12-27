@@ -4,7 +4,8 @@
 //! It stands in for the launcher, which writes a session plan and has the loader read it. It fails unless the loader
 //! says the mod loaded. The session's logs are in the session folder, complete once this has exited: the loader tells
 //! mods of the session's end as the process ends. `scripts/loader-test.sh` builds the loader, runs this and checks the
-//! mod's log. With a content file, it also calls in the mod's own stratagems, and writes what the loader has of the mod to
+//! mod's log. The mod folder can be a list, separated by semicolons: the others are then loaded with the first one, whose log is
+//! checked. With a content file, it also calls in the mod's own stratagems, and writes what the loader has of the mod to
 //! that file: `scripts/ab-test.sh` compares two mods by it.
 
 #[cfg(windows)]
@@ -58,21 +59,20 @@ component\tHealthComponentData\t4\t000000000000000000000000000000000000000000000
             return Err("usage: loader-test <loader.dll> <mod folder> <session folder> [<content file>]".into());
         };
         let content = content.map(absolute).transpose()?;
-        let (loader, folder, session) = (absolute(loader)?, absolute(folder)?, absolute(session)?);
-        let manifest: serde_json::Value = serde_json::from_slice(&fs::read(folder.join("hellforge-mod.json"))?)?;
-        let id = manifest["id"].as_str().ok_or("the manifest has no id")?;
-        let dll = folder.join(manifest["code"]["dll"].as_str().ok_or("the manifest names no code.dll")?);
+        let (loader, session) = (absolute(loader)?, absolute(session)?);
+        let (mut ids, mut mods) = (Vec::new(), String::new());
+        for folder in env::split_paths(folder) {
+            let folder = absolute(folder)?;
+            let manifest: serde_json::Value = serde_json::from_slice(&fs::read(folder.join("hellforge-mod.json"))?)?;
+            let id = manifest["id"].as_str().ok_or("the manifest has no id")?;
+            let dll = folder.join(manifest["code"]["dll"].as_str().ok_or("the manifest names no code.dll")?);
+            mods += &format!("mod\t{id}\t{}\t{}\n", folder.display(), dll.display());
+            ids.push(id.to_owned());
+        }
+        let id = ids.first().ok_or("no mod folder")?;
 
         let plan = session.join("modloader-plan.txt");
-        fs::write(
-            &plan,
-            format!(
-                "build\tloader-test\nlogs\t{}\n{COMPONENTS}mod\t{id}\t{}\t{}\n",
-                session.display(),
-                folder.display(),
-                dll.display()
-            ),
-        )?;
+        fs::write(&plan, format!("build\tloader-test\nlogs\t{}\n{COMPONENTS}{mods}", session.display()))?;
 
         let result = start(&loader, &plan, content.as_deref())?;
         let log = String::from_utf8_lossy(&fs::read(session.join("modloader.log"))?).into_owned();

@@ -32,7 +32,7 @@ if [ ! -e "$loader" ]; then
     mv "$work/$revision/building.dll" "$loader"
 fi
 
-# Loads the mod in a folder, with its logs in a session's folder: load <mod folder> <session folder> [<content file>]
+# Loads the mod in a folder, with its logs in a session's folder: load <mod folder>[;<another>...] <session folder> [<content file>]
 load() {
     # Ubuntu's Wine 9.0 aborts at start ("free(): invalid pointer") when TMPDIR is set.
     env -u TMPDIR WINEDEBUG="${WINEDEBUG:--all}" wine "${CARGO_TARGET_DIR:-target}/$target/debug/loader-test.exe" \
