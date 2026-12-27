@@ -1,6 +1,6 @@
 //! Registering listeners: the `on_...` methods of `Mod<Init>`, and the C callbacks behind them.
 
-use std::ffi::c_void;
+use std::ffi::{c_char, c_int, c_void};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use hellforge_sys::{self as sys, HfEvent, HfEventInfo, HfMod};
@@ -26,7 +26,7 @@ impl<C: Context, F> Listener<C, F> {
     ///
     /// The callback it registers calls [`run`](Self::run) only where `C` says.
     unsafe fn register(
-        hf: &Mod<Init>,
+        hf: &Mod<impl Context>,
         name: &'static str,
         call: F,
         register: impl FnOnce(*mut c_void) -> Result<(), Error>,
@@ -96,6 +96,31 @@ unsafe extern "C" fn game_event<E: GameEvent, F: Fn(&Mod<Game>, &mut E) + Send +
         // SAFETY: the caller's promise. No reference to the event is held.
         unsafe { event.write_back(info.cast_mut()) };
     }
+}
+
+/// # Safety
+///
+/// `user` is a registered `Listener<Game, F>`, and this is the game thread.
+unsafe extern "C" fn screen_event<F: Fn(&Mod<Game>) + Send + Sync>(
+    _: *mut HfMod,
+    _: c_int,
+    _: *const c_char,
+    user: *mut c_void,
+) {
+    // SAFETY: as `load_event`.
+    let listener = unsafe { &*user.cast::<Listener<Game, F>>() };
+    listener.run(|hf, call| call(hf));
+}
+
+/// Has HellForge call the listener for a click in a screen, or when it closes. `register` gets the callback and its `user`.
+pub(crate) fn on_screen<F: Fn(&Mod<Game>) + Send + Sync + 'static>(
+    hf: &Mod<impl Context>,
+    name: &'static str,
+    listener: F,
+    register: impl FnOnce(sys::HfUiCallback, *mut c_void) -> Result<(), Error>,
+) -> Result<(), Error> {
+    // SAFETY: HellForge calls these on the game thread.
+    unsafe { Listener::<Game, _>::register(hf, name, listener, |user| register(Some(screen_event::<F>), user)) }
 }
 
 /// # Listeners

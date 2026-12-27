@@ -1,0 +1,12 @@
+<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Background="#B0000000">
+  <Border HorizontalAlignment="Center" VerticalAlignment="Center" Width="560" Background="#F0101214"
+          BorderThickness="0,4,0,0" Padding="36,22,36,26">
+    <Border.BorderBrush><SolidColorBrush Color="{StaticResource BrandYellow}"/></Border.BorderBrush>
+    <StackPanel>
+      <TextBlock Style="{StaticResource Headerstyle}" Text="AFTER ACTION"/>
+      <TextBlock x:Name="Kills" Style="{StaticResource Body_Medium}"/>
+      <Button x:Name="Dismiss" Content="DISMISS" Padding="24,8" Margin="0,18,0,0" HorizontalAlignment="Left"/>
+    </StackPanel>
+  </Border>
+</Grid>

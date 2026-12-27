@@ -26,10 +26,10 @@ pub enum Error {
         /// same moment, its line can end up here instead. The log has both.
         reason: Option<String>,
     },
-    /// New content, or a rule for [shots](crate::shots), has a setting that HellForge would refuse, or change without a word.
+    /// New content, a rule for [`shots`](crate::shots) or a [screen](crate::ui) has a setting that HellForge would refuse, or change without a word.
     #[error("{content:?} cannot be added: {reason}")]
     Invalid {
-        /// The content's name, or what the rule is for.
+        /// The content's name, or what else it is.
         content: String,
         /// What is wrong.
         reason: InvalidReason,
