@@ -275,7 +275,7 @@ pub fn xaml(arguments: TokenStream) -> TokenStream {
 ///
 /// **Settings** are the traits' constants in lowercase, whose docs say what they do. In a value,
 ///
-/// - `own(Round)` is a definition of the mod's, and an id is one of the game's.
+/// - `own(Round)` is a definition of the mod's, `provided(ROUND)` is what another mod adds, and an id is one of the game's.
 /// - the setting's own type needs no import, as `Duration` above, nor do the variants of an enum such as `Direction`.
 /// - `traits` and `factions` are lists of flags, which can stand alone.
 /// - `editor_entities` has `own(Sentry) => entity::OTHER`, `mounts` has `0 => own(Turret)`, `parts` has
@@ -285,7 +285,8 @@ pub fn xaml(arguments: TokenStream) -> TokenStream {
 /// An entity and a weapon also have these, which run in this order, after the other settings:
 ///
 /// - `copy: [entity::OTHER => WeaponMagazine::CAPACITY]` gives it a field, or a group of them, of another one.
-/// - `set: [WeaponMagazine::CAPACITY => 60]` sets any other field. A field that has an id can be `own(Round)`.
+/// - `set: [WeaponMagazine::CAPACITY => 60]` sets any other field. A field that has an id can be `own(Round)` or
+///   `provided(ROUND)`.
 /// - `tune: |hf, entity| ...` is the trait's function of that name.
 ///
 /// # Variants

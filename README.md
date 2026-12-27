@@ -276,6 +276,38 @@ let pelican: Option<ResourceId> = hf.find("Pelican Transport")?;
 `#[on(mods_changed)]` tells of a mod that came or went while the game runs. `examples/session-report` writes all of it to its
 log. The docs of `Mod`, under "The session", have the rest.
 
+### Mods that build on another
+
+A mod can use the projectiles, damage types, entities and so on that another one adds. HellForge numbers those as mods add them, so
+their names are in a library crate that both use, with the types of their ids:
+
+```rust
+pub const CORE: OtherMod = OtherMod::new("yourname.arsenal-core", "Arsenal: Core");
+pub const SLUG: Provided<ProjectileId> = CORE.provides("slug");
+```
+
+The definition in the core mod has `NAME: Option<&'static str> = Some(SLUG.name())`, and the other mods have `provided` where they
+would have `own`:
+
+```rust
+impl SentryDef for SlugSentry {
+    const PROJECTILE: Option<Use<ProjectileId>> = Some(provided(SLUG));
+}
+
+#[hellforge::mod_entry]
+fn init(hf: &Mod<Init>) -> Result {
+    hf.needs(CORE)?; // without it, this mod does not load, and its row on the Mods page says to switch on Arsenal: Core
+    Ok(())
+}
+```
+
+HellForge sets mods up in the order of their ids, so the core mod's id must come before those of the others. `needs` fails when it does
+not.
+
+Paints, skins and attachments can be `Provided` too, and mods share a spawn group with `Group::of(CORE, "brutes")`. A stratagem heading,
+an ability or a countdown has its definition in the library, and each mod adds it with `own`. `examples/arsenal-sentry` uses what
+`examples/arsenal-core` adds. The docs of `hellforge::provided` have the rest.
+
 ## Co-op
 
 The copies of a mod in a co-op lobby send each other values of the mod's own types, which derive `serde`'s traits:
@@ -329,6 +361,8 @@ takes, and `hellforge::sys` has the types. The docs of `Mod`, under "The raw SDK
 | `examples/after-action` | counts kills on the screen, and shows them in a menu after the mission |
 | `examples/tiger-stripe` | adds a paint for weapons, and a skin for the Pelican |
 | `examples/hell-forge` | adds a difficulty level after Super Helldive |
+| `examples/arsenal-core` | adds a projectile for other mods, under a name from the library `examples/arsenal` |
+| `examples/arsenal-sentry` | adds a sentry that fires it |
 | `examples/session-report` | lists the mods of the session and what they added |
 | `tests/library` | a library crate with a listener, for the tests |
 | `tests/loader` | loads a mod through HellForge's real mod loader and plays it a short mission, without the game |

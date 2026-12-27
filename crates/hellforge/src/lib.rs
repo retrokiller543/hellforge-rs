@@ -39,6 +39,8 @@
 //!
 //! A mod can also open [screens](ui) in the game's own UI.
 //!
+//! Several mods can use what one of them adds: see [`provided`].
+//!
 //! In co-op, the copies of the mod on the players' machines send each other [messages](coop).
 //!
 //! What can be called depends on when and where the code runs, and the compiler checks it: the init function gets a
@@ -94,6 +96,7 @@ mod macros;
 mod module;
 mod package;
 mod panics;
+pub mod provided;
 mod queue;
 pub mod session;
 pub mod shots;

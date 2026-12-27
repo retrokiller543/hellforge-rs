@@ -189,6 +189,10 @@
 //! [`EntityDef::FIELDS`]. For values that are worked out, there is [`WeaponDef::tune`] or [`EntityDef::tune`], or
 //! [`Mod::set`] after [`Mod::add`]. The settings of the other kinds are all that HellForge has names for.
 //!
+//! # Content of other mods
+//!
+//! A mod can use what another one added, with [`provided`] in place of [`own`]. [The module of that name](crate::provided) says how.
+//!
 //! # What HellForge says later
 //!
 //! That content was added means HellForge took it in. What it can only see when the game loads its data is in the mod's log:
@@ -204,6 +208,7 @@ use std::fmt;
 use std::sync::{Mutex, PoisonError};
 
 use crate::id::*;
+use crate::provided::{Provided, ProvidedId};
 use crate::{Context, Error, Init, Mod};
 
 mod add;
@@ -250,7 +255,8 @@ pub use values::{
 
 /// Which damage type, projectile, entity or other content something uses.
 ///
-/// [`vanilla`] makes it from one of the game's, [`own`] from one of the mod's, and `into()` from any id.
+/// [`vanilla`] makes it from one of the game's, [`own`] from one of the mod's, [`provided`] from one of another mod's, and
+/// `into()` from any id.
 #[derive(Clone, Copy)]
 pub struct Use<Id: 'static>(Used<Id>);
 
@@ -258,6 +264,8 @@ pub struct Use<Id: 'static>(Used<Id>);
 enum Used<Id: 'static> {
     Id(Id),
     Own(&'static dyn Definition<Id>),
+    /// With what finds it, because not every `Id` can be provided.
+    Provided(Provided<Id>, fn(&Mod<Init>, Provided<Id>) -> Result<Id, Error>),
 }
 
 /// Uses one of the game's.
@@ -270,11 +278,17 @@ pub const fn own<Id, T: Definition<Id>>(definition: &'static T) -> Use<Id> {
     Use(Used::Own(definition))
 }
 
+/// Uses what [another mod](crate::provided) added, which must be set up before this one.
+pub const fn provided<Id: ProvidedId>(content: Provided<Id>) -> Use<Id> {
+    Use(Used::Provided(content, Mod::<Init>::provided::<Id>))
+}
+
 impl<Id: Copy> Use<Id> {
     fn id(self, hf: &Mod<Init>) -> Result<Id, Error> {
         match self.0 {
             Used::Id(id) => Ok(id),
             Used::Own(definition) => definition.define(hf),
+            Used::Provided(content, find) => find(hf, content),
         }
     }
 }
@@ -285,11 +299,18 @@ impl<Id> From<Id> for Use<Id> {
     }
 }
 
+impl<Id: ProvidedId> From<Provided<Id>> for Use<Id> {
+    fn from(content: Provided<Id>) -> Self {
+        provided(content)
+    }
+}
+
 impl<Id: fmt::Debug> fmt::Debug for Use<Id> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match &self.0 {
             Used::Id(id) => f.debug_tuple("Use").field(id).finish(),
             Used::Own(definition) => f.debug_tuple("Use").field(&format_args!("{}", definition.type_name())).finish(),
+            Used::Provided(content, _) => f.debug_tuple("Use").field(content).finish(),
         }
     }
 }

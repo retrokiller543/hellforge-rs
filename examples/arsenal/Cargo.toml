@@ -1,0 +1,13 @@
+[package]
+name = "arsenal"
+description = "What the arsenal mods share: the names of what arsenal-core adds for the others."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+hellforge.workspace = true
+
+[lints]
+workspace = true

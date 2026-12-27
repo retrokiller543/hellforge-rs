@@ -10,6 +10,7 @@ use std::time::Duration;
 use hellforge::content::*;
 use hellforge::fields::{self, Health, WeaponMagazine, settings};
 use hellforge::id::*;
+use hellforge::provided::OtherMod;
 use hellforge::sys::{self, HfApi, HfEvent, HfField, HfMod, HfValue};
 use hellforge::vanilla::{
     beam, damage, entity, explosion, item, paint, projectile, sentry, skin, status, stratagem, tag,
@@ -1566,6 +1567,19 @@ fn enemies_that_hellforge_would_change_are_errors() {
         refuse(group().group(Group::own(long)), "too long");
     });
     assert_eq!(calls, [""; 0]);
+}
+
+#[test]
+fn mods_that_share_a_group_have_it_under_one_name() {
+    const SHARED: Group = Group::of(OtherMod::new("me.arsenal", "Arsenal"), "brutes");
+    let calls = in_init(|hf| {
+        let enemy = EnemyBuilder::new("it", ResourceId::new(1).into()).group(SHARED).factions(Factions::TERMINIDS);
+        hf.add(&enemy.cost(1.0)).unwrap();
+        let members = Members::new([(SHARED, 2)]);
+        hf.add(&EnemySquadBuilder::new("all", Factions::TERMINIDS, SquadKind::Patrol, members)).unwrap();
+    });
+    assert!(calls[0].contains(" group me.arsenal:brutes "), "{calls:?}");
+    assert!(calls[1].contains(" of 2 me.arsenal:brutes "), "{calls:?}");
 }
 
 #[test]

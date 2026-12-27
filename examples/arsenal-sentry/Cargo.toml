@@ -1,0 +1,21 @@
+[package]
+name = "arsenal-sentry"
+description = "A stratagem: a machine gun sentry that fires the rounds that Arsenal: Core adds."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[package.metadata.hellforge]
+author = "retrokiller543"
+name = "Arsenal: Sentry (Rust)"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+arsenal.workspace = true
+hellforge.workspace = true
+
+[lints]
+workspace = true
