@@ -7,6 +7,7 @@ use std::ops::Deref;
 
 use hellforge_sys::{self as sys, HfEventInfo};
 
+use self::stat::StatType;
 use crate::id::{EntityId, ExplosionId, NetworkId, PeerId, ResourceId, StratagemId};
 
 /// A kind of game event.
@@ -526,12 +527,77 @@ impl GameEvent for Heal {
     }
 }
 
+/// Types for the stats, for a listener that wants one of them: `StatGrowth<stat::Kills>`.
+pub mod stat {
+    use super::Stat;
+
+    /// One of the [stats](self), or [`Stat`] for all of them.
+    pub trait StatType: sealed::Sealed + Copy + 'static {
+        #[doc(hidden)]
+        fn from_stat(stat: Stat) -> Option<Self>;
+    }
+
+    mod sealed {
+        pub trait Sealed {}
+    }
+
+    impl sealed::Sealed for Stat {}
+    impl StatType for Stat {
+        fn from_stat(stat: Stat) -> Option<Self> {
+            Some(stat)
+        }
+    }
+
+    macro_rules! stats {
+        ($($(#[$doc:meta])* $name:ident)*) => {$(
+            $(#[$doc])*
+            #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+            pub struct $name;
+
+            impl sealed::Sealed for $name {}
+            impl StatType for $name {
+                fn from_stat(stat: Stat) -> Option<Self> {
+                    (stat == Stat::$name).then_some(Self)
+                }
+            }
+        )*};
+    }
+    stats! {
+        /// Projectiles fired. A shotgun counts each pellet.
+        Shots
+        /// Projectiles that hit.
+        Hits
+        /// Kills credited.
+        Kills
+        /// Damage dealt, after armour and without team damage.
+        Damage
+    }
+}
+
 /// One of the local player's mission stats grew.
+///
+/// `S` is the stat, one of the types in [`stat`], and a listener hears of no other. With [`Stat`] it hears of all.
+///
+/// ```
+/// use hellforge::event::{Stat, StatGrowth, stat::Kills};
+/// use hellforge::{Game, Mod, on};
+///
+/// #[on(stat)]
+/// fn killed(hf: &Mod<Game>, kills: &StatGrowth<Kills>) {
+///     hf.log(format_args!("{} more kills", kills.added));
+/// }
+///
+/// #[on(stat)]
+/// fn any(hf: &Mod<Game>, growth: &StatGrowth<Stat>) {
+///     hf.log(format_args!("{:?} is {} now", growth.stat, growth.total));
+/// }
+/// # fn main() {}
+/// ```
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
-pub struct StatGrowth {
+pub struct StatGrowth<S: StatType> {
     /// Which stat.
-    pub stat: Stat,
+    pub stat: S,
     /// How much it grew since the last check.
     pub added: i32,
     /// The stat now.
@@ -554,7 +620,16 @@ pub struct StatSource {
     pub added: i32,
 }
 
-impl GameEvent for StatGrowth {
+impl StatGrowth<Stat> {
+    /// The event for a listener to `S`, or `None` when it is of another stat.
+    pub(crate) fn of<S: StatType>(&self) -> Option<StatGrowth<S>> {
+        let Self { stat, added, total, unattributed, player, ref sources } = *self;
+        let stat = S::from_stat(stat)?;
+        Some(StatGrowth { stat, added, total, unattributed, player, sources: sources.clone() })
+    }
+}
+
+impl GameEvent for StatGrowth<Stat> {
     type Raw = sys::HfStatEvent;
     const KIND: u32 = sys::HF_ON_STAT;
     const NEEDS: u32 = 11;

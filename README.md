@@ -136,10 +136,8 @@ On the game's thread, a mod can have the game do things:
 
 ```rust
 #[on(stat)]
-fn killed(hf: &Mod<Game>, growth: &StatGrowth) -> Result {
-    if growth.stat == Stat::Kills {
-        hf.helldiver().heal(5.0)?;
-    }
+fn killed(hf: &Mod<Game>, kills: &StatGrowth<Kills>) -> Result {
+    hf.helldiver().heal(5.0 * kills.added as f32)?;
     Ok(())
 }
 ```
