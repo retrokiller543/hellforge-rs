@@ -136,6 +136,7 @@ dependencies = [
  "log",
  "postcard",
  "serde",
+ "thiserror",
  "tracing",
  "tracing-appender",
  "tracing-log",

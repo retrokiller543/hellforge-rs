@@ -129,18 +129,31 @@ fn tag<T>() -> [u8; TAG] {
     hash(type_name::<T>()).to_le_bytes()
 }
 
-/// `too_big` is the reason when it does not fit in the buffer.
-fn encode<'a, T: Serialize>(value: &T, buffer: &'a mut [u8], too_big: &'static str) -> Result<&'a [u8], Error> {
-    match postcard::to_slice(value, buffer) {
-        Ok(bytes) => Ok(bytes),
-        Err(error) => {
-            let reason = match error {
-                postcard::Error::SerializeBufferFull => too_big,
-                _ => "serde cannot write it in the `postcard` format",
-            };
-            Err(Error::Unsendable { value: type_name::<T>(), reason })
-        }
-    }
+/// What is wrong with a value that is [`Unsendable`](Error::Unsendable).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
+pub enum UnsendableReason {
+    /// It has more bytes than HellForge sends.
+    #[error("it is longer than {most} bytes")]
+    TooLong {
+        /// How many it can have: [`MESSAGE_MAX`] for a message.
+        most: usize,
+    },
+    /// Its `Serialize` does something that the `postcard` format has no way to write.
+    #[error("serde cannot write it in the `postcard` format")]
+    Unwritable,
+}
+
+/// The value's bytes, which must fit in the buffer.
+fn encode<'a, T: Serialize>(value: &T, buffer: &'a mut [u8]) -> Result<&'a [u8], Error> {
+    let most = buffer.len();
+    postcard::to_slice(value, buffer).map(|bytes| &*bytes).map_err(|error| {
+        let reason = match error {
+            postcard::Error::SerializeBufferFull => UnsendableReason::TooLong { most },
+            _ => UnsendableReason::Unwritable,
+        };
+        Error::Unsendable { value: type_name::<T>(), reason }
+    })
 }
 
 /// `None` when these are not the bytes of one.
@@ -197,7 +210,7 @@ impl Mod<Game> {
         let send = self.require("send", 16, api_fn!(self, send))?;
         let mut data = [0; TAG + MESSAGE_MAX];
         data[..TAG].copy_from_slice(&tag::<M>());
-        let bytes = TAG + encode(message, &mut data[TAG..], "it is longer than `coop::MESSAGE_MAX`")?.len();
+        let bytes = TAG + encode(message, &mut data[TAG..])?.len();
         // HellForge would refuse it, with a line in the log each time.
         if self.session()? == Session::Solo {
             return Ok(());

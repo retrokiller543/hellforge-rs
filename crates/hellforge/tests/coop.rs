@@ -1,11 +1,12 @@
 //! Co-op messages, against a stand-in for the loader's table that plays the lobby.
 
 use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
 use std::ffi::{CStr, c_char, c_int, c_void};
 use std::mem::{self, MaybeUninit};
 use std::{ptr, slice};
 
-use hellforge::coop::{MESSAGE_MAX, Message, To};
+use hellforge::coop::{MESSAGE_MAX, Message, To, UnsendableReason};
 use hellforge::id::{NetworkId, PeerId};
 use hellforge::sys::{self, HfApi, HfEvent, HfEventInfo, HfMod};
 use hellforge::{__private::run, Error, Game, Init, Mod, Result, on};
@@ -178,12 +179,29 @@ fn what_is_not_a_message_of_the_mods_is_not_read_as_one() {
 }
 
 #[test]
+fn a_message_that_postcard_cannot_write_is_an_error() {
+    #[derive(Serialize, Deserialize)]
+    struct Flat {
+        #[serde(flatten)]
+        more: BTreeMap<String, u8>,
+    }
+    impl Message for Flat {}
+    in_game(|hf| {
+        let error = hf.send(To::Everyone, &Flat { more: BTreeMap::new() }).unwrap_err();
+        assert!(matches!(error, Error::Unsendable { reason: UnsendableReason::Unwritable, .. }), "{error}");
+    });
+    assert_eq!(SENT.take().len(), 0);
+}
+
+#[test]
 fn a_message_that_is_too_long_is_an_error() {
     in_game(|hf| {
         // Its length takes two bytes.
         hf.send(To::Everyone, &Bytes(vec![0; MESSAGE_MAX - 2])).unwrap();
         let error = hf.send(To::Everyone, &Bytes(vec![0; MESSAGE_MAX - 1])).unwrap_err();
-        assert_eq!(error.to_string(), "a coop::Bytes cannot be sent: it is longer than `coop::MESSAGE_MAX`");
+        assert_eq!(error.to_string(), "a coop::Bytes cannot be sent: it is longer than 1016 bytes");
+        let reason = UnsendableReason::TooLong { most: MESSAGE_MAX };
+        assert!(matches!(error, Error::Unsendable { reason: is, .. } if is == reason));
     });
     let sent = SENT.take();
     assert_eq!(sent.iter().map(|(_, data)| data.len()).collect::<Vec<_>>(), [sys::HF_MESSAGE_MAX as usize]);

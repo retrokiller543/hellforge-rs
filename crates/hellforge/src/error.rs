@@ -1,13 +1,13 @@
-use std::fmt;
-
+use crate::coop::UnsendableReason;
 use crate::module::api_fn;
 use crate::{Context, Mod};
 
 /// Why a call into HellForge failed.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
     /// The running HellForge is older than the call.
+    #[error("{call} needs mod SDK {needs}, and this HellForge has {has}")]
     Unsupported {
         /// The method that failed, by HellForge's own name for it where the two differ, such as `set_live`.
         call: &'static str,
@@ -17,6 +17,7 @@ pub enum Error {
         has: u32,
     },
     /// HellForge refused the call.
+    #[error("HellForge refused {call}{}", .reason.as_ref().map(|reason| format!(": {reason}")).unwrap_or_default())]
     Refused {
         /// The method that failed, by HellForge's own name for it where the two differ, such as `set_live`.
         call: &'static str,
@@ -25,6 +26,7 @@ pub enum Error {
         reason: Option<String>,
     },
     /// New content has a setting that HellForge would refuse, or change without a word.
+    #[error("{content:?} cannot be added: {reason}")]
     Invalid {
         /// The content's name.
         content: String,
@@ -32,29 +34,14 @@ pub enum Error {
         reason: &'static str,
     },
     /// A value cannot go to the other machines of a co-op lobby.
+    #[error("a {value} cannot be sent: {reason}")]
     Unsendable {
         /// The value's type.
         value: &'static str,
         /// What is wrong.
-        reason: &'static str,
+        reason: UnsendableReason,
     },
 }
-
-impl fmt::Display for Error {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Unsupported { call, needs, has } => {
-                write!(f, "{call} needs mod SDK {needs}, and this HellForge has {has}")
-            }
-            Self::Refused { call, reason: None } => write!(f, "HellForge refused {call}"),
-            Self::Refused { call, reason: Some(reason) } => write!(f, "HellForge refused {call}: {reason}"),
-            Self::Invalid { content, reason } => write!(f, "{content:?} cannot be added: {reason}"),
-            Self::Unsendable { value, reason } => write!(f, "a {value} cannot be sent: {reason}"),
-        }
-    }
-}
-
-impl std::error::Error for Error {}
 
 impl Error {
     /// The error of a call that HellForge has just refused and logged the reason of.
