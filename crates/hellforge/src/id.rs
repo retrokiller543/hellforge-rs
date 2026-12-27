@@ -1,9 +1,10 @@
 //! The game's ids, a type for each kind, so that one cannot be passed as another.
 //!
 //! [`vanilla`](crate::vanilla) has the game's own, by name. The constants of [`sys`] are plain numbers: wrap them, as in
-//! `StratagemId(sys::HF_STRATAGEM_...)`.
+//! `StratagemId(sys::HF_STRATAGEM_...)`, or `ResourceId::new(sys::HF_ENTITY_...)` for what an entity is.
 
 use std::fmt;
+use std::num::NonZeroU64;
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
@@ -38,23 +39,6 @@ ids! {
     EntityId(u32), "{}";
     /// An entity's id in the co-op session, the same on every machine.
     NetworkId(u32), "{}";
-    /// What an entity is, such as [`HF_ENTITY_PELICAN_GUNSHIP`](sys::HF_ENTITY_PELICAN_GUNSHIP).
-    ResourceId(u64), "{:016x}";
-    /// A sentry that fires projectiles from a magazine: one of [`vanilla::sentry`](crate::vanilla::sentry), or a mod's.
-    ///
-    /// It is the [`ResourceId`] of what is known to be one. HellForge has no list of them, so another of the game's can be
-    /// tried with `SentryId(entity::....0)`.
-    SentryId(u64), "{:016x}";
-    /// A Pelican that comes to a stratagem's beacon: one of [`vanilla::pelican`](crate::vanilla::pelican), or a mod's.
-    PelicanId(u64), "{:016x}";
-    /// The turret on a Pelican's chin: one of [`vanilla::pelican`](crate::vanilla::pelican), or a mod's.
-    PelicanTurretId(u64), "{:016x}";
-    /// A silo with a missile and its targeting remote: one of [`vanilla::silo`](crate::vanilla::silo), or a mod's.
-    SiloId(u64), "{:016x}";
-    /// A silo's missile: one of [`vanilla::silo`](crate::vanilla::silo), or a mod's.
-    SiloMissileId(u64), "{:016x}";
-    /// A silo's targeting remote: one of [`vanilla::silo`](crate::vanilla::silo), or a mod's.
-    SiloRemoteId(u64), "{:016x}";
     /// A tag of an entity, such as [`HF_TAG_NO_KILL_CREDIT`](sys::HF_TAG_NO_KILL_CREDIT).
     TagId(u64), "{:016x}";
     /// A player, for as long as they are in the session.
@@ -91,6 +75,72 @@ ids! {
     /// A row of a settings table that has no id type of its own. The table's [record](crate::fields) says how its rows
     /// are numbered.
     RowId(u64), "{}";
+}
+
+macro_rules! entity_ids {
+    ($($(#[$doc:meta])* $name:ident;)*) => {$(
+        $(#[$doc])*
+        ///
+        /// It is never 0, which HellForge has for no entity.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+        pub struct $name(NonZeroU64);
+
+        impl $name {
+            /// The one with this number.
+            ///
+            /// # Panics
+            ///
+            /// For 0. In a `const`, that is a compile error.
+            pub const fn new(id: u64) -> Self {
+                Self::try_new(id).expect("0 is not the id of an entity")
+            }
+
+            /// The one with this number, or `None` for 0.
+            pub const fn try_new(id: u64) -> Option<Self> {
+                match NonZeroU64::new(id) {
+                    Some(id) => Some(Self(id)),
+                    None => None,
+                }
+            }
+
+            /// Its number.
+            pub const fn get(self) -> u64 {
+                self.0.get()
+            }
+        }
+
+        impl fmt::Display for $name {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                write!(f, "{:016x}", self.0)
+            }
+        }
+
+        impl From<$name> for u64 {
+            fn from(id: $name) -> u64 {
+                id.get()
+            }
+        }
+    )*};
+}
+
+entity_ids! {
+    /// What an entity is, such as [`HF_ENTITY_PELICAN_GUNSHIP`](sys::HF_ENTITY_PELICAN_GUNSHIP).
+    ResourceId;
+    /// A sentry that fires projectiles from a magazine: one of [`vanilla::sentry`](crate::vanilla::sentry), or a mod's.
+    ///
+    /// It is the [`ResourceId`] of what is known to be one. HellForge has no list of them, so another of the game's can be
+    /// tried with `SentryId::new(entity::....get())`.
+    SentryId;
+    /// A Pelican that comes to a stratagem's beacon: one of [`vanilla::pelican`](crate::vanilla::pelican), or a mod's.
+    PelicanId;
+    /// The turret on a Pelican's chin: one of [`vanilla::pelican`](crate::vanilla::pelican), or a mod's.
+    PelicanTurretId;
+    /// A silo with a missile and its targeting remote: one of [`vanilla::silo`](crate::vanilla::silo), or a mod's.
+    SiloId;
+    /// A silo's missile: one of [`vanilla::silo`](crate::vanilla::silo), or a mod's.
+    SiloMissileId;
+    /// A silo's targeting remote: one of [`vanilla::silo`](crate::vanilla::silo), or a mod's.
+    SiloRemoteId;
 }
 
 /// The ids that mean the same on every machine of a co-op lobby, which a [message](crate::coop) can have in it. An
@@ -134,18 +184,19 @@ impl NetworkId {
     }
 }
 
-impl ResourceId {
-    pub(crate) fn new(id: u64) -> Option<Self> {
-        (id != 0).then_some(Self(id))
-    }
-}
-
 /// The ids of a kind of entity, each of which is also the [`ResourceId`] of the entity.
 macro_rules! kinds_of_entity {
     ($($id:ident)*) => {$(
         impl From<$id> for ResourceId {
             fn from(id: $id) -> Self {
                 Self(id.0)
+            }
+        }
+
+        /// As the [base](crate::content::Entity::base) of an entity.
+        impl From<$id> for Option<ResourceId> {
+            fn from(id: $id) -> Self {
+                Some(id.into())
             }
         }
     )*};

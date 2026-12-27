@@ -8,7 +8,7 @@ use std::time::Duration;
 use hellforge_sys as sys;
 
 use super::resource::{UNIT_NAME, check_name};
-use super::values::{Burst, Direction, EditorEntity, Mount, Orbit, Package, Payload, Traits, Uses};
+use super::values::{Burst, Component, Direction, EditorEntity, Mount, Orbit, Package, Part, Payload, Traits, Uses};
 use super::{
     Ability, Arc, Beam, Countdown, Damage, Entity, EntityView, Explosion, Heading, Pelican, PelicanTurret, Projectile,
     Resource, Sentry, Stratagem, StratagemView, Use, Weapon, WeaponId, WeaponView,
@@ -182,6 +182,42 @@ pub(super) const fn check_mounts(mounts: Option<&[Mount]>) -> Result<(), &'stati
         i += 1;
     }
     Ok(())
+}
+
+pub(super) const fn check_parts(parts: Option<&[Part]>, base: bool) -> Result<(), &'static str> {
+    let Some(parts) = parts else {
+        return if base { Ok(()) } else { Err("an entity without a base needs parts") };
+    };
+    if parts.is_empty() || parts.len() > 128 {
+        return Err("an entity has 1 to 128 parts");
+    }
+    let mut i = 0;
+    while i < parts.len() {
+        let mut j = 0;
+        while j < i {
+            if same_component(parts[i].component, parts[j].component) {
+                return Err("two parts are the same component");
+            }
+            j += 1;
+        }
+        i += 1;
+    }
+    Ok(())
+}
+
+const fn same_component(one: Component, other: Component) -> bool {
+    match (one, other) {
+        (Component::Numbered(one), Component::Numbered(other)) => one == other,
+        (Component::Named(one), Component::Named(other)) => {
+            let (one, other) = (one.to_bytes(), other.to_bytes());
+            let mut i = 0;
+            while i < one.len() && i < other.len() && one[i] == other[i] {
+                i += 1;
+            }
+            i == one.len() && i == other.len()
+        }
+        _ => false,
+    }
 }
 
 const PROJECTILE_TWICE: &str = "the projectile is set twice: by itself and in the fields";
@@ -674,7 +710,7 @@ pub(super) fn weapon(hf: &Mod<Init>, weapon: &(impl Weapon + ?Sized)) -> Result<
             spray_damage: used(hf, weapon.spray_damage())?,
         }
     )?;
-    let id = WeaponId { item: ItemId(item), entity: ResourceId(unit.hash()) };
+    let id = WeaponId { item: ItemId(item), entity: ResourceId::new(unit.hash()) };
     set_weapon(hf, id.entity, weapon)?;
     weapon.tune(hf, id.entity)?;
     Ok(id)
@@ -862,6 +898,7 @@ pub(super) fn entity(hf: &Mod<Init>, entity: &(impl Entity + ?Sized)) -> Result<
     valid(name, check_title(text[0]))?;
     valid(name, check_model(entity.unit().is_some(), entity.model_from().is_some()))?;
     valid(name, check_mounts(entity.mounts()))?;
+    valid(name, check_parts(entity.parts(), entity.base().is_some()))?;
     let kind = entity.kind();
     check_entity(entity, kind).or_else(|reason| valid(name, Err(reason)))?;
     let (projectile, turret, behaves) = match kind {
@@ -879,7 +916,8 @@ pub(super) fn entity(hf: &Mod<Init>, entity: &(impl Entity + ?Sized)) -> Result<
         || entity.remove_tags().is_some()
         || Entity::fields(entity).is_some();
     let own_records = entity.own_records().unwrap_or(false);
-    let needs = needs(4, &[(edits, 6), (own_records || text.iter().any(Option::is_some), 7)]);
+    let needs =
+        needs(4, &[(edits, 6), (own_records || text.iter().any(Option::is_some), 7), (entity.parts().is_some(), 17)]);
     hf.require("add_entity", needs, api_fn!(hf, add_entity))?;
 
     // Before the entity itself, which HellForge would keep if one of these is refused.
@@ -890,6 +928,19 @@ pub(super) fn entity(hf: &Mod<Init>, entity: &(impl Entity + ?Sized)) -> Result<
     if let Some(turret) = turret {
         mounts.push((PELICAN_TURRET, turret.id(hf)?.into()));
     }
+    let mut parts = Vec::new();
+    for part in entity.parts().unwrap_or_default() {
+        let component = match part.component {
+            Component::Named(name) => name.to_owned(),
+            Component::Numbered(number) => c_text(&format!("#{number}")),
+        };
+        parts.push((component, part.from.map_or(Ok(0), |from| from.id(hf).map(u64::from))?));
+    }
+    let mut c_parts: Vec<_> = parts
+        .iter()
+        .map(|(component, from)| sys::HfEntityPart { component: component.as_ptr(), from: *from })
+        .collect();
+    c_parts.push(sys::HfEntityPart { component: ptr::null(), from: 0 });
     let projectile = projectile.map(|projectile| projectile.id(hf)).transpose()?;
     let behaviour = behaves.map_or(Ok(0), |behaves| behaviour(hf, &behaves))?;
 
@@ -903,30 +954,30 @@ pub(super) fn entity(hf: &Mod<Init>, entity: &(impl Entity + ?Sized)) -> Result<
 
     let [title, designation, description] = text.map(|text| text.map(c_text));
     let unit = entity.unit().map(|unit| c_text(unit.name()));
-    let id = ResourceId(call!(
+    let id = ResourceId::new(call!(
         hf,
         add_entity,
         needs,
         HfEntity {
-            base: entity.base().0,
+            base: entity.base().map_or(0, ResourceId::get),
             name: c_name.as_ptr(),
             unit: pointer(&unit),
             // `Mod::set` in init gives it a record of its own in the field's component.
             own_components: ptr::null(),
             behaviour: behaviour,
-            model_from: entity.model_from().map_or(0, |id| id.0),
+            model_from: entity.model_from().map_or(0, ResourceId::get),
             own_all: own_records.into(),
             title: pointer(&title),
             designation: pointer(&designation),
             description: pointer(&description),
-            parts: ptr::null(),
+            parts: if parts.is_empty() { ptr::null() } else { c_parts.as_ptr() },
         }
     )?);
 
     for (slot, carried) in mounts {
         let mount = hf.require("mount", 6, api_fn!(hf, mount))?;
         // SAFETY: the loader's function, with this mod.
-        if unsafe { mount(hf.raw().as_ptr(), id.0, slot, carried.0) } != 0 {
+        if unsafe { mount(hf.raw().as_ptr(), id.get(), slot, carried.get()) } != 0 {
             return Err(Error::refused(hf, "mount"));
         }
     }
@@ -934,7 +985,7 @@ pub(super) fn entity(hf: &Mod<Init>, entity: &(impl Entity + ?Sized)) -> Result<
         for tag in tags.unwrap_or_default() {
             let set_tag = hf.require("set_tag", 6, api_fn!(hf, set_tag))?;
             // SAFETY: as above.
-            if unsafe { set_tag(hf.raw().as_ptr(), id.0, tag.0, present.into()) } != 0 {
+            if unsafe { set_tag(hf.raw().as_ptr(), id.get(), tag.0, present.into()) } != 0 {
                 return Err(Error::refused(hf, "set_tag"));
             }
         }
@@ -1145,7 +1196,7 @@ pub(super) fn stratagem(hf: &Mod<Init>, stratagem: &(impl Stratagem + ?Sized)) -
     };
     let mut editor_entities = Vec::new();
     for EditorEntity { entity, like } in stratagem.editor_entities().unwrap_or_default() {
-        editor_entities.push(sys::HfEditorEntity { entity: entity.id(hf)?.0, like: like.0 });
+        editor_entities.push(sys::HfEditorEntity { entity: entity.id(hf)?.get(), like: like.get() });
     }
     if !editor_entities.is_empty() {
         editor_entities.push(sys::HfEditorEntity { entity: 0, like: 0 });

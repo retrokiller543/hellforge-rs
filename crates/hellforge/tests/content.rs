@@ -7,11 +7,11 @@ use std::mem::MaybeUninit;
 use std::time::Duration;
 
 use hellforge::content::*;
-use hellforge::fields::{Health, Settings, WeaponMagazine, settings};
+use hellforge::fields::{self, Health, WeaponMagazine, settings};
 use hellforge::id::*;
 use hellforge::sys::{self, HfApi, HfEvent, HfField, HfMod, HfValue};
 use hellforge::vanilla::{beam, damage, entity, explosion, item, projectile, sentry, status, stratagem, tag};
-use hellforge::{__private::run, Error, Init, Mod, Result, register};
+use hellforge::{__private::run, Error, Init, Mod, Result, code, mounts, parts, register, remove_tags, set_fields};
 
 thread_local! {
     static CALLS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
@@ -102,8 +102,15 @@ unsafe extern "C" fn add_entity(_: *mut HfMod, definition: *const sys::HfEntity)
     assert_eq!(it.size as usize, size_of::<sys::HfEntity>());
     let text = |at| text(at);
     let [title, designation, description] = [it.title, it.designation, it.description].map(text);
+    let mut parts = String::new();
+    let mut at = it.parts;
+    // SAFETY: the crate passes null, or a list that ends with a part without a component.
+    while let Some(part) = unsafe { at.as_ref() }.filter(|part| !part.component.is_null()) {
+        parts += &format!(" {}<{:x}", text(part.component), part.from);
+        at = at.wrapping_add(1);
+    }
     let what = format!(
-        "{} of {:x} unit {} model {:x} own {} text {designation}|{title}|{description}{}",
+        "{} of {:x} unit {} model {:x} own {} text {designation}|{title}|{description}{}{parts}",
         text(it.name),
         it.base,
         text(it.unit),
@@ -267,7 +274,7 @@ fn registered_content_is_added_with_what_it_uses_after_init() {
         Ok(())
     });
     assert_eq!(code, 0);
-    let entity = registered::First::ENTITY.0;
+    let entity = registered::First::ENTITY.get();
     assert_eq!(entity, 0xf3ad66a8c05fbe80);
     assert_eq!(registered::First::ITEM, ItemId(0xf3ad66a8));
     assert_eq!(
@@ -393,8 +400,7 @@ impl WeaponDef for Rifle {
     const PROJECTILE: Option<Use<ProjectileId>> = Some(vanilla(projectile::LAS58_TALON));
     const HANDLING: Option<settings::WeaponData> =
         Some(settings::WeaponData { ergonomics: Some(70.0), ..settings::WeaponData::BASE });
-    const FIELDS: Option<&'static [&'static dyn Settings<ResourceId>]> =
-        Some(&[&settings::Health { health: Some(9), ..settings::Health::BASE }]);
+    set_fields! { Health { health: Some(9) } }
 
     fn tune(hf: &Mod<Init>, entity: ResourceId) -> Result<(), Error> {
         hf.set(entity, WeaponMagazine::CAPACITY, 61)
@@ -415,7 +421,7 @@ fn a_gun_sets_what_every_weapon_has_and_what_guns_have() {
         let id = hf.add(&Rifle).unwrap();
         assert_eq!((id.entity, hf.id_of(&Rifle)), (Rifle::ENTITY, Some(id)));
     });
-    let set = |what: &str| format!("set {} {what}", Rifle::ENTITY.0);
+    let set = |what: &str| format!("set {} {what}", Rifle::ENTITY.get());
     assert_eq!(
         calls,
         [
@@ -695,11 +701,10 @@ struct Heavy;
 
 impl EntityDef for Heavy {
     type Kind = kind::Sentry;
-    const BASE: SentryId = SentryId(0xa);
+    const BASE: SentryId = SentryId::new(0xa);
     const TITLE: Option<&'static str> = Some("Heavy Sentry");
     const DESIGNATION: Option<&'static str> = Some("A/MG-101");
-    const FIELDS: Option<&'static [&'static dyn hellforge::fields::Settings<ResourceId>]> =
-        Some(&[&settings::Health { constitution: Some(3), ..settings::Health::BASE }]);
+    set_fields! { Health { constitution: Some(3) } }
 
     fn tune(hf: &Mod<Init>, entity: ResourceId) -> Result<(), Error> {
         hf.set(entity, Health::HEALTH, 900)
@@ -721,8 +726,7 @@ impl StratagemDef for CallHeavy {
     type Kind = kind::Sentry;
     const NAME: &'static str = "heavy";
     const BASE: StratagemId = StratagemId(121);
-    const CODE: Option<&'static [Direction]> =
-        Some(&[Direction::Down, Direction::Up, Direction::Right, Direction::Left]);
+    code! { Down, Up, Right, Left }
 }
 
 impl SentryStratagemDef for CallHeavy {
@@ -737,8 +741,8 @@ fn a_stratagem_brings_its_sentry_with_all_its_settings() {
         let call = hf.add(&CallHeavy).unwrap();
         assert_eq!(hf.id_of(&CallHeavy), Some(call));
         // As any entity, it is the same one.
-        assert_eq!(hf.id_of(&Heavy), Some(ResourceId(1003)));
-        assert_eq!(hf.add(&Heavy), Ok(ResourceId(1003)));
+        assert_eq!(hf.id_of(&Heavy), Some(ResourceId::new(1003)));
+        assert_eq!(hf.add(&Heavy), Ok(ResourceId::new(1003)));
     });
     let magazine = |offset: usize, value: u32| format!("set 1003 WeaponMagazineComponentData +{offset} = {value}");
     let gun = |offset: usize, value: u32| format!("set 1003 ProjectileWeaponComponentData +{offset} = {value}");
@@ -770,7 +774,7 @@ fn an_entity_of_any_kind_carries_others() {
     impl EntityDef for Turret {
         type Kind = kind::Any;
         const BASE: ResourceId = entity::PELICAN_TURRET;
-        const REMOVE_TAGS: Option<&'static [TagId]> = Some(&[tag::NO_KILL_CREDIT]);
+        remove_tags! { tag::NO_KILL_CREDIT }
     }
     struct Pelican;
     impl EntityDef for Pelican {
@@ -778,15 +782,15 @@ fn an_entity_of_any_kind_carries_others() {
         const BASE: ResourceId = entity::PELICAN_TRANSPORT;
         const NAME: Option<&'static str> = Some("bird");
         const MODEL_FROM: Option<ResourceId> = Some(entity::PELICAN_GUNSHIP);
-        const MOUNTS: Option<&'static [Mount]> = Some(&[Mount::new(0, own(&Turret)), Mount::new(1, own(&Heavy))]);
+        mounts! { 0: own(&Turret), 1: own(&Heavy) }
     }
     let calls = in_init(|hf| {
         hf.add(&Pelican).unwrap();
-        hf.set_projectile(ResourceId(5), own(&Bolt)).unwrap();
+        hf.set_projectile(ResourceId::new(5), own(&Bolt)).unwrap();
     });
     let calls: Vec<_> = calls.iter().filter(|call| !call.starts_with("set ")).collect();
     assert_eq!(calls[1], &format!("tag 1001 {:x} 0", tag::NO_KILL_CREDIT.0));
-    let (base, model) = (entity::PELICAN_TRANSPORT.0, entity::PELICAN_GUNSHIP.0);
+    let (base, model) = (entity::PELICAN_TRANSPORT.get(), entity::PELICAN_GUNSHIP.get());
     assert_eq!(
         calls[5..],
         [
@@ -798,18 +802,38 @@ fn an_entity_of_any_kind_carries_others() {
 }
 
 #[test]
+fn an_entity_can_have_parts_of_others() {
+    /// Implemented for an entity without a base, whose own part is added first.
+    struct Whole;
+    impl EntityDef for Whole {
+        type Kind = kind::Parts;
+        const BASE: NoBase = NoBase;
+        parts! { Unit: vanilla(ResourceId::new(0xa)), 52, WeaponMagazine: own(&Heavy) }
+    }
+    let calls = in_init(|hf| {
+        hf.add(&Whole).unwrap();
+        let part = Part::of::<fields::Behavior>(ResourceId::new(0xb).into());
+        hf.add(&EntityBuilder::new("copy", ResourceId::new(1)).parts([part])).unwrap();
+    });
+    let added: Vec<_> = calls.iter().filter(|call| call.starts_with("add_entity: ")).collect();
+    let parts = "UnitComponentData<a #52<0 WeaponMagazineComponentData<3eb"; // 1003: after its damage and its round
+    assert_eq!(added[1], &format!("add_entity: Whole of 0 unit - model 0 own 0 text -|-|- {parts}"));
+    assert_eq!(added[2], "add_entity: copy of 1 unit - model 0 own 0 text -|-|- BehaviorComponentData<b");
+}
+
+#[test]
 fn an_entity_that_carries_itself_is_an_error() {
     struct Outer;
     impl EntityDef for Outer {
         type Kind = kind::Any;
-        const BASE: ResourceId = ResourceId(1);
-        const MOUNTS: Option<&'static [Mount]> = Some(&[Mount::new(0, own(&Inner))]);
+        const BASE: ResourceId = ResourceId::new(1);
+        mounts! { 0: own(&Inner) }
     }
     struct Inner;
     impl EntityDef for Inner {
         type Kind = kind::Any;
-        const BASE: ResourceId = ResourceId(1);
-        const MOUNTS: Option<&'static [Mount]> = Some(&[Mount::new(0, own(&Outer))]);
+        const BASE: ResourceId = ResourceId::new(1);
+        mounts! { 0: own(&Outer) }
     }
     let calls = in_init(|hf| {
         for _ in 0..2 {
@@ -823,7 +847,7 @@ fn an_entity_that_carries_itself_is_an_error() {
 struct Gatling;
 impl EntityDef for Gatling {
     type Kind = kind::PelicanTurret;
-    const BASE: PelicanTurretId = PelicanTurretId(0xb);
+    const BASE: PelicanTurretId = PelicanTurretId::new(0xb);
 }
 impl PelicanTurretDef for Gatling {
     const PROJECTILE: Option<Use<ProjectileId>> = Some(vanilla(ProjectileId(5)));
@@ -837,7 +861,7 @@ impl PelicanTurretDef for Gatling {
 struct Support;
 impl EntityDef for Support {
     type Kind = kind::Pelican;
-    const BASE: PelicanId = PelicanId(0xa);
+    const BASE: PelicanId = PelicanId::new(0xa);
 }
 impl PelicanDef for Support {
     const TURRET: Option<Use<PelicanTurretId>> = Some(own(&Gatling));
@@ -890,16 +914,17 @@ fn a_stratagem_brings_its_pelican_and_the_turret() {
 
 #[test]
 fn pelicans_with_the_same_flight_share_a_behaviour() {
-    let pelican = |name| PelicanBuilder::new(name, PelicanId(1));
-    let turret = |name| PelicanTurretBuilder::new(name, PelicanTurretId(2));
+    let pelican = |name| PelicanBuilder::new(name, PelicanId::new(1));
+    let turret = |name| PelicanTurretBuilder::new(name, PelicanTurretId::new(2));
     let calls = in_init(|hf| {
         hf.add(&pelican("as the game's").face_target(false)).unwrap();
         hf.add(&pelican("one").hold(Duration::from_secs(30))).unwrap();
-        let two = hf.add(&pelican("two").hold(Duration::from_secs(30)).turret(PelicanTurretId(3))).unwrap();
+        let two = hf.add(&pelican("two").hold(Duration::from_secs(30)).turret(PelicanTurretId::new(3))).unwrap();
         hf.add(&pelican("three").hold(Duration::from_secs(31))).unwrap();
         hf.add(&turret("bursts").burst(Burst::For(Duration::from_secs(2))).aim_height(0.5)).unwrap();
         hf.add(&turret("always").burst(Burst::WhileTargeting)).unwrap();
-        let call = PelicanStratagemBuilder::new("call", StratagemId(27), PelicanId(two.0)).cargo(ResourceId(9));
+        let call =
+            PelicanStratagemBuilder::new("call", StratagemId(27), PelicanId::new(two.get())).cargo(ResourceId::new(9));
         hf.add(&call).unwrap();
     });
     let entity = |name: &str, base, behaviour| {
@@ -943,7 +968,7 @@ fn pelicans_that_hellforge_would_change_are_errors() {
             error => panic!("{error}"),
         };
         let pelican = |builder: PelicanBuilder| reason(hf.add(&builder).unwrap_err());
-        let new = || PelicanBuilder::new("it", PelicanId(1));
+        let new = || PelicanBuilder::new("it", PelicanId::new(1));
         for hold in [Duration::ZERO, Duration::from_millis(600_001)] {
             assert!(pelican(new().hold(hold)).contains("at most 600"));
         }
@@ -954,13 +979,14 @@ fn pelicans_that_hellforge_would_change_are_errors() {
         {
             assert!(pelican(new().hold(Duration::from_secs(9)).orbit(orbit)).contains("at most 200"));
         }
-        let mounts = [Mount::new(1, ResourceId(1).into()), Mount::new(0, ResourceId(2).into())];
+        let mounts = [Mount::new(1, ResourceId::new(1).into()), Mount::new(0, ResourceId::new(2).into())];
         assert!(
-            pelican(new().turret(PelicanTurretId(3)).mounts(mounts)).starts_with("the Pelican's turret is set twice")
+            pelican(new().turret(PelicanTurretId::new(3)).mounts(mounts))
+                .starts_with("the Pelican's turret is set twice")
         );
 
         let turret = |builder: PelicanTurretBuilder| reason(hf.add(&builder).unwrap_err());
-        let new = || PelicanTurretBuilder::new("it", PelicanTurretId(1));
+        let new = || PelicanTurretBuilder::new("it", PelicanTurretId::new(1));
         for time in [Duration::ZERO, Duration::from_secs(61)] {
             assert!(turret(new().burst(Burst::For(time))).contains("at most 60 "));
         }
@@ -970,8 +996,8 @@ fn pelicans_that_hellforge_would_change_are_errors() {
         let handling = settings::WeaponData { recoil_drift_vertical: Some(1.0), ..settings::WeaponData::BASE };
         assert!(turret(new().recoil(0.0).handling(handling)).starts_with("the recoil is set twice"));
 
-        let call = PelicanStratagemBuilder::new("it", StratagemId(1), PelicanId(1));
-        let call = call.payload(Payload::direct(ResourceId(1).into()));
+        let call = PelicanStratagemBuilder::new("it", StratagemId(1), PelicanId::new(1));
+        let call = call.payload(Payload::direct(ResourceId::new(1).into()));
         assert!(reason(hf.add(&call).unwrap_err()).contains("only one of `kind::Any`"));
     });
     assert_eq!(calls, [""; 0]);
@@ -1008,9 +1034,9 @@ fn stratagems_pass_every_setting() {
         hf.add(&call).unwrap();
         call = StratagemBuilder::new("other", StratagemId(1)).uses(Uses::times(3)).package(Package::Id(0xf));
         for payload in [
-            Payload::direct(ResourceId(5).into()),
-            Payload::hellpod(ResourceId(5).into()),
-            Payload::pelican_with(ResourceId(6).into(), ResourceId(5).into()),
+            Payload::direct(ResourceId::new(5).into()),
+            Payload::hellpod(ResourceId::new(5).into()),
+            Payload::pelican_with(ResourceId::new(6).into(), ResourceId::new(5).into()),
         ] {
             call = call.payload(payload);
             hf.add(&call).unwrap();
@@ -1035,7 +1061,7 @@ fn builders_and_the_mods_own_types_can_be_sentries() {
     /// Implemented by hand, with the kind.
     struct Scaled(f32);
     impl Entity for Scaled {
-        fn base(&self) -> ResourceId {
+        fn base(&self) -> Option<ResourceId> {
             sentry::AG16_GATLING.into()
         }
         fn kind(&self) -> EntityView<'_> {
@@ -1054,7 +1080,7 @@ fn builders_and_the_mods_own_types_can_be_sentries() {
             hf.add(&**entity).unwrap();
         }
         assert!(matches!(entities[2].kind(), EntityView::Sentry(heavy) if heavy.magazine() == Some(300)));
-        let call = SentryStratagemBuilder::new("call", StratagemId(121), SentryId(1002)).traits(Traits::GAS);
+        let call = SentryStratagemBuilder::new("call", StratagemId(121), SentryId::new(1002)).traits(Traits::GAS);
         hf.add(&call).unwrap();
     });
     assert!(calls[0].starts_with("add_entity: Scaled of "), "{calls:?}");
@@ -1072,13 +1098,19 @@ fn stratagems_and_entities_that_hellforge_would_change_are_errors() {
             error => panic!("{error}"),
         };
         let entity = |builder: EntityBuilder| reason(hf.add(&builder).unwrap_err());
-        let new = || EntityBuilder::new("it", ResourceId(1));
+        let new = || EntityBuilder::new("it", ResourceId::new(1));
         assert!(entity(new().title("a".repeat(192))).contains("too long"));
-        assert!(entity(new().unit(Resource::new("a/b")).model_from(ResourceId(2))).contains("not both"));
-        assert!(entity(new().mounts([Mount::new(5, ResourceId(2).into())])).contains("slots 0 to 4"));
+        assert!(entity(new().unit(Resource::new("a/b")).model_from(ResourceId::new(2))).contains("not both"));
+        assert!(entity(new().mounts([Mount::new(5, ResourceId::new(2).into())])).contains("slots 0 to 4"));
+
+        assert!(reason(hf.add(&PartsBuilder::new("it", [])).unwrap_err()).contains("1 to 128"));
+        assert!(entity(new().parts([])).contains("1 to 128"));
+        assert!(entity(new().parts([Part::numbered(1); 129])).contains("1 to 128"));
+        let part = Part::of::<fields::Unit>(ResourceId::new(1).into());
+        assert!(entity(new().parts([part, Part::numbered(1), part])).contains("the same component"));
 
         let sentry = |builder: SentryBuilder| reason(hf.add(&builder).unwrap_err());
-        let new = || SentryBuilder::new("it", SentryId(1));
+        let new = || SentryBuilder::new("it", SentryId::new(1));
         for rounds in [0, 2048] {
             assert!(sentry(new().magazine(rounds)).contains("1 to 2047"));
         }
@@ -1101,10 +1133,10 @@ fn stratagems_and_entities_that_hellforge_would_change_are_errors() {
         for cooldown in [Duration::ZERO, Duration::from_secs(3601)] {
             assert!(call(new().cooldown(cooldown)).contains("at most 3600"));
         }
-        let page = EditorEntity::new(ResourceId(1).into(), ResourceId(2));
+        let page = EditorEntity::new(ResourceId::new(1).into(), ResourceId::new(2));
         assert!(call(new().editor_entities([page; 9])).contains("at most 8"));
-        let payload = Payload::direct(ResourceId(1).into());
-        let sentry = SentryStratagemBuilder::new("it", StratagemId(1), SentryId(1)).payload(payload);
+        let payload = Payload::direct(ResourceId::new(1).into());
+        let sentry = SentryStratagemBuilder::new("it", StratagemId(1), SentryId::new(1)).payload(payload);
         assert!(reason(hf.add(&sentry).unwrap_err()).contains("only one of `kind::Any`"));
         assert_eq!(reason(hf.add(&HeadingBuilder::new("it", "")).unwrap_err()), "the title is empty");
     });
@@ -1128,7 +1160,7 @@ impl ExplosionDef for Blast {
 struct Missile;
 impl EntityDef for Missile {
     type Kind = kind::SiloMissile;
-    const BASE: SiloMissileId = SiloMissileId(0xa);
+    const BASE: SiloMissileId = SiloMissileId::new(0xa);
 }
 impl SiloMissileDef for Missile {
     const EXPLOSION: Option<Use<ExplosionId>> = Some(own(&Blast));
@@ -1140,7 +1172,7 @@ impl SiloMissileDef for Missile {
 struct Remote;
 impl EntityDef for Remote {
     type Kind = kind::SiloRemote;
-    const BASE: SiloRemoteId = SiloRemoteId(0xb);
+    const BASE: SiloRemoteId = SiloRemoteId::new(0xb);
 }
 impl SiloRemoteDef for Remote {
     const COUNTDOWN: Option<Use<CountdownId>> = Some(own(&Seconds));
@@ -1149,7 +1181,7 @@ impl SiloRemoteDef for Remote {
 struct Shredder;
 impl EntityDef for Shredder {
     type Kind = kind::Silo;
-    const BASE: SiloId = SiloId(0xc);
+    const BASE: SiloId = SiloId::new(0xc);
 }
 impl SiloDef for Shredder {
     const MISSILE: Option<Use<SiloMissileId>> = Some(own(&Missile));
@@ -1203,10 +1235,10 @@ fn builders_make_silos_and_abilities() {
         let ability =
             hf.add(&AbilityBuilder::new(AbilityId(2088), Duration::from_secs(600)).end_sound(SoundId(4))).unwrap();
         assert_eq!((countdown, ability), (CountdownId(1001), AbilityId(1002)));
-        hf.add(&SiloRemoteBuilder::new("remote", SiloRemoteId(1)).countdown(countdown)).unwrap();
-        hf.add(&SiloMissileBuilder::new("missile", SiloMissileId(2)).explosion(ExplosionId(5))).unwrap();
-        hf.add(&SiloBuilder::new("silo", SiloId(3)).remote(SiloRemoteId(1003))).unwrap();
-        hf.add(&SiloStratagemBuilder::new("call", StratagemId(89), SiloId(1005))).unwrap();
+        hf.add(&SiloRemoteBuilder::new("remote", SiloRemoteId::new(1)).countdown(countdown)).unwrap();
+        hf.add(&SiloMissileBuilder::new("missile", SiloMissileId::new(2)).explosion(ExplosionId(5))).unwrap();
+        hf.add(&SiloBuilder::new("silo", SiloId::new(3)).remote(SiloRemoteId::new(1003))).unwrap();
+        hf.add(&SiloStratagemBuilder::new("call", StratagemId(89), SiloId::new(1005))).unwrap();
     });
     assert_eq!(calls[0], "add_ability: of 0 hold 0.5 sounds [0, 0, 0] package 0 flags 1");
     assert_eq!(calls[1], "add_ability: of 2088 hold 600 sounds [0, 0, 4] package 0 flags 0");
@@ -1232,12 +1264,16 @@ fn silos_and_abilities_that_hellforge_would_refuse_are_errors() {
             assert!(reason(hf, &AbilityBuilder::new(AbilityId(base), Duration::ZERO)).contains("1 to 2867"));
         }
         let blast = settings::Explosive { impact_explosion: Some(1), ..settings::Explosive::BASE };
-        let missile = SiloMissileBuilder::new("it", SiloMissileId(1)).explosive(blast).impact(ExplosionId(2));
+        let missile = SiloMissileBuilder::new("it", SiloMissileId::new(1)).explosive(blast).impact(ExplosionId(2));
         assert!(reason(hf, &missile).contains("set twice"));
         let rack = settings::HellpodRack { slot1_item: Some(1), ..settings::HellpodRack::BASE };
-        assert!(reason(hf, &SiloBuilder::new("it", SiloId(1)).rack(rack).remote(own(&Remote))).contains("set twice"));
+        assert!(
+            reason(hf, &SiloBuilder::new("it", SiloId::new(1)).rack(rack).remote(own(&Remote))).contains("set twice")
+        );
         let call = SiloStratagemBuilder::new("it", StratagemId(1), own(&Shredder));
-        assert!(reason(hf, &call.payload(Payload::direct(ResourceId(1).into()))).contains("only one of `kind::Any`"));
+        assert!(
+            reason(hf, &call.payload(Payload::direct(ResourceId::new(1).into()))).contains("only one of `kind::Any`")
+        );
     });
     assert_eq!(calls, [""; 0]);
 
@@ -1272,12 +1308,13 @@ fn codes_that_clash_are_in_the_log() {
 #[test]
 fn an_older_hellforge_is_an_error_before_an_entity_or_stratagem_is_added() {
     let unsupported = |has, call, needs| Error::Unsupported { call, needs, has };
-    let entity = || EntityBuilder::new("it", ResourceId(1));
+    let entity = || EntityBuilder::new("it", ResourceId::new(1));
     for (needs, entity) in [
         (4, entity()),
         (6, entity().mounts([Mount::new(0, own(&Heavy))])),
         (7, entity().mounts([Mount::new(0, own(&Heavy))]).title("It")),
         (7, entity().own_records(true)),
+        (17, entity().own_records(true).parts([Part::of::<fields::Unit>(own(&Heavy))])),
     ] {
         load_with(needs - 1, |hf| {
             assert_eq!(hf.add(&entity).unwrap_err(), unsupported(needs - 1, "add_entity", needs));
@@ -1285,7 +1322,7 @@ fn an_older_hellforge_is_an_error_before_an_entity_or_stratagem_is_added() {
         });
     }
     load_with(5, |hf| {
-        let sentry = SentryBuilder::new("it", SentryId(1)).projectile(own(&Bolt));
+        let sentry = SentryBuilder::new("it", SentryId::new(1)).projectile(own(&Bolt));
         assert_eq!(hf.add(&sentry).unwrap_err(), unsupported(5, "add_entity", 6));
         Err("done".into())
     });
@@ -1299,4 +1336,10 @@ fn an_older_hellforge_is_an_error_before_an_entity_or_stratagem_is_added() {
         });
     }
     assert_eq!(CALLS.take(), [""; 0]);
+}
+
+#[test]
+fn no_entity_has_the_id_0() {
+    assert_eq!(ResourceId::try_new(0), None);
+    assert_eq!(PelicanId::try_new(7).map(PelicanId::get), Some(7));
 }

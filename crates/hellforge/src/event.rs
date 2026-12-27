@@ -468,8 +468,8 @@ pub struct Spawn {
     pub entity: EntityId,
     /// Its id in the co-op session, if it has one.
     pub network: Option<NetworkId>,
-    /// What it is.
-    pub resource: ResourceId,
+    /// What it is, when the game says.
+    pub resource: Option<ResourceId>,
     /// Whether this machine simulates it.
     pub has_authority: bool,
 }
@@ -484,7 +484,7 @@ impl GameEvent for Spawn {
         Self {
             entity: EntityId(raw.entity),
             network: NetworkId::new(raw.network),
-            resource: ResourceId(raw.resource),
+            resource: ResourceId::try_new(raw.resource),
             has_authority: raw.authority != 0,
         }
     }
@@ -561,15 +561,16 @@ impl GameEvent for StatGrowth {
     const LISTENER: &'static str = "on_stat";
 
     fn from_raw(raw: &Self::Raw) -> Self {
-        let source =
-            |source: &sys::HfStatSource| StatSource { resource: ResourceId(source.resource), added: source.added };
+        let source = |source: &sys::HfStatSource| {
+            Some(StatSource { resource: ResourceId::try_new(source.resource)?, added: source.added })
+        };
         Self {
             stat: raw.stat.into(),
             added: raw.added,
             total: raw.total,
             unattributed: raw.unattributed,
             player: EntityId(raw.player),
-            sources: raw.sources.iter().take(raw.count as usize).map(source).collect(),
+            sources: raw.sources.iter().take(raw.count as usize).filter_map(source).collect(),
         }
     }
 }
@@ -609,13 +610,13 @@ impl GameEvent for WeaponChange {
             now: Held {
                 helldiver: EntityId::unless_zero(raw.avatar),
                 entity: EntityId::unless_zero(raw.entity),
-                resource: ResourceId::new(raw.resource),
+                resource: ResourceId::try_new(raw.resource),
                 selection: Selection::new(raw.selection),
             },
             before: Held {
                 helldiver: EntityId::unless_zero(raw.previous_avatar),
                 entity: EntityId::unless_zero(raw.previous),
-                resource: ResourceId::new(raw.previous_resource),
+                resource: ResourceId::try_new(raw.previous_resource),
                 selection: Selection::new(raw.previous_selection),
             },
         }
@@ -661,8 +662,8 @@ impl GameEvent for Explosion {
 pub struct BugholeClosed {
     /// The hole, which stays after closing.
     pub entity: EntityId,
-    /// Which kind of hole it is.
-    pub resource: ResourceId,
+    /// Which kind of hole it is, when the game says.
+    pub resource: Option<ResourceId>,
     /// The stage of destruction it reached, 1 to 3.
     pub stage: u32,
     /// Whether this machine owns it, as the host does.
@@ -680,7 +681,7 @@ impl GameEvent for BugholeClosed {
     fn from_raw(raw: &Self::Raw) -> Self {
         Self {
             entity: EntityId(raw.entity),
-            resource: ResourceId(raw.resource),
+            resource: ResourceId::try_new(raw.resource),
             stage: raw.stage,
             is_owned: raw.owned != 0,
             position: (raw.has_position != 0).then_some(raw.position),

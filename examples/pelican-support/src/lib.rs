@@ -6,14 +6,12 @@
 use std::time::Duration;
 
 use hellforge::content::{
-    Beacon, Burst, Category,
-    Direction::{self, *},
-    EntityDef, Orbit, PelicanDef, PelicanStratagemDef, PelicanTurretDef, ProjectileDef, StratagemDef, Traits, Use,
-    Uses, kind, own,
+    Beacon, Burst, Category, EntityDef, Orbit, PelicanDef, PelicanStratagemDef, PelicanTurretDef, ProjectileDef,
+    StratagemDef, Traits, Use, Uses, kind, own,
 };
-use hellforge::id::{ItemId, PelicanId, PelicanTurretId, ProjectileId, ResourceId, StratagemId, TagId};
+use hellforge::id::{ItemId, PelicanId, PelicanTurretId, ProjectileId, ResourceId, StratagemId};
 use hellforge::vanilla::{entity, item, pelican, projectile, stratagem, tag};
-use hellforge::{Init, Mod, Result, register};
+use hellforge::{Init, Mod, Result, code, register, remove_tags};
 
 struct Round;
 
@@ -26,8 +24,8 @@ struct Gatling;
 impl EntityDef for Gatling {
     type Kind = kind::PelicanTurret;
     const BASE: PelicanTurretId = pelican::TURRET;
-    /// With the tag, its kills count for nobody.
-    const REMOVE_TAGS: Option<&'static [TagId]> = Some(&[tag::NO_KILL_CREDIT]);
+    // With the tag, its kills count for nobody.
+    remove_tags! { tag::NO_KILL_CREDIT }
     const OWN_RECORDS: Option<bool> = Some(true);
 }
 
@@ -66,7 +64,7 @@ impl StratagemDef for CallSupport {
     const BASE: StratagemId = stratagem::EXO45_PATRIOT;
     const TITLE: Option<&'static str> = Some("Pelican Gatling Support");
     const DESCRIPTION: Option<&'static str> = Some("A Pelican that circles the beacon and fires at nearby enemies.");
-    const CODE: Option<&'static [Direction]> = Some(&[Left, Down, Left, Left, Up, Up]);
+    code! { Left, Down, Left, Left, Up, Up }
     const COOLDOWN: Option<Duration> = Some(Duration::from_secs(300));
     const USES: Option<Uses> = Some(Uses::times(4));
     /// The base is a vehicle, and these are its own.

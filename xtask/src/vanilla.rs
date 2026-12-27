@@ -66,7 +66,9 @@ pub fn generate(headers: &[&str]) -> Result<String> {
             // `40K_MELTAGUN` is not a name in Rust.
             let digit = if name.starts_with(|c: char| c.is_ascii_digit()) { "_" } else { "" };
             writeln!(out, "    #[doc = {:?}]", crate::fields::escape(comment))?;
-            writeln!(out, "    pub const {digit}{name}: {id} = {id}(sys::{constant});")?;
+            // An entity's id is checked for 0.
+            let new = if id == "ResourceId" { "::new" } else { "" };
+            writeln!(out, "    pub const {digit}{name}: {id} = {id}{new}(sys::{constant});")?;
             count += 1;
         }
         ensure!(count > 0, "the headers have no {prefix}...");
@@ -77,7 +79,7 @@ pub fn generate(headers: &[&str]) -> Result<String> {
     );
     for (name, constant) in SENTRIES {
         writeln!(out, "    #[doc = \"[`{constant}`](sys::{constant})\"]")?;
-        writeln!(out, "    pub const {name}: SentryId = SentryId(sys::{constant});")?;
+        writeln!(out, "    pub const {name}: SentryId = SentryId::new(sys::{constant});")?;
     }
     out.push_str(
         "}\n\n/// The Pelican that a stratagem calls in, and the turret on its chin.\npub mod pelican {\n    \
@@ -85,7 +87,7 @@ pub fn generate(headers: &[&str]) -> Result<String> {
     );
     for (name, id, constant) in PELICANS {
         writeln!(out, "    #[doc = \"[`{constant}`](sys::{constant})\"]")?;
-        writeln!(out, "    pub const {name}: {id} = {id}(sys::{constant});")?;
+        writeln!(out, "    pub const {name}: {id} = {id}::new(sys::{constant});")?;
     }
     out.push_str(
         "}\n\n/// The silo that a stratagem calls in, and what it holds.\npub mod silo {\n    \
@@ -93,7 +95,7 @@ pub fn generate(headers: &[&str]) -> Result<String> {
     );
     for (name, id, value, what) in SILO {
         writeln!(out, "    /// {what}.")?;
-        writeln!(out, "    pub const {name}: {id} = {id}({value});")?;
+        writeln!(out, "    pub const {name}: {id} = {id}::new({value});")?;
     }
     // The only one with a name. The other `HF_ABILITY_...` is a flag.
     out.push_str(

@@ -97,6 +97,19 @@ impl SentryStratagemDef for CallHeavySentry {
 `examples/shredder-silo` a silo whose remote counts down before the missile launches. Entities
 and stratagems of any other kind have `type Kind = kind::Any;`.
 
+An entity can take components from others, in place of its base's:
+
+```rust
+impl EntityDef for Brute {
+    type Kind = kind::Any;
+    const BASE: ResourceId = entity::BILE_WARRIOR;
+    parts! { Locomotion: vanilla(entity::CHARGER) }
+}
+```
+
+One of `kind::Parts` has no base, only its parts. The other lists of a definition have a macro too:
+`set_fields!`, `mounts!`, `code!`, `editor_entities!`, `add_tags!` and `remove_tags!`.
+
 ## Co-op
 
 The copies of a mod in a co-op lobby send each other values of the mod's own types, which derive `serde`'s traits:

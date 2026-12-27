@@ -310,7 +310,7 @@ pub struct Live<T> {
 /// use hellforge::id::ResourceId;
 /// use hellforge::{Init, Mod, Result, sys};
 ///
-/// const HMG: ResourceId = ResourceId(sys::HF_ENTITY_MG206_HEAVY_MACHINE_GUN);
+/// const HMG: ResourceId = ResourceId::new(sys::HF_ENTITY_MG206_HEAVY_MACHINE_GUN);
 ///
 /// #[hellforge::mod_entry]
 /// fn init(hf: &Mod<Init>) -> Result {

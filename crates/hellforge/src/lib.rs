@@ -76,6 +76,7 @@ mod init_cell;
 mod listen;
 #[cfg(feature = "log")]
 mod logger;
+mod macros;
 mod module;
 mod panics;
 mod queue;
