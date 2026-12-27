@@ -31,6 +31,13 @@ pub enum Error {
         /// What is wrong.
         reason: &'static str,
     },
+    /// A value cannot go to the other machines of a co-op lobby.
+    Unsendable {
+        /// The value's type.
+        value: &'static str,
+        /// What is wrong.
+        reason: &'static str,
+    },
 }
 
 impl fmt::Display for Error {
@@ -42,6 +49,7 @@ impl fmt::Display for Error {
             Self::Refused { call, reason: None } => write!(f, "HellForge refused {call}"),
             Self::Refused { call, reason: Some(reason) } => write!(f, "HellForge refused {call}: {reason}"),
             Self::Invalid { content, reason } => write!(f, "{content:?} cannot be added: {reason}"),
+            Self::Unsendable { value, reason } => write!(f, "a {value} cannot be sent: {reason}"),
         }
     }
 }

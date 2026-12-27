@@ -5,6 +5,8 @@
 
 use std::fmt;
 
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
 #[cfg(doc)]
 use hellforge_sys as sys;
 
@@ -30,6 +32,9 @@ macro_rules! ids {
 
 ids! {
     /// One entity in the world, for as long as it exists. [`ResourceId`] says what it is.
+    ///
+    /// Each machine of a co-op session has its own number for it, so it cannot be in a [message](crate::coop). A
+    /// [`NetworkId`] can.
     EntityId(u32), "{}";
     /// An entity's id in the co-op session, the same on every machine.
     NetworkId(u32), "{}";
@@ -86,6 +91,29 @@ ids! {
     /// A row of a settings table that has no id type of its own. The table's [record](crate::fields) says how its rows
     /// are numbered.
     RowId(u64), "{}";
+}
+
+/// The ids that mean the same on every machine of a co-op lobby, which a [message](crate::coop) can have in it. An
+/// [`EntityId`] does not, and a [`HeadingId`] is only for this machine's screens.
+macro_rules! shared_ids {
+    ($($id:ident)*) => {$(
+        impl Serialize for $id {
+            fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                self.0.serialize(serializer)
+            }
+        }
+
+        impl<'de> Deserialize<'de> for $id {
+            fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                Deserialize::deserialize(deserializer).map(Self)
+            }
+        }
+    )*};
+}
+shared_ids! {
+    NetworkId ResourceId SentryId PelicanId PelicanTurretId TagId PeerId StratagemId ExplosionId ProjectileId ItemId
+    DamageId ArcId BeamId StatusId BoosterId DifficultyLevel RowId
+    SiloId SiloMissileId SiloRemoteId AbilityId CountdownId SoundId
 }
 
 impl EntityId {

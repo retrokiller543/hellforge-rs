@@ -110,7 +110,7 @@ pub(super) const fn check_name(name: &str, buffer: usize) -> Result<(), &'static
 }
 
 /// The game's hash of a resource's name: 64-bit MurmurHash2 (64A) with seed 0. HellForge's `resource_hash` is the same.
-const fn hash(name: &str) -> u64 {
+pub(crate) const fn hash(name: &str) -> u64 {
     const M: u64 = 0xc6a4_a793_5bd1_e995;
     let b = name.as_bytes();
     let mut h = (b.len() as u64).wrapping_mul(M);

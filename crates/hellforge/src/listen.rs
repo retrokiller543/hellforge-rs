@@ -157,7 +157,7 @@ impl Mod<Init> {
         unsafe { Listener::<Loader, _>::register(self, name, listener, register) }
     }
 
-    fn on_game<E: GameEvent>(
+    pub(crate) fn on_game<E: GameEvent>(
         &self,
         priority: i32,
         listener: impl Fn(&Mod<Game>, &mut E) + Send + Sync + 'static,

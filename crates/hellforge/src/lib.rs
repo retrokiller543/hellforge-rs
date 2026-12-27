@@ -34,6 +34,8 @@
 //! New weapons, stratagems, entities and projectiles are types with a trait, such as [`WeaponDef`](content::WeaponDef) or
 //! [`StratagemDef`](content::StratagemDef), which [`#[register]`](macro@register) adds: see [`content`].
 //!
+//! In co-op, the copies of the mod on the players' machines send each other [messages](coop).
+//!
 //! What can be called depends on when and where the code runs, and the compiler checks it: the init function gets a
 //! `Mod<`[`Init`]`>`, code on the game's own thread a `Mod<`[`Game`]`>`, and listeners of load events a
 //! `Mod<`[`Loader`]`>`. A function that takes any of them is generic over [`Context`]. Code elsewhere reaches the game's
@@ -63,6 +65,7 @@
 
 pub mod content;
 mod context;
+pub mod coop;
 mod discover;
 mod entry;
 mod error;

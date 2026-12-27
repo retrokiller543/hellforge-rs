@@ -1,7 +1,8 @@
 # hellforge-rs
 
 Rust bindings for the [HellForge](https://github.com/SkyeShade/HellForge) mod SDK. Early days: a mod can load, write to
-its log, react to the game's events, change the game's data, and add weapons, projectiles, damage types, stratagems and entities.
+its log, react to the game's events, change the game's data, add weapons, projectiles, damage types, stratagems and entities,
+and talk to its copies on the other players' machines.
 
 ```rust
 use hellforge::event::Kill;
@@ -95,6 +96,26 @@ impl SentryStratagemDef for CallHeavySentry {
 `examples/heavy-sentry` is the whole of it. `examples/pelican-support` calls in a Pelican with a turret of its own, and
 `examples/shredder-silo` a silo whose remote counts down before the missile launches. Entities
 and stratagems of any other kind have `type Kind = kind::Any;`.
+
+## Co-op
+
+The copies of a mod in a co-op lobby send each other values of the mod's own types, which derive `serde`'s traits:
+
+```rust
+#[derive(Serialize, Deserialize)]
+struct Crowned {
+    champion: NetworkId,
+}
+
+impl Message for Crowned {}
+
+#[on(message)]
+fn crowned(hf: &Mod<Game>, crowned: &Crowned, from: PeerId) {
+    tracing::info!("{from} crowned {}", crowned.champion);
+}
+```
+
+`hf.send(To::Everyone, &Crowned { champion })` sends one. The docs of `hellforge::coop` have the rest.
 
 ## What is where
 
