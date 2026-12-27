@@ -131,13 +131,6 @@ impl Mod<Game> {
         EntityId::unless_zero(pelican).ok_or_else(|| Error::refused(self, "spawn_pelican"))
     }
 
-    /// Credits the kills of an entity, such as a turret, to its owner, when that is this machine's player.
-    ///
-    /// It works only while the player is alone in the game. Needs mod SDK 11.
-    pub fn credit_to_player(&self, entity: EntityId) -> Result<(), Error> {
-        act!(self, credit_to_player(entity.0))
-    }
-
     /// Stops the mission's timer, until [`resume_mission_timer`](Self::resume_mission_timer) or the next mission.
     ///
     /// Needs mod SDK 11.

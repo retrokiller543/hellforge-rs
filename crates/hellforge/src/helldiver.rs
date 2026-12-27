@@ -1,4 +1,4 @@
-//! What a mod does to the player's own Helldiver, and what it knows of others.
+//! What a mod does to the player's own Helldiver.
 //!
 //! [`Mod::helldiver`] is the Helldiver of this machine's player:
 //!
@@ -18,6 +18,8 @@
 //! HellForge does these through the game's own functions, which it knows on one build of the game. On another it refuses
 //! them, as it does when there is no Helldiver, or it is down. Each is then a [`Refused`](Error::Refused) with the reason.
 //!
+//! Other players' Helldivers are [entities](crate::entity) like any other.
+//!
 //! [`Mod::set_passives`] has the player's armor give other passives than its own.
 
 use std::mem::MaybeUninit;
@@ -25,9 +27,9 @@ use std::num::NonZeroU32;
 
 use hellforge_sys as sys;
 
-use crate::act::{NEEDS, act};
+use crate::act::act;
 use crate::context::array_text;
-use crate::id::{EntityId, PassiveId, StatusId};
+use crate::id::PassiveId;
 use crate::module::api_fn;
 use crate::{Context, Error, Game, Mod};
 
@@ -37,6 +39,14 @@ use crate::{Context, Error, Game, Mod};
 #[derive(Debug, Clone, Copy)]
 #[must_use = "it does nothing by itself"]
 pub struct Helldiver<'a>(&'a Mod<Game>);
+
+/// A limb of the player's Helldiver, from [`Helldiver::limb`].
+#[derive(Debug, Clone, Copy)]
+#[must_use = "it does nothing by itself"]
+pub struct PlayerLimb<'a> {
+    hf: &'a Mod<Game>,
+    limb: Limb,
+}
 
 /// A limb of a Helldiver.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -73,7 +83,7 @@ pub struct LimbState {
     pub injured: bool,
 }
 
-impl Helldiver<'_> {
+impl<'a> Helldiver<'a> {
     /// Heals this much health, above 0, up to the most it can have. Each limb gets the same share.
     ///
     /// Needs mod SDK 11.
@@ -81,28 +91,12 @@ impl Helldiver<'_> {
         act!(self.0, heal(health))
     }
 
-    /// Heals a limb in full, and its injury.
+    /// One of its limbs, to mend or injure.
     ///
-    /// Needs mod SDK 11.
-    pub fn heal_limb(self, limb: Limb) -> Result<(), Error> {
-        act!(self.0, heal_limb(limb as u32))
-    }
-
-    /// Damages a limb, by at most its health when it is whole. As with any hit, the Helldiver may die of it.
-    ///
-    /// It needs a mission. Needs mod SDK 11.
-    ///
-    /// ```
-    /// # use hellforge::{Error, Game, Mod, helldiver::Limb};
-    /// # use std::num::NonZeroU32;
-    /// # fn example(hf: &Mod<Game>) -> Result<(), Error> {
-    /// hf.helldiver().injure(Limb::LeftLeg, const { NonZeroU32::new(20).unwrap() })
-    /// # }
-    /// ```
-    pub fn injure(self, limb: Limb, damage: NonZeroU32) -> Result<(), Error> {
-        // HellForge refuses what is above a limb's health, so also this.
-        let damage = i32::try_from(damage.get()).unwrap_or(i32::MAX);
-        act!(self.0, injure(limb as u32, damage))
+    /// HellForge does not say which entity the player's Helldiver is, so how the limb is now is only known of one that an
+    /// event named, with [`Entity::limb_state`](crate::entity::Entity::limb_state).
+    pub fn limb(self, limb: Limb) -> PlayerLimb<'a> {
+        PlayerLimb { hf: self.0, limb }
     }
 
     /// Adds to its velocity: metres a second along x, y and up, each at most 25. The sum is at most 50 metres a second.
@@ -126,43 +120,37 @@ impl Helldiver<'_> {
     }
 }
 
-/// # Helldivers
+impl PlayerLimb<'_> {
+    /// Heals it in full, and its injury.
+    ///
+    /// Needs mod SDK 11.
+    pub fn heal(self) -> Result<(), Error> {
+        act!(self.hf, heal_limb(self.limb as u32))
+    }
+
+    /// Damages it, by at most its health when it is whole. As with any hit, the Helldiver may die of it.
+    ///
+    /// It needs a mission. Needs mod SDK 11.
+    ///
+    /// ```
+    /// # use hellforge::{Error, Game, Mod, helldiver::Limb};
+    /// # use std::num::NonZeroU32;
+    /// # fn example(hf: &Mod<Game>) -> Result<(), Error> {
+    /// hf.helldiver().limb(Limb::LeftLeg).injure(const { NonZeroU32::new(20).unwrap() })
+    /// # }
+    /// ```
+    pub fn injure(self, damage: NonZeroU32) -> Result<(), Error> {
+        // HellForge refuses what is above a limb's health, so also this.
+        let damage = i32::try_from(damage.get()).unwrap_or(i32::MAX);
+        act!(self.hf, injure(self.limb as u32, damage))
+    }
+}
+
+/// # The player's Helldiver
 impl Mod<Game> {
     /// The Helldiver of this machine's player. What it is asked to do is refused while there is none.
     pub fn helldiver(&self) -> Helldiver<'_> {
         Helldiver(self)
-    }
-
-    /// How a limb of a Helldiver is now, or `None` when the entity is not a Helldiver on this machine, or HellForge cannot
-    /// tell on this build of the game.
-    ///
-    /// It can be any player's. Needs mod SDK 11.
-    pub fn limb(&self, helldiver: EntityId, limb: Limb) -> Result<Option<LimbState>, Error> {
-        let limb_state = self.require("limb_state", NEEDS, api_fn!(self, limb_state))?;
-        let mut out = MaybeUninit::<sys::HfLimbState>::zeroed();
-        // SAFETY: the loader's function, with this mod, on the game thread, fills the struct in. It takes any number for
-        // the entity, and any bytes are a valid `HfLimbState`.
-        let (found, out) = unsafe {
-            (limb_state(self.raw().as_ptr(), helldiver.0, limb as u32, out.as_mut_ptr()) != 0, out.assume_init())
-        };
-        let state = LimbState { health: out.health, max_health: out.max_health, injured: out.injured != 0 };
-        Ok(found.then_some(state))
-    }
-
-    /// Gives a status effect to an entity: a Helldiver, an enemy or anything else that can have it.
-    ///
-    /// `buildup` is above 0 and at most 1000, and 100 is a full hit. HellForge takes the effects in
-    /// [`vanilla::status`](crate::vanilla::status) and refuses others. Only the host of a mission can do it. Needs mod SDK
-    /// 11.
-    ///
-    /// ```
-    /// # use hellforge::{Error, Game, Mod, id::EntityId, vanilla::status};
-    /// # fn example(hf: &Mod<Game>, enemy: EntityId) -> Result<(), Error> {
-    /// hf.apply_status(enemy, status::FIRE, 100.0)
-    /// # }
-    /// ```
-    pub fn apply_status(&self, entity: EntityId, status: StatusId, buildup: f32) -> Result<(), Error> {
-        act!(self, apply_status(entity.0, status.0, buildup))
     }
 }
 
