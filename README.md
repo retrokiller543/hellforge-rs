@@ -125,8 +125,10 @@ impl EnemyDef for SpawnTough {
 }
 ```
 
-The other is a `GROUP`, one of the game's or the mod's own, with its own cost and difficulty levels. `with_tags!`, `without_tags!` and `packages!`
-set its lists.
+The other is a `GROUP`, one of the game's or the mod's own, with its own cost and difficulty levels.
+`with_tags!`, `without_tags!` and `packages!` set its lists. An `EnemySquadDef` is a
+mix of groups that the game sends as a patrol, a bug breach and so on, and an `EnemySwapDef` has one enemy spawn in place of
+another. `examples/alpha-scavenger` has all three.
 
 ## Co-op
 
@@ -165,6 +167,7 @@ table that the host keeps for everyone: `hf.set_row(champion, &Lives(3))`, and `
 | `examples/pelican-support` | adds a Pelican that circles the beacon with its own turret, and the stratagem that calls it in |
 | `examples/shredder-silo` | adds a silo with a bigger blast and a countdown, and the stratagem that calls it in |
 | `examples/team-score` | counts the kills of the whole team in co-op |
+| `examples/alpha-scavenger` | adds a tougher Scavenger to the enemies, with squads of its own |
 | `tests/library` | a library crate with a listener, for the tests |
 | `tests/loader` | loads a mod through HellForge's real mod loader and plays it a short mission, without the game |
 

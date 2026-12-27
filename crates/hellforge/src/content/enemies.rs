@@ -571,3 +571,341 @@ pub(super) fn enemy(hf: &Mod<Init>, enemy: &(impl Enemy + ?Sized)) -> Result<Ene
     let refused = unsafe { add_enemy(hf.raw().as_ptr(), &definition) } != 0;
     if refused { Err(Error::refused(hf, "add_enemy")) } else { Ok(EnemyId::new(unit.get())) }
 }
+
+/// How many players a mission has: `Players::new(3..=4)`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Players {
+    fewest: u32,
+    most: u32,
+}
+
+impl Players {
+    /// From the fewest to the most.
+    ///
+    /// # Panics
+    ///
+    /// When there is none in it, or one that is not from 1 to 4. In a `const`, that is a compile error.
+    pub const fn new(players: RangeInclusive<u32>) -> Self {
+        let (fewest, most) = (*players.start(), *players.end());
+        assert!(1 <= fewest && fewest <= most && most <= 4, "a mission has 1 to 4 players");
+        Self { fewest, most }
+    }
+}
+
+/// Where the game uses a squad.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(u32)]
+pub enum SquadKind {
+    /// It roams the map.
+    Patrol = sys::HF_SQUAD_PATROL,
+    /// It stands at the guard positions of a mission that has them. The game has no squad of this kind.
+    Guard = sys::HF_SQUAD_GUARD,
+    /// The garrison of an outpost or an objective, which is drawn from the squad. The game's have 999 of each member.
+    Outpost = sys::HF_SQUAD_OUTPOST,
+    /// Reinforcements, by a bug breach or a dropship.
+    Encounter = sys::HF_SQUAD_ENCOUNTER,
+    /// It crosses the border of the map, as Shriekers and Gunships do.
+    Border = sys::HF_SQUAD_BORDER,
+    /// A convoy.
+    Convoy = sys::HF_SQUAD_CONVOY,
+    /// Called in from the air, as the ships of the Illuminate are.
+    AirSupport = sys::HF_SQUAD_AIR_SUPPORT,
+    /// The small groups that a mission sends now and then. A mission uses one squad of this kind.
+    Straggler = sys::HF_SQUAD_STRAGGLER,
+}
+
+const MEMBERS: usize = sys::HF_SQUAD_MEMBERS as usize;
+
+/// Who is in a squad: `Members::new([(Group::CHARGER, 1), (Group::WARRIOR, 6)])`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Members([Option<(Group, u32)>; MEMBERS]);
+
+impl Members {
+    /// So many of each of these groups.
+    ///
+    /// # Panics
+    ///
+    /// When there are no groups or more than 8, or not 1 to 999 of one. In a `const`, that is a compile error.
+    pub const fn new<const N: usize>(members: [(Group, u32); N]) -> Self {
+        assert!(1 <= N && N <= MEMBERS, "a squad has 1 to 8 groups");
+        let mut all = [None; MEMBERS];
+        let mut i = 0;
+        while i < N {
+            assert!(1 <= members[i].1 && members[i].1 <= 999, "a squad has 1 to 999 of a group");
+            all[i] = Some(members[i]);
+            i += 1;
+        }
+        Self(all)
+    }
+
+    const fn total(self) -> u32 {
+        let (mut total, mut i) = (0, 0);
+        while i < MEMBERS {
+            if let Some((_, count)) = self.0[i] {
+                total += count;
+            }
+            i += 1;
+        }
+        total
+    }
+}
+
+/// An [`EnemySquad`] that was added. HellForge has no number for it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub struct EnemySquadId;
+
+/// An [`EnemySwap`] that was added. HellForge has no number for it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub struct EnemySwapId;
+
+content! {
+    /// A squad of enemies that the game sends, as HellForge gets it.
+    ///
+    /// A type with an [`EnemySquadDef`] has it, and so does [`EnemySquadBuilder`]. Implement it yourself for a type whose
+    /// values are only known in the init function. A type has one of the two traits, not both.
+    trait EnemySquad;
+    /// A squad of enemies that the game sends, with settings that are known when the mod is built.
+    ///
+    /// The game draws one of the squads of a [`KIND`](Self::KIND) that fit the mission. This is what sends the enemies of a
+    /// [`Group`] of the mod's own:
+    ///
+    /// ```
+    /// use hellforge::content::*;
+    /// use hellforge::register;
+    ///
+    /// const BRUTES: Group = Group::own("brutes"); // and an `EnemyDef` has it as its `GROUP`
+    ///
+    /// struct Patrol;
+    /// #[register]
+    /// impl EnemySquadDef for Patrol {
+    ///     const FACTIONS: Factions = Factions::TERMINIDS;
+    ///     const KIND: SquadKind = SquadKind::Patrol;
+    ///     const MEMBERS: Members = Members::new([(BRUTES, 2), (Group::SCAVENGER, 5)]);
+    /// }
+    /// # fn main() {}
+    /// ```
+    ///
+    /// More than 32 enemies do not build, but in an outpost:
+    ///
+    /// ```compile_fail,E0080
+    /// # use hellforge::{Init, Mod, content::*};
+    /// # struct Horde;
+    /// impl EnemySquadDef for Horde {
+    ///     const FACTIONS: Factions = Factions::TERMINIDS;
+    ///     const KIND: SquadKind = SquadKind::Patrol;
+    ///     const MEMBERS: Members = Members::new([(Group::SCAVENGER, 33)]);
+    /// }
+    /// # fn example(hf: &Mod<Init>) { let _ = hf.add(&Horde); }
+    /// # fn main() { example as fn(&Mod<Init>); }
+    /// ```
+    ///
+    /// A mission leaves the squad out when one of its groups has no enemy for the level. The host's game decides what spawns.
+    ///
+    /// Needs mod SDK 17.
+    def EnemySquadDef;
+    /// An [`EnemySquad`] whose settings are worked out in the init function:
+    /// `EnemySquadBuilder::new(name, factions, kind, members)`.
+    builder EnemySquadBuilder(factions: Factions, kind: SquadKind, members: Members);
+    name {
+        /// Its name in HellForge's logs, after the mod's id. Without one it is the name of the type.
+        NAME name
+    }
+    required {
+        /// The factions that send it. HellForge leaves out a faction that has no enemy in one of the groups.
+        FACTIONS factions: Factions;
+        /// Where the game uses it.
+        KIND kind: SquadKind;
+        /// Who is in it: at most 32 in all, or any number for an [outpost](SquadKind::Outpost).
+        MEMBERS members: Members;
+    }
+    text {}
+    uses {}
+    lists {
+        /// The game sends it only while one of these is on: at most 8.
+        WITH_TAGS with_tags: DirectorTag;
+    }
+    settings {
+        /// The difficulty levels where the game sends it. Without these it is all of them.
+        LEVELS levels: Levels;
+        /// The numbers of players for which the game sends it. Without these it is all of them.
+        PLAYERS players: Players;
+        /// How often it is drawn, against the other squads of its kind. Without this it is 1, and the game's have 0.01 to 3.
+        /// Above 0, at most 1000.
+        WEIGHT weight: f32;
+        /// What it costs, as a multiple of what its enemies cost. Without this it is 1. Above 0, at most 100.
+        COST cost: f32;
+    }
+    fields {}
+    check(T) {
+        check_name_of(T::NAME, UNIT_NAME);
+        check_squad(T::KIND, T::MEMBERS, T::WEIGHT, T::COST);
+        check_count(T::WITH_TAGS, 8, "a squad has at most 8 tags");
+    }
+}
+
+const fn check_squad(
+    kind: SquadKind,
+    members: Members,
+    weight: Option<f32>,
+    cost: Option<f32>,
+) -> Result<(), &'static str> {
+    if members.total() > 32 && !matches!(kind, SquadKind::Outpost) {
+        return Err("a squad has at most 32 enemies, unless it is an outpost's");
+    }
+    if !above_zero(weight, 1000.0) {
+        return Err("a squad's weight is above 0 and at most 1000");
+    }
+    if !above_zero(cost, 100.0) {
+        return Err("a squad's cost is above 0 and at most 100");
+    }
+    Ok(())
+}
+
+pub(super) fn enemy_squad(hf: &Mod<Init>, squad: &(impl EnemySquad + ?Sized)) -> Result<EnemySquadId, Error> {
+    let name = name_or(squad.name(), squad.type_name());
+    let c_name = c_name(hf, name, UNIT_NAME)?;
+    let Members(members) = squad.members();
+    valid(name, check_squad(squad.kind(), squad.members(), squad.weight(), squad.cost()))?;
+    valid(name, check_count(squad.with_tags(), 8, "a squad has at most 8 tags"))?;
+    let groups = members.iter().flatten().map(|(group, _)| group.to_raw(hf)).collect::<Result<Vec<_>, _>>()?;
+
+    let add_enemy_squad = hf.require("add_enemy_squad", 17, api_fn!(hf, add_enemy_squad))?;
+    let with_tags = tags(squad.with_tags());
+    let definition = sys::HfEnemySquad {
+        size: size_of::<sys::HfEnemySquad>() as u32,
+        factions: squad.factions().0,
+        name: c_name.as_ptr(),
+        kind: squad.kind() as u32,
+        lowest_level: squad.levels().map_or(0, |levels| levels.lowest),
+        highest_level: squad.levels().map_or(0, |levels| levels.highest),
+        lowest_players: squad.players().map_or(0, |players| players.fewest),
+        highest_players: squad.players().map_or(0, |players| players.most),
+        weight: squad.weight().unwrap_or(1.0),
+        cost: squad.cost().unwrap_or(1.0),
+        members: std::array::from_fn(|index| sys::HfEnemySquad__bindgen_ty_1 {
+            group: groups.get(index).map_or(ptr::null(), |group| group.as_ptr()),
+            count: members[index].map_or(0, |(_, count)| count),
+        }),
+        with_tags: pointers(&with_tags),
+    };
+    // SAFETY: the loader's function, with this mod, in init. The struct and the text it points to last for the call, which
+    // copies what it keeps.
+    let refused = unsafe { add_enemy_squad(hf.raw().as_ptr(), &definition) } != 0;
+    if refused { Err(Error::refused(hf, "add_enemy_squad")) } else { Ok(EnemySquadId) }
+}
+
+content! {
+    /// A rule that one enemy spawns in place of another, as HellForge gets it.
+    ///
+    /// A type with an [`EnemySwapDef`] has it, and so does [`EnemySwapBuilder`]. Implement it yourself for a type whose
+    /// values are only known in the init function. A type has one of the two traits, not both.
+    trait EnemySwap;
+    /// A rule that one enemy spawns in place of another, with settings that are known when the mod is built.
+    ///
+    /// The game has such rules for its planets' modifiers. This one is for planets with predators:
+    ///
+    /// ```
+    /// use hellforge::content::*;
+    /// use hellforge::id::ResourceId;
+    /// use hellforge::register;
+    /// use hellforge::vanilla::entity;
+    ///
+    /// struct Chargers;
+    /// #[register]
+    /// impl EnemySwapDef for Chargers {
+    ///     const UNIT: Use<ResourceId> = vanilla(entity::BILE_WARRIOR);
+    ///     const REPLACEMENT: Use<ResourceId> = vanilla(entity::CHARGER);
+    ///     const TAG: Option<DirectorTag> = Some(DirectorTag::BUG_PREDATORS);
+    /// }
+    /// # fn main() {}
+    /// ```
+    ///
+    /// Another rule can swap the replacement too, up to 3 in a row. HellForge leaves out a rule that makes more, or a loop,
+    /// and says so in the mod's log. The host's game decides what spawns.
+    ///
+    /// Needs mod SDK 17.
+    def EnemySwapDef;
+    /// An [`EnemySwap`] whose settings are worked out in the init function:
+    /// `EnemySwapBuilder::new(name, unit, replacement)`.
+    builder EnemySwapBuilder(unit: Use<ResourceId>, replacement: Use<ResourceId>);
+    name {
+        /// Its name in HellForge's logs, after the mod's id. Without one it is the name of the type.
+        NAME name
+    }
+    required {
+        /// The enemy that does not spawn: the entity of one of the game's, or of an [`EnemyDef`].
+        UNIT unit: Use<ResourceId>;
+        /// The entity that spawns instead.
+        REPLACEMENT replacement: Use<ResourceId>;
+    }
+    text {}
+    uses {}
+    settings {
+        /// The factions where it applies. Without these it is every one that has the enemy.
+        FACTIONS factions: Factions;
+        /// It applies only while this is on. Without it, it always does.
+        TAG tag: DirectorTag;
+        /// The difficulty levels where it applies. Without these it is all of them.
+        LEVELS levels: Levels;
+        /// Of the rules for the same enemy, the one with the highest applies. Without this it is 0. The game's have 0 to 9,
+        /// and 1000 is the most.
+        PRIORITY priority: u32;
+        /// How much the replacement counts toward the most enemies that can be alive, where it is no enemy on its own.
+        /// Without this it is as much as the other. Above 0, at most 1000.
+        BUDGET budget: f32;
+        /// What the replacement costs a squad, as a multiple of what the other does. Without this it is 1, and the game's
+        /// rules have 0.5 to 1.2. Above 0, at most 100.
+        COST cost: f32;
+    }
+    fields {}
+    check(T) {
+        check_name_of(T::NAME, UNIT_NAME);
+        check_swap(T::PRIORITY, T::BUDGET, T::COST);
+    }
+}
+
+/// HellForge ignores a cost that it does not take.
+const fn check_swap(priority: Option<u32>, budget: Option<f32>, cost: Option<f32>) -> Result<(), &'static str> {
+    if matches!(priority, Some(1001..)) {
+        return Err("a swap's priority is at most 1000");
+    }
+    if !above_zero(budget, 1000.0) {
+        return Err("a swap's budget is above 0 and at most 1000");
+    }
+    if !above_zero(cost, 100.0) {
+        return Err("a swap's cost is above 0 and at most 100");
+    }
+    Ok(())
+}
+
+pub(super) fn enemy_swap(hf: &Mod<Init>, swap: &(impl EnemySwap + ?Sized)) -> Result<EnemySwapId, Error> {
+    let name = name_or(swap.name(), swap.type_name());
+    let c_name = c_name(hf, name, UNIT_NAME)?;
+    valid(name, check_swap(swap.priority(), swap.budget(), swap.cost()))?;
+
+    let add_enemy_swap = hf.require("add_enemy_swap", 17, api_fn!(hf, add_enemy_swap))?;
+    let (unit, replacement) = (swap.unit().id(hf)?, swap.replacement().id(hf)?);
+    let differ = if unit == replacement { Err("a swap needs two different entities") } else { Ok(()) };
+    valid(name, differ)?;
+    let tag = swap.tag().map(|DirectorTag(tag)| c_text(tag));
+    let definition = sys::HfEnemySwap {
+        size: size_of::<sys::HfEnemySwap>() as u32,
+        factions: swap.factions().map_or(0, |Factions(factions)| factions),
+        name: c_name.as_ptr(),
+        unit: unit.get(),
+        replacement: replacement.get(),
+        tag: tag.as_ref().map_or(ptr::null(), |tag| tag.as_ptr()),
+        lowest_level: swap.levels().map_or(0, |levels| levels.lowest),
+        // Unlike for enemies and squads, 10 does not cover level 11 here. The game's own rules end at 100.
+        highest_level: swap.levels().map_or(0, |levels| if levels.highest == 10 { 100 } else { levels.highest }),
+        priority: swap.priority().unwrap_or(0),
+        budget: swap.budget().unwrap_or(0.0),
+        cost: swap.cost().unwrap_or(1.0),
+    };
+    // SAFETY: the loader's function, with this mod, in init. The struct and the text it points to last for the call, which
+    // copies what it keeps.
+    let refused = unsafe { add_enemy_swap(hf.raw().as_ptr(), &definition) } != 0;
+    if refused { Err(Error::refused(hf, "add_enemy_swap")) } else { Ok(EnemySwapId) }
+}

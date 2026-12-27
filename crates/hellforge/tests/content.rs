@@ -153,6 +153,47 @@ unsafe extern "C" fn add_enemy(_: *mut HfMod, definition: *const sys::HfEnemy) -
     );
     c_int::from(add("add_enemy", what) == 0)
 }
+unsafe extern "C" fn add_enemy_squad(_: *mut HfMod, definition: *const sys::HfEnemySquad) -> c_int {
+    // SAFETY: the crate passes one.
+    let it = unsafe { &*definition };
+    assert_eq!(it.size as usize, size_of::<sys::HfEnemySquad>());
+    let members = it.members.iter().filter(|member| !member.group.is_null());
+    let members: Vec<_> = members.map(|member| format!("{} {}", member.count, text(member.group))).collect();
+    let what = format!(
+        "{} factions {} kind {} levels {}-{} players {}-{} x{} cost {} of {} with {}",
+        text(it.name),
+        it.factions,
+        it.kind,
+        it.lowest_level,
+        it.highest_level,
+        it.lowest_players,
+        it.highest_players,
+        it.weight,
+        it.cost,
+        members.join(","),
+        texts(&it.with_tags)
+    );
+    c_int::from(add("add_enemy_squad", what) == 0)
+}
+unsafe extern "C" fn add_enemy_swap(_: *mut HfMod, definition: *const sys::HfEnemySwap) -> c_int {
+    // SAFETY: the crate passes one.
+    let it = unsafe { &*definition };
+    assert_eq!(it.size as usize, size_of::<sys::HfEnemySwap>());
+    let what = format!(
+        "{} is {:x} for {:x} factions {} tag {} levels {}-{} priority {} budget {} cost {}",
+        text(it.name),
+        it.replacement,
+        it.unit,
+        it.factions,
+        text(it.tag),
+        it.lowest_level,
+        it.highest_level,
+        it.priority,
+        it.budget,
+        it.cost
+    );
+    c_int::from(add("add_enemy_swap", what) == 0)
+}
 unsafe extern "C" fn add_behaviour(_: *mut HfMod, definition: *const sys::HfBehaviour) -> u32 {
     // SAFETY: the crate passes one.
     let it = unsafe { &*definition };
@@ -239,6 +280,8 @@ fn load_with(version: u32, init: impl FnOnce(&Mod<Init>) -> Result) -> c_int {
         (*table).add_ability = Some(add_ability);
         (*table).add_entity = Some(add_entity);
         (*table).add_enemy = Some(add_enemy);
+        (*table).add_enemy_squad = Some(add_enemy_squad);
+        (*table).add_enemy_swap = Some(add_enemy_swap);
         (*table).add_behaviour = Some(add_behaviour);
         (*table).set_tag = Some(set_tag);
         (*table).mount = Some(mount);
@@ -1482,4 +1525,107 @@ fn an_enemy_that_is_refused_or_not_known_yet_is_an_error() {
     assert_eq!(CALLS.take(), [""; 0]);
     REFUSED.set("add_enemy");
     in_init(|hf| assert!(matches!(hf.add(&enemy()), Err(Error::Refused { call: "add_enemy", .. }))));
+}
+
+#[test]
+fn a_squad_has_groups_of_the_game_and_of_the_mod() {
+    struct Patrol;
+    impl EnemySquadDef for Patrol {
+        const FACTIONS: Factions = Factions::TERMINIDS;
+        const KIND: SquadKind = SquadKind::Patrol;
+        const MEMBERS: Members = Members::new([(Group::own("brutes"), 2), (Group::SCAVENGER, 30)]);
+    }
+    let calls = in_init(|hf| {
+        let id = hf.add(&Patrol).unwrap();
+        assert_eq!(hf.id_of(&Patrol), Some(id));
+        let members = Members::new([(Group::TROOPER, 999); 8]);
+        let all = EnemySquadBuilder::new("all", Factions::AUTOMATONS, SquadKind::Outpost, members)
+            .levels(Levels::new(1..=3))
+            .players(Players::new(2..=4))
+            .weight(0.5)
+            .cost(2.0)
+            .with_tags([DirectorTag::BOT_AIR; 8]);
+        hf.add(&all).unwrap();
+        let refuse = |builder: EnemySquadBuilder, why: &str| {
+            let error = hf.add(&builder).unwrap_err();
+            assert!(matches!(error, Error::Invalid { reason, .. } if reason.contains(why)), "{error}");
+        };
+        let new = |count| {
+            let members = Members::new([(Group::HUNTER, count), (Group::STALKER, 1)]);
+            EnemySquadBuilder::new("it", Factions::TERMINIDS, SquadKind::Encounter, members)
+        };
+        refuse(new(32), "at most 32");
+        refuse(new(1).weight(0.0), "weight");
+        refuse(new(1).cost(101.0), "cost");
+        refuse(new(1).with_tags([DirectorTag::SEAF; 9]), "at most 8");
+    });
+    assert_eq!(
+        calls,
+        [
+            "add_enemy_squad: Patrol factions 1 kind 1 levels 0-0 players 0-0 x1 cost 1 of 2 test:brutes,30 Scavenger with "
+                .to_owned(),
+            format!(
+                "add_enemy_squad: all factions 2 kind 3 levels 1-3 players 2-4 x0.5 cost 2 of {} with {}",
+                ["999 Conscript"; 8].join(","),
+                ["BotAir"; 8].join(",")
+            ),
+        ]
+    );
+}
+
+#[test]
+fn an_enemy_spawns_in_place_of_another() {
+    struct Brute;
+    impl EntityDef for Brute {
+        type Kind = kind::Any;
+        const BASE: ResourceId = entity::BILE_WARRIOR;
+    }
+    struct Always;
+    impl EnemySwapDef for Always {
+        const UNIT: Use<ResourceId> = vanilla(ResourceId::new(0xa));
+        const REPLACEMENT: Use<ResourceId> = own(&Brute);
+    }
+    let calls = in_init(|hf| {
+        hf.add(&Always).unwrap();
+        let new =
+            |name: &'static str| EnemySwapBuilder::new(name, ResourceId::new(1).into(), ResourceId::new(2).into());
+        let all = new("all").factions(Factions::ILLUMINATE).tag(DirectorTag::SEAF).priority(9).budget(4.0).cost(0.5);
+        hf.add(&all.levels(Levels::new(5..=9))).unwrap();
+        hf.add(&new("highest").levels(Levels::new(5..=10))).unwrap();
+        let refuse = |builder: EnemySwapBuilder, why: &str| {
+            let error = hf.add(&builder).unwrap_err();
+            assert!(matches!(error, Error::Invalid { reason, .. } if reason.contains(why)), "{error}");
+        };
+        refuse(EnemySwapBuilder::new("it", ResourceId::new(1).into(), ResourceId::new(1).into()), "two different");
+        refuse(new("it").priority(1001), "priority");
+        refuse(new("it").budget(0.0), "budget");
+        refuse(new("it").cost(f32::NAN), "cost");
+    });
+    assert_eq!(
+        calls[1..],
+        [
+            "add_enemy_swap: Always is 3e9 for a factions 0 tag - levels 0-0 priority 0 budget 0 cost 1",
+            "add_enemy_swap: all is 2 for 1 factions 4 tag GM_SEAF levels 5-9 priority 9 budget 4 cost 0.5",
+            // Level 10 is also for level 11.
+            "add_enemy_swap: highest is 2 for 1 factions 0 tag - levels 5-100 priority 0 budget 0 cost 1",
+        ]
+    );
+}
+
+#[test]
+fn squads_and_swaps_that_are_refused_are_errors() {
+    let squad = || {
+        let members = Members::new([(Group::HUNTER, 1)]);
+        EnemySquadBuilder::new("it", Factions::TERMINIDS, SquadKind::Patrol, members)
+    };
+    let swap = || EnemySwapBuilder::new("it", ResourceId::new(1).into(), ResourceId::new(2).into());
+    load_with(16, |hf| {
+        assert!(matches!(hf.add(&squad()), Err(Error::Unsupported { call: "add_enemy_squad", needs: 17, has: 16 })));
+        assert!(matches!(hf.add(&swap()), Err(Error::Unsupported { call: "add_enemy_swap", needs: 17, has: 16 })));
+        Err("done".into())
+    });
+    REFUSED.set("add_enemy_squad");
+    in_init(|hf| assert!(matches!(hf.add(&squad()), Err(Error::Refused { call: "add_enemy_squad", .. }))));
+    REFUSED.set("add_enemy_swap");
+    in_init(|hf| assert!(matches!(hf.add(&swap()), Err(Error::Refused { call: "add_enemy_swap", .. }))));
 }
