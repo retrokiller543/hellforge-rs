@@ -1,9 +1,0 @@
-{
-  "format": 1,
-  "id": "retrokiller543.heavy-sentry",
-  "name": "A/MG-101 Heavy Sentry (Rust)",
-  "version": "0.1.0",
-  "description": "A new stratagem: a machine gun sentry that fires the rounds of the MG-206 Heavy Machine Gun.",
-  "gameplay": true,
-  "code": { "dll": "heavy_sentry.dll", "sdk": 7, "prebuilt": true }
-}

@@ -1,10 +1,16 @@
 [package]
 name = "event-log"
-description = "A HellForge mod in Rust that writes the game's events to its log"
+description = "Writes the game's events to its log: loading, missions, players and kills."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+
+[package.metadata.hellforge]
+id = "retrokiller543.event-log"
+name = "Event Log (Rust)"
+gameplay = false
+sdk = 16
 
 [lib]
 crate-type = ["cdylib"]

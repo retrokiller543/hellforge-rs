@@ -1,10 +1,16 @@
 [package]
 name = "hello-world"
-description = "The smallest HellForge mod in Rust: it writes to its log when it loads"
+description = "The smallest HellForge mod in Rust: it writes to its log when it loads."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+
+[package.metadata.hellforge]
+id = "retrokiller543.hello-world"
+name = "Hello World (Rust)"
+gameplay = false
+sdk = 1
 
 [lib]
 crate-type = ["cdylib"]

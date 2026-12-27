@@ -16,7 +16,7 @@ mod shredder_silo;
 use hellforge::{Init, Mod, Result, define};
 
 mod data {
-    hellforge::resources!(); // the names in hellforge-data.json
+    hellforge::resources!(); // an icon for each picture in images
 }
 use data::icons;
 

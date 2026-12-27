@@ -1,9 +1,0 @@
-{
-  "format": 1,
-  "id": "retrokiller543.hello-world",
-  "name": "Hello World (Rust)",
-  "version": "0.1.0",
-  "description": "The smallest HellForge mod in Rust: it writes to its log when it loads.",
-  "gameplay": false,
-  "code": { "dll": "hello_world.dll", "sdk": 1, "prebuilt": true }
-}

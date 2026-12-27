@@ -1,0 +1,20 @@
+[package]
+name = "cargo-hellforge"
+description = "Makes, builds, installs and packs HellForge mods in Rust: `cargo hellforge`"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive", "env"] }
+hellforge-manifest.workspace = true
+serde = { workspace = true, features = ["derive", "std"] }
+serde_json = "1"
+toml_edit = "0.25"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+
+[lints]
+workspace = true

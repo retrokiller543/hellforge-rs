@@ -1,10 +1,16 @@
 [package]
 name = "after-action"
-description = "Counts kills on the screen, and shows them in a menu after the mission"
+description = "Counts your kills on the screen, and shows them in a menu after the mission."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+
+[package.metadata.hellforge]
+id = "retrokiller543.after-action"
+name = "After Action (Rust)"
+gameplay = false
+sdk = 19
 
 [lib]
 crate-type = ["cdylib"]

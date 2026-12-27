@@ -1,10 +1,15 @@
 [package]
 name = "heavy-sentry"
-description = "A new stratagem: a machine gun sentry that fires the rounds of the heavy machine gun"
+description = "A new stratagem: a machine gun sentry that fires the rounds of the MG-206 Heavy Machine Gun."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+
+[package.metadata.hellforge]
+id = "retrokiller543.heavy-sentry"
+name = "A/MG-101 Heavy Sentry (Rust)"
+sdk = 7
 
 [lib]
 crate-type = ["cdylib"]

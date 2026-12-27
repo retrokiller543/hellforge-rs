@@ -1,9 +1,0 @@
-{
-  "format": 1,
-  "id": "retrokiller543.tiger-stripe",
-  "name": "Tiger Stripe (Rust)",
-  "version": "0.1.0",
-  "description": "Adds an orange camouflage for weapons, and one for the Pelican.",
-  "gameplay": true,
-  "code": { "dll": "tiger_stripe.dll", "sdk": 18, "prebuilt": true }
-}

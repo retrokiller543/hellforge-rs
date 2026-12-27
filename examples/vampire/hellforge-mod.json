@@ -1,9 +1,0 @@
-{
-  "format": 1,
-  "id": "retrokiller543.vampire",
-  "name": "Vampire (Rust)",
-  "version": "0.1.0",
-  "description": "Every kill heals the Helldiver, and its helmet has Peak Physique when playing alone.",
-  "gameplay": true,
-  "code": { "dll": "vampire.dll", "sdk": 11, "prebuilt": true }
-}

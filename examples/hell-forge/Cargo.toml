@@ -1,10 +1,15 @@
 [package]
 name = "hell-forge"
-description = "Adds a difficulty level after Super Helldive"
+description = "Difficulty 11, after Super Helldive: twice the map, far more enemies and objectives, and two missions in one that last 72 minutes."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+
+[package.metadata.hellforge]
+id = "retrokiller543.hell-forge"
+name = "Hell Forge (Rust)"
+sdk = 6
 
 [lib]
 crate-type = ["cdylib"]

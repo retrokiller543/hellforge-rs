@@ -12,12 +12,13 @@ cd "$(dirname "$0")/.."
 example=${1:-hello-world}
 . scripts/loader.sh
 
-cargo xtask dist "$example"
+cargo hellforge build --package "$example"
+built=${CARGO_TARGET_DIR:-target}/hellforge/$example
 cargo build --quiet --target "$target" --package loader-test
 session=$(mktemp -d "$work/session-XXXXXX")
-id=$(sed -n 's/.*"id": *"\([^"]*\)".*/\1/p' "dist/$example/hellforge-mod.json")
+id=$(sed -n 's/.*"id": *"\([^"]*\)".*/\1/p' "$built/hellforge-mod.json")
 status=0
-load "dist/$example" "$session" || status=$?
+load "$built" "$session" || status=$?
 for log in "$session"/*.log; do
     printf -- '--- %s\n' "${log##*/}"
     cat "$log"

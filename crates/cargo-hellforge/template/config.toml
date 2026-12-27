@@ -1,0 +1,10 @@
+# A mod is one DLL that players drop in a folder, so it must not need the Visual C++ runtime installed.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+# Since Rust 1.101 this target uses native thread-locals. GNU ld before Binutils 2.44, as in Ubuntu 24.04, writes bad
+# relocations for them, and the DLL crashes when it isn't loaded at its preferred address. So link with LLD. Ubuntu's
+# MinGW GCC ignores -fuse-ld, hence Clang.
+[target.x86_64-pc-windows-gnu]
+linker = "clang"
+rustflags = ["-C", "link-arg=--target=x86_64-w64-mingw32", "-C", "link-arg=-fuse-ld=lld"]

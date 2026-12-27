@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use hellforge_manifest::{DATA_FILE, Metadata};
 use proc_macro2::{Span, TokenStream};
 use quote::{format_ident, quote};
 use serde_json::Value;
@@ -9,21 +10,58 @@ use syn::{Ident, LitStr};
 
 use crate::file::File;
 
-const FILE: &str = "hellforge-data.json";
-
 pub fn expand(arguments: TokenStream) -> syn::Result<TokenStream> {
-    let argument: Option<LitStr> = if arguments.is_empty() { None } else { Some(syn::parse2(arguments)?) };
-    let file = match argument {
-        Some(literal) => File::read_literal(&literal)?,
-        None => File::read(FILE.to_owned(), Span::call_site())?,
-    };
-    let constants = constants(&file.text).map_err(|error| file.error(&error))?;
+    if arguments.is_empty() {
+        return own();
+    }
+    let file = File::read_literal(&syn::parse2::<LitStr>(arguments)?)?;
+    let constants = parse(&file.text).and_then(|json| constants(&json)).map_err(|error| file.error(&error))?;
     let text = file.include();
     Ok(quote! {
         #constants
         // Builds the crate again when the file changes.
         const _: &::core::primitive::str = #text;
     })
+}
+
+/// The names in the mod's own data: what its data file has, and the icons that its `Cargo.toml` asks for.
+fn own() -> syn::Result<TokenStream> {
+    let package = File::read("Cargo.toml".to_owned(), Span::call_site())?;
+    let metadata = metadata(&package.text).map_err(|error| package.error(&error))?;
+    let has_icons = metadata.as_ref().is_some_and(|metadata| metadata.icons.is_some());
+    let file = if has_icons && !package.beside(DATA_FILE).exists() {
+        None
+    } else {
+        Some(File::read(DATA_FILE.to_owned(), Span::call_site())?)
+    };
+    let mut pictures = Vec::new();
+    let mut data = match &file {
+        Some(file) => Some(parse(&file.text).map_err(|error| file.error(&error))?),
+        None => None,
+    };
+    if let Some(metadata) = metadata {
+        let root = package.beside("");
+        data = metadata.data(&root, data).map_err(|error| package.error(&error))?;
+        for picture in metadata.pictures(&root).map_err(|error| package.error(&error))? {
+            pictures.push(root.join(picture).display().to_string());
+        }
+    }
+    let data = data.expect("the file or the icons are there");
+    let constants = constants(&data).map_err(|error| file.as_ref().unwrap_or(&package).error(&error))?;
+    let texts = file.iter().chain([&package]).map(File::include);
+    Ok(quote! {
+        #constants
+        // Builds the crate again when a file changes, or a picture is gone.
+        #(const _: &::core::primitive::str = #texts;)*
+        #(const _: &[::core::primitive::u8] = ::core::include_bytes!(#pictures);)*
+    })
+}
+
+/// What `[package.metadata.hellforge]` says, if there is one.
+fn metadata(cargo_toml: &str) -> Result<Option<Metadata>, String> {
+    let mut package: Value = toml::from_str(cargo_toml).map_err(|error| error.to_string())?;
+    let table = package.pointer_mut("/package/metadata/hellforge").map(Value::take);
+    table.map(Metadata::read).transpose().map_err(|error| format!("[package.metadata.hellforge]: {error}"))
 }
 
 /// A folder of names: the constants in it, by their names, and its own folders.
@@ -39,7 +77,11 @@ struct Constant {
     kind: &'static str,
 }
 
-fn constants(json: &str) -> Result<TokenStream, String> {
+fn parse(json: &str) -> Result<Value, String> {
+    serde_json::from_str(json.strip_prefix('\u{FEFF}').unwrap_or(json)).map_err(|error| error.to_string())
+}
+
+fn constants(json: &Value) -> Result<TokenStream, String> {
     let names = names(json)?;
     let own = own_folders(&names);
     let mut root = Folder::default();
@@ -101,11 +143,9 @@ fn own_folders(names: &BTreeMap<String, BTreeSet<&'static str>>) -> usize {
 }
 
 /// What the file names, with the kinds of each name.
-fn names(json: &str) -> Result<BTreeMap<String, BTreeSet<&'static str>>, String> {
-    let json = json.strip_prefix('\u{FEFF}').unwrap_or(json);
-    let file: Value = serde_json::from_str(json).map_err(|error| error.to_string())?;
+fn names(file: &Value) -> Result<BTreeMap<String, BTreeSet<&'static str>>, String> {
     let mut names = BTreeMap::<_, BTreeSet<_>>::new();
-    for (p, patch) in list(&file, "patches", "")?.iter().enumerate() {
+    for (p, patch) in list(file, "patches", "")?.iter().enumerate() {
         let patch_at = format!("patches[{p}]: ");
         for (r, resource) in list(patch, "resources", &patch_at)?.iter().enumerate() {
             let at = format!("patches[{p}].resources[{r}]");
@@ -210,7 +250,7 @@ mod tests {
             }
         }
         let mut all = Vec::new();
-        collect(syn::parse2::<syn::File>(constants(&file(resources))?).unwrap().items, "", &mut all);
+        collect(syn::parse2::<syn::File>(constants(&parse(&file(resources))?)?).unwrap().items, "", &mut all);
         Ok(all)
     }
 
@@ -290,6 +330,15 @@ mod tests {
     }
 
     #[test]
+    fn a_package_can_have_no_table() {
+        assert_eq!(metadata("[package]\nname = \"a\"").unwrap(), None);
+        let package = "[package.metadata.hellforge]\nid = \"me.my-mod\"\nicons = \"images\"";
+        assert_eq!(metadata(package).unwrap().unwrap().icons.unwrap(), "images");
+        let error = metadata("[package.metadata.hellforge]\nid = \"mine\"").unwrap_err();
+        assert!(error.starts_with("[package.metadata.hellforge]: id must be like"), "{error}");
+    }
+
+    #[test]
     fn mistakes_in_the_file_say_where_they_are() {
         assert_eq!(read(r#"{ "icon": "a.png" }"#).unwrap_err(), "patches[0].resources[0]: no name");
         assert_eq!(
@@ -300,7 +349,7 @@ mod tests {
             read(r#"{ "icon": "a", "name": "me/mod/a.b" }, { "icon": "a", "name": "me/mod/a-b" }"#).unwrap_err(),
             r#""me/mod/a-b" and "me/mod/a.b" would both be the constant A_B"#
         );
-        assert_eq!(constants("{}").unwrap_err(), "no list of patches");
-        assert!(constants("{").unwrap_err().contains("line 1"));
+        assert_eq!(constants(&parse("{}").unwrap()).unwrap_err(), "no list of patches");
+        assert!(parse("{").unwrap_err().contains("line 1"));
     }
 }

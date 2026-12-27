@@ -1,10 +1,15 @@
 [package]
 name = "killing-spree"
-description = "Makes the rounds of the Liberator stronger with every kill, and has them home in on enemies"
+description = "The AR-23 Liberator's rounds home in on enemies, and get stronger with every kill of the mission."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+
+[package.metadata.hellforge]
+id = "retrokiller543.killing-spree"
+name = "Killing Spree (Rust)"
+sdk = 11
 
 [lib]
 crate-type = ["cdylib"]
