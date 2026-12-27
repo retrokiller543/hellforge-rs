@@ -4,6 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::ffi::{CStr, c_char, c_int, c_void};
 use std::fmt::Display;
 use std::mem::MaybeUninit;
+use std::time::Duration;
 
 use hellforge::content::*;
 use hellforge::fields::{Health, Settings, WeaponMagazine, settings};
@@ -1107,7 +1108,7 @@ fn stratagems_and_entities_that_hellforge_would_change_are_errors() {
 
 struct Seconds;
 impl CountdownDef for Seconds {
-    const HOLD: f32 = 10.0;
+    const HOLD: Duration = Duration::from_secs(10);
     const START_SOUND: Option<SoundId> = Some(SoundId(1));
     const SECOND_SOUND: Option<SoundId> = Some(SoundId(2));
     const END_SOUND: Option<SoundId> = Some(SoundId(3));
@@ -1192,8 +1193,10 @@ fn a_stratagem_brings_its_silo_and_all_in_it() {
 #[test]
 fn builders_make_silos_and_abilities() {
     let calls = in_init(|hf| {
-        let countdown = hf.add(&CountdownBuilder::new(0.5).sound_package(Package::None)).unwrap();
-        let ability = hf.add(&AbilityBuilder::new(AbilityId(2088), 600.0).end_sound(SoundId(4))).unwrap();
+        let countdown =
+            hf.add(&CountdownBuilder::new(Duration::from_millis(500)).sound_package(Package::None)).unwrap();
+        let ability =
+            hf.add(&AbilityBuilder::new(AbilityId(2088), Duration::from_secs(600)).end_sound(SoundId(4))).unwrap();
         assert_eq!((countdown, ability), (CountdownId(1001), AbilityId(1002)));
         hf.add(&SiloRemoteBuilder::new("remote", SiloRemoteId(1)).countdown(countdown)).unwrap();
         hf.add(&SiloMissileBuilder::new("missile", SiloMissileId(2)).explosion(ExplosionId(5))).unwrap();
@@ -1217,12 +1220,11 @@ fn silos_and_abilities_that_hellforge_would_refuse_are_errors() {
                 error => panic!("{error}"),
             }
         }
-        for hold in [-1.0, 601.0, f32::NAN] {
-            assert!(reason(hf, &CountdownBuilder::new(hold)).contains("0 to 600"));
-            assert!(reason(hf, &AbilityBuilder::new(AbilityId(1), hold)).contains("0 to 600"));
-        }
+        let hold = Duration::from_millis(600_001);
+        assert!(reason(hf, &CountdownBuilder::new(hold)).contains("at most 600"));
+        assert!(reason(hf, &AbilityBuilder::new(AbilityId(1), hold)).contains("at most 600"));
         for base in [0, 2868] {
-            assert!(reason(hf, &AbilityBuilder::new(AbilityId(base), 1.0)).contains("1 to 2867"));
+            assert!(reason(hf, &AbilityBuilder::new(AbilityId(base), Duration::ZERO)).contains("1 to 2867"));
         }
         let blast = settings::Explosive { impact_explosion: Some(1), ..settings::Explosive::BASE };
         let missile = SiloMissileBuilder::new("it", SiloMissileId(1)).explosive(blast).impact(ExplosionId(2));

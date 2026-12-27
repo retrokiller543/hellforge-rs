@@ -3,6 +3,7 @@
 use std::ffi::{CStr, CString, c_char};
 use std::ptr;
 use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
 
 use hellforge_sys as sys;
 
@@ -346,8 +347,12 @@ pub(super) const fn check_burst(
     }
 }
 
-pub(super) const fn check_hold(hold: f32) -> Result<(), &'static str> {
-    if hold >= 0.0 && hold <= 600.0 { Ok(()) } else { Err("it holds for 0 to 600 seconds") }
+pub(super) const fn check_hold(hold: Duration) -> Result<(), &'static str> {
+    if hold.as_nanos() <= Duration::from_secs(600).as_nanos() {
+        Ok(())
+    } else {
+        Err("it holds for at most 600 seconds")
+    }
 }
 
 /// HellForge takes 0 for none.
@@ -1029,7 +1034,7 @@ pub(super) fn ability(hf: &Mod<Init>, ability: &(impl Ability + ?Sized)) -> Resu
 fn held(
     hf: &Mod<Init>,
     base: u32,
-    hold_seconds: f32,
+    hold: Duration,
     sounds: [Option<SoundId>; 3],
     package: Option<Package>,
     flags: u32,
@@ -1041,7 +1046,7 @@ fn held(
         7,
         HfAbility {
             base: base,
-            hold_seconds: hold_seconds,
+            hold_seconds: hold.as_secs_f32(),
             start_event: start,
             second_event: second,
             final_event: end,

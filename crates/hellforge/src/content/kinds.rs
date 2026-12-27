@@ -2,6 +2,7 @@
 
 use std::any::{TypeId, type_name};
 use std::borrow::Cow;
+use std::time::Duration;
 
 use super::add::{
     Fields, Fires, NAME, SetFields, check_ability, check_blast, check_burst, check_capacity, check_code,
@@ -1435,13 +1436,15 @@ kind_of! {
     /// The settings that a silo's targeting remote has besides those of every [`EntityDef`].
     ///
     /// ```
+    /// use std::time::Duration;
+    ///
     /// use hellforge::content::{CountdownDef, EntityDef, SiloRemoteDef, Use, kind, own};
     /// use hellforge::id::{CountdownId, SiloRemoteId};
     /// use hellforge::vanilla::silo;
     ///
     /// struct TenSeconds;
     /// impl CountdownDef for TenSeconds {
-    ///     const HOLD: f32 = 10.0;
+    ///     const HOLD: Duration = Duration::from_secs(10);
     /// }
     ///
     /// struct Remote;
@@ -1484,10 +1487,11 @@ content! {
     /// A [`SiloRemoteDef`] names it. One of more than 600 seconds does not build:
     ///
     /// ```compile_fail,E0080
+    /// # use std::time::Duration;
     /// # use hellforge::{Init, Mod, content::CountdownDef};
     /// struct TooLong;
     /// impl CountdownDef for TooLong {
-    ///     const HOLD: f32 = 601.0;
+    ///     const HOLD: Duration = Duration::from_secs(601);
     /// }
     /// # fn example(hf: &Mod<Init>) { let _ = hf.add(&TooLong); }
     /// # fn main() { example as fn(&Mod<Init>); }
@@ -1500,10 +1504,10 @@ content! {
     /// Needs mod SDK 7.
     def CountdownDef;
     /// A [`Countdown`] whose settings are worked out in the init function: `CountdownBuilder::new(hold)`.
-    builder CountdownBuilder(hold: f32);
+    builder CountdownBuilder(hold: Duration);
     required {
-        /// How many seconds it holds the launch: 0 to 600.
-        HOLD hold: f32;
+        /// How long it holds the launch: at most 600 seconds.
+        HOLD hold: Duration;
     }
     text {}
     uses {}
@@ -1538,6 +1542,8 @@ content! {
     /// [`MODE0_ABILITY`](crate::fields::AbilityWeapon::MODE0_ABILITY):
     ///
     /// ```
+    /// use std::time::Duration;
+    ///
     /// use hellforge::content::{AbilityDef, EntityDef, kind};
     /// use hellforge::fields::Explosive;
     /// use hellforge::id::{AbilityId, ResourceId};
@@ -1547,7 +1553,7 @@ content! {
     /// struct Held;
     /// impl AbilityDef for Held {
     ///     const BASE: AbilityId = ability::SILO_LAUNCH;
-    ///     const HOLD: f32 = 3.0;
+    ///     const HOLD: Duration = Duration::from_secs(3);
     /// }
     ///
     /// struct Missile;
@@ -1565,13 +1571,13 @@ content! {
     /// version, an entity that names one does nothing in its place. Needs mod SDK 7.
     def AbilityDef;
     /// An [`Ability`] whose settings are worked out in the init function: `AbilityBuilder::new(base, hold)`.
-    builder AbilityBuilder(base: AbilityId, hold: f32);
+    builder AbilityBuilder(base: AbilityId, hold: Duration);
     required {
         /// The game's ability that runs after the hold, such as
         /// [`SILO_LAUNCH`](crate::vanilla::ability::SILO_LAUNCH). It cannot be a mod's.
         BASE base: AbilityId;
-        /// How many seconds it waits: 0 to 600.
-        HOLD hold: f32;
+        /// How long it waits: at most 600 seconds.
+        HOLD hold: Duration;
     }
     text {}
     uses {}

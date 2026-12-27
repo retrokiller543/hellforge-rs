@@ -4,6 +4,8 @@
 //! Its numbers are those of the MS-N223 Shredder Silo in HellForge's own `stratagem-compendium` example (MIT No
 //! Attribution).
 
+use std::time::Duration;
+
 use hellforge::content::{
     CountdownDef,
     Direction::{self, *},
@@ -18,7 +20,7 @@ struct TenSeconds;
 
 /// It sounds like the countdown of the Launch ICBM objective.
 impl CountdownDef for TenSeconds {
-    const HOLD: f32 = 10.0;
+    const HOLD: Duration = Duration::from_secs(10);
     const START_SOUND: Option<SoundId> = Some(SoundId(0x88AD_D4DA));
     const SOUND_PACKAGE: Option<Package> = Some(Package::Id(0x20BD_EC2A_5106_5E1F));
 }
