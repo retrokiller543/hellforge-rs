@@ -44,6 +44,12 @@ ids! {
     PelicanId(u64), "{:016x}";
     /// The turret on a Pelican's chin: one of [`vanilla::pelican`](crate::vanilla::pelican), or a mod's.
     PelicanTurretId(u64), "{:016x}";
+    /// A silo with a missile and its targeting remote: one of [`vanilla::silo`](crate::vanilla::silo), or a mod's.
+    SiloId(u64), "{:016x}";
+    /// A silo's missile: one of [`vanilla::silo`](crate::vanilla::silo), or a mod's.
+    SiloMissileId(u64), "{:016x}";
+    /// A silo's targeting remote: one of [`vanilla::silo`](crate::vanilla::silo), or a mod's.
+    SiloRemoteId(u64), "{:016x}";
     /// A tag of an entity, such as [`HF_TAG_NO_KILL_CREDIT`](sys::HF_TAG_NO_KILL_CREDIT).
     TagId(u64), "{:016x}";
     /// A player, for as long as they are in the session.
@@ -64,6 +70,13 @@ ids! {
     ArcId(u32), "{}";
     /// A type of beam that a weapon fires: `sys::HF_WEAPON_BEAM_...`, or a mod's.
     BeamId(u32), "{}";
+    /// An ability, which is something that an entity does when its data sets it off: one of the game's, which are 1 to 2867,
+    /// or a mod's.
+    AbilityId(u32), "{}";
+    /// The countdown of a silo's targeting remote, which a mod adds.
+    CountdownId(u32), "{}";
+    /// A sound of the game's: the id of its Wwise event.
+    SoundId(u32), "{:08x}";
     /// A status effect, such as [`HF_STATUS_FIRE`](sys::HF_STATUS_FIRE).
     StatusId(u32), "{}";
     /// A booster: one of `sys::HF_BOOSTER_...`.
@@ -109,7 +122,7 @@ macro_rules! kinds_of_entity {
         }
     )*};
 }
-kinds_of_entity!(SentryId PelicanId PelicanTurretId);
+kinds_of_entity!(SentryId PelicanId PelicanTurretId SiloId SiloMissileId SiloRemoteId);
 
 impl PeerId {
     pub(crate) fn new(id: u64) -> Option<Self> {

@@ -1,0 +1,5 @@
+adding entity retrokiller543.shredder-silo:Missile (17be4b5d2380e9c7) as a copy of dddb2910ff2b24e9 with records of its own in every component
+adding ability 2868: a silo countdown, 10.0 s before the missile launches (sounds 88add4da, 00000000 each second, 00000000)
+adding entity retrokiller543.shredder-silo:Remote (85d3ec5186b959a2) as a copy of fc13460592ca79aa with records of its own in every component
+adding entity retrokiller543.shredder-silo:Shredder (77fcea4b88da835f) as a copy of de18775fa447a9bf with records of its own in every component
+adding stratagem retrokiller543.shredder-silo:shredder_silo as type 150 (stable id e955cd38, item 7aa465dd): a copy of type 89

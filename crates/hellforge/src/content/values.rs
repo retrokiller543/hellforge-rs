@@ -60,7 +60,7 @@ impl Uses {
     }
 }
 
-/// The game's own package of resources that a stratagem loads for the mission.
+/// A package of the game's own resources, such as the one that a stratagem loads for the mission.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Package {
     /// None at all.
@@ -195,6 +195,9 @@ impl BitOr for Traits {
 /// it.
 const HELLPOD: ResourceId = ResourceId(0x73F8_498B_FFDC_F415);
 
+/// The silo that the game's rack comes in, from HellForge's own mods as well.
+const SILO_HELLPOD: ResourceId = ResourceId(0xFBE7_5EC4_4E7C_9A50);
+
 /// What a stratagem calls in, and what delivers it. The base must be a stratagem that is delivered in the same way.
 #[derive(Debug, Clone, Copy)]
 pub struct Payload {
@@ -206,6 +209,11 @@ impl Payload {
     /// An entity that comes in a hellpod, such as a sentry.
     pub const fn hellpod(entity: Use<ResourceId>) -> Self {
         Self { entity: Some(entity), carrier: Some(vanilla(HELLPOD)) }
+    }
+
+    /// A silo's rack. The base is a silo's, such as [`MS11_SOLO_SILO`](crate::vanilla::stratagem::MS11_SOLO_SILO).
+    pub const fn silo(rack: Use<ResourceId>) -> Self {
+        Self { entity: Some(rack), carrier: Some(vanilla(SILO_HELLPOD)) }
     }
 
     /// A Pelican with nothing to deliver. The base is a Pelican's, such as

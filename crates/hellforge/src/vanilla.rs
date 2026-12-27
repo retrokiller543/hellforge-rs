@@ -2921,3 +2921,23 @@ pub mod pelican {
     #[doc = "[`HF_ENTITY_PELICAN_TURRET`](sys::HF_ENTITY_PELICAN_TURRET)"]
     pub const TURRET: PelicanTurretId = PelicanTurretId(sys::HF_ENTITY_PELICAN_TURRET);
 }
+
+/// The silo that a stratagem calls in, and what it holds.
+pub mod silo {
+    use crate::{id::{SiloId, SiloMissileId, SiloRemoteId}, sys};
+
+    /// The MS-11 Solo Silo: the rack that holds its missile and remote.
+    pub const SOLO_SILO: SiloId = SiloId(0xDE18_775F_A447_A9BF);
+    /// Its missile.
+    pub const MISSILE: SiloMissileId = SiloMissileId(0xDDDB_2910_FF2B_24E9);
+    /// Its targeting remote.
+    pub const REMOTE: SiloRemoteId = SiloRemoteId(sys::HF_ENTITY_SOLO_SILO_TARGETING_REMOTE);
+}
+
+/// Abilities.
+pub mod ability {
+    use crate::{id::AbilityId, sys};
+
+    /// The flight of the MS-11 Solo Silo's missile, once it is launched.
+    pub const SILO_LAUNCH: AbilityId = AbilityId(sys::HF_ABILITY_SILO_LAUNCH);
+}

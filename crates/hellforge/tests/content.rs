@@ -4,6 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::ffi::{CStr, c_char, c_int, c_void};
 use std::fmt::Display;
 use std::mem::MaybeUninit;
+use std::time::Duration;
 
 use hellforge::content::*;
 use hellforge::fields::{Health, Settings, WeaponMagazine, settings};
@@ -86,6 +87,15 @@ adds! {
     );
 }
 
+unsafe extern "C" fn add_ability(_: *mut HfMod, definition: *const sys::HfAbility) -> u32 {
+    // SAFETY: the crate passes one.
+    let it = unsafe { &*definition };
+    assert_eq!(it.size as usize, size_of::<sys::HfAbility>());
+    let sounds = [it.start_event, it.second_event, it.final_event];
+    let (base, hold, package, flags) = (it.base, it.hold_seconds, it.package, it.flags);
+    add("add_ability", format!("of {base} hold {hold} sounds {sounds:?} package {package:x} flags {flags}"))
+}
+
 unsafe extern "C" fn add_entity(_: *mut HfMod, definition: *const sys::HfEntity) -> u64 {
     // SAFETY: the crate passes one.
     let it = unsafe { &*definition };
@@ -137,7 +147,11 @@ unsafe extern "C" fn mount(_: *mut HfMod, entity: u64, slot: u32, carried: u64) 
 unsafe extern "C" fn set_field(_: *mut HfMod, id: u64, field: *const HfField, value: *const HfValue) -> c_int {
     // SAFETY: the crate passes both.
     let (field, value) = unsafe { (&*field, &*value) };
-    let line = format!("set {id} {} +{} = {}", text(field.component), field.offset, value.number);
+    let (component, offset) = (text(field.component), field.offset);
+    let line = match value.type_ {
+        sys::HF_TYPE_U64 => format!("set {id} {component} +{offset} = {}", value.u64_),
+        _ => format!("set {id} {component} +{offset} = {}", value.number),
+    };
     CALLS.with_borrow_mut(|calls| calls.push(line));
     0
 }
@@ -182,6 +196,7 @@ fn load_with(version: u32, init: impl FnOnce(&Mod<Init>) -> Result) -> c_int {
         (*table).add_beam = Some(add_beam);
         (*table).add_arc = Some(add_arc);
         (*table).add_weapon = Some(add_weapon);
+        (*table).add_ability = Some(add_ability);
         (*table).add_entity = Some(add_entity);
         (*table).add_behaviour = Some(add_behaviour);
         (*table).set_tag = Some(set_tag);
@@ -1089,6 +1104,152 @@ fn stratagems_and_entities_that_hellforge_would_change_are_errors() {
         assert_eq!(reason(hf.add(&HeadingBuilder::new("it", "")).unwrap_err()), "the title is empty");
     });
     assert_eq!(calls, [""; 0]);
+}
+
+struct Seconds;
+impl CountdownDef for Seconds {
+    const HOLD: Duration = Duration::from_secs(10);
+    const START_SOUND: Option<SoundId> = Some(SoundId(1));
+    const SECOND_SOUND: Option<SoundId> = Some(SoundId(2));
+    const END_SOUND: Option<SoundId> = Some(SoundId(3));
+    const SOUND_PACKAGE: Option<Package> = Some(Package::Id(0xc));
+}
+
+struct Blast;
+impl ExplosionDef for Blast {
+    const BASE: ExplosionId = ExplosionId(293);
+}
+
+struct Missile;
+impl EntityDef for Missile {
+    type Kind = kind::SiloMissile;
+    const BASE: SiloMissileId = SiloMissileId(0xa);
+}
+impl SiloMissileDef for Missile {
+    const EXPLOSION: Option<Use<ExplosionId>> = Some(own(&Blast));
+    const IMPACT: Option<Use<ExplosionId>> = Some(vanilla(ExplosionId(8)));
+    const EXPLOSIVE: Option<settings::Explosive> =
+        Some(settings::Explosive { arming_delay: Some(2.0), ..settings::Explosive::BASE });
+}
+
+struct Remote;
+impl EntityDef for Remote {
+    type Kind = kind::SiloRemote;
+    const BASE: SiloRemoteId = SiloRemoteId(0xb);
+}
+impl SiloRemoteDef for Remote {
+    const COUNTDOWN: Option<Use<CountdownId>> = Some(own(&Seconds));
+}
+
+struct Shredder;
+impl EntityDef for Shredder {
+    type Kind = kind::Silo;
+    const BASE: SiloId = SiloId(0xc);
+}
+impl SiloDef for Shredder {
+    const MISSILE: Option<Use<SiloMissileId>> = Some(own(&Missile));
+    const REMOTE: Option<Use<SiloRemoteId>> = Some(own(&Remote));
+    const RACK: Option<settings::HellpodRack> =
+        Some(settings::HellpodRack { slot2_item: Some(9), ..settings::HellpodRack::BASE });
+}
+
+struct CallShredder;
+impl StratagemDef for CallShredder {
+    type Kind = kind::Silo;
+    const NAME: &'static str = "shredder";
+    const BASE: StratagemId = StratagemId(89);
+}
+impl SiloStratagemDef for CallShredder {
+    const SILO: Use<SiloId> = own(&Shredder);
+}
+
+#[test]
+fn a_stratagem_brings_its_silo_and_all_in_it() {
+    let calls = in_init(|hf| {
+        hf.add(&CallShredder).unwrap();
+    });
+    assert_eq!(
+        calls,
+        [
+            "add_explosion: Blast of 293 damage 0 radii 0 0 0 arc 0",
+            "add_entity: Missile of a unit - model 0 own 0 text -|-|-",
+            "set 1002 ExplosiveComponentData +36 = 1001",
+            "set 1002 ExplosiveComponentData +40 = 8",
+            "set 1002 ExplosiveComponentData +8 = 2",
+            "add_ability: of 0 hold 10 sounds [1, 2, 3] package c flags 1",
+            "add_entity: Remote of b unit - model 0 own 0 text -|-|-",
+            "set 1004 AbilityWeaponComponentData +0 = 1003",
+            "set 1004 AbilityWeaponComponentData +40 = 1003",
+            "add_entity: Shredder of c unit - model 0 own 0 text -|-|-",
+            "set 1005 HellpodRackComponentData +0 = 1002",
+            "set 1005 HellpodRackComponentData +64 = 1004",
+            "set 1005 HellpodRackComponentData +128 = 9",
+            "add_stratagem: shredder of 89 text -|- code - icon - cooldown 0 uses 0 payload [3ed, fbe75ec44e7c9a50] \
+             package 0 item 0 category 0 beam 0 flags 0 editor 0 heading 0 at 0",
+        ]
+    );
+}
+
+#[test]
+fn builders_make_silos_and_abilities() {
+    let calls = in_init(|hf| {
+        let countdown =
+            hf.add(&CountdownBuilder::new(Duration::from_millis(500)).sound_package(Package::None)).unwrap();
+        let ability =
+            hf.add(&AbilityBuilder::new(AbilityId(2088), Duration::from_secs(600)).end_sound(SoundId(4))).unwrap();
+        assert_eq!((countdown, ability), (CountdownId(1001), AbilityId(1002)));
+        hf.add(&SiloRemoteBuilder::new("remote", SiloRemoteId(1)).countdown(countdown)).unwrap();
+        hf.add(&SiloMissileBuilder::new("missile", SiloMissileId(2)).explosion(ExplosionId(5))).unwrap();
+        hf.add(&SiloBuilder::new("silo", SiloId(3)).remote(SiloRemoteId(1003))).unwrap();
+        hf.add(&SiloStratagemBuilder::new("call", StratagemId(89), SiloId(1005))).unwrap();
+    });
+    assert_eq!(calls[0], "add_ability: of 0 hold 0.5 sounds [0, 0, 0] package 0 flags 1");
+    assert_eq!(calls[1], "add_ability: of 2088 hold 600 sounds [0, 0, 4] package 0 flags 0");
+    assert_eq!(calls[4], "set 1003 AbilityWeaponComponentData +40 = 1001");
+    assert_eq!(calls[6], "set 1004 ExplosiveComponentData +36 = 5");
+    assert_eq!(calls[8], "set 1005 HellpodRackComponentData +64 = 1003");
+    assert!(calls[9].contains(" payload [3ed, fbe75ec44e7c9a50] ") && calls.len() == 10, "{calls:?}");
+}
+
+#[test]
+fn silos_and_abilities_that_hellforge_would_refuse_are_errors() {
+    let calls = in_init(|hf| {
+        fn reason<Id: std::fmt::Debug>(hf: &Mod<Init>, content: &impl Content<Id>) -> &'static str {
+            match hf.add(content).unwrap_err() {
+                Error::Invalid { reason, .. } => reason,
+                error => panic!("{error}"),
+            }
+        }
+        let hold = Duration::from_millis(600_001);
+        assert!(reason(hf, &CountdownBuilder::new(hold)).contains("at most 600"));
+        assert!(reason(hf, &AbilityBuilder::new(AbilityId(1), hold)).contains("at most 600"));
+        for base in [0, 2868] {
+            assert!(reason(hf, &AbilityBuilder::new(AbilityId(base), Duration::ZERO)).contains("1 to 2867"));
+        }
+        let blast = settings::Explosive { impact_explosion: Some(1), ..settings::Explosive::BASE };
+        let missile = SiloMissileBuilder::new("it", SiloMissileId(1)).explosive(blast).impact(ExplosionId(2));
+        assert!(reason(hf, &missile).contains("set twice"));
+        let rack = settings::HellpodRack { slot1_item: Some(1), ..settings::HellpodRack::BASE };
+        assert!(reason(hf, &SiloBuilder::new("it", SiloId(1)).rack(rack).remote(own(&Remote))).contains("set twice"));
+        let call = SiloStratagemBuilder::new("it", StratagemId(1), own(&Shredder));
+        assert!(reason(hf, &call.payload(Payload::direct(ResourceId(1).into()))).contains("only one of `kind::Any`"));
+    });
+    assert_eq!(calls, [""; 0]);
+
+    // A countdown that is refused comes before the remote.
+    REFUSED.set("add_ability");
+    let calls = in_init(|hf| {
+        assert!(matches!(hf.add(&Remote), Err(Error::Refused { call: "add_ability", .. })));
+    });
+    REFUSED.set("");
+    assert_eq!(calls, [""; 0]);
+    CALLS.take();
+    load_with(6, |hf| {
+        let unsupported = Error::Unsupported { call: "add_ability", needs: 7, has: 6 };
+        assert_eq!(hf.add(&Remote).unwrap_err(), unsupported);
+        Err("done".into())
+    });
+    assert_eq!(CALLS.take(), [""; 0]);
 }
 
 #[test]
