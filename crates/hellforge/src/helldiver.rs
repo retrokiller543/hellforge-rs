@@ -3,13 +3,11 @@
 //! [`Mod::helldiver`] is the Helldiver of this machine's player:
 //!
 //! ```
-//! use hellforge::{Game, Mod, Result, event::{Stat, StatGrowth}, on};
+//! use hellforge::{Game, Mod, Result, event::{StatGrowth, stat::Kills}, on};
 //!
 //! #[on(stat)]
-//! fn drain(hf: &Mod<Game>, growth: &StatGrowth) -> Result {
-//!     if growth.stat == Stat::Kills {
-//!         hf.helldiver().heal(10.0)?;
-//!     }
+//! fn drain(hf: &Mod<Game>, _: &StatGrowth<Kills>) -> Result {
+//!     hf.helldiver().heal(10.0)?;
 //!     Ok(())
 //! }
 //! # fn main() {}

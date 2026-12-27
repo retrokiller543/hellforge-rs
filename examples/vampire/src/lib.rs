@@ -2,7 +2,8 @@
 //!
 //! The helmet also has a passive of another armor, which HellForge does while the player is alone in the game.
 
-use hellforge::event::{Stat, StatGrowth};
+use hellforge::event::StatGrowth;
+use hellforge::event::stat::Kills;
 use hellforge::helldiver::Passives;
 use hellforge::vanilla::passive;
 use hellforge::{Game, Init, Mod, Result, on, tracing};
@@ -17,13 +18,10 @@ fn init(hf: &Mod<Init>) -> Result {
 }
 
 #[on(stat)]
-fn killed(hf: &Mod<Game>, growth: &StatGrowth) {
-    if growth.stat != Stat::Kills || growth.added <= 0 {
-        return;
-    }
+fn killed(hf: &Mod<Game>, kills: &StatGrowth<Kills>) {
     // Refused while the Helldiver is down, so it is no reason to stop.
-    match hf.helldiver().heal(DRAINED * growth.added as f32) {
-        Ok(()) => tracing::info!("drained {} kills", growth.added),
+    match hf.helldiver().heal(DRAINED * kills.added as f32) {
+        Ok(()) => tracing::info!("drained {} kills", kills.added),
         Err(error) => tracing::warn!("{error}"),
     }
 }
