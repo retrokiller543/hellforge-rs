@@ -241,6 +241,12 @@ fn crowned(hf: &Mod<Game>, crowned: &Crowned, from: PeerId) {
 table that the host keeps for everyone: `hf.set_row(champion, &Lives(3))`, and `#[on(row)]` for its changes.
 `examples/team-score` uses both. The docs of `hellforge::coop` have the rest.
 
+## What is not covered
+
+Hooks, the game's memory, its own network messages and drawing over the game have no safe API yet. A mod can call all that a
+C mod can, in `unsafe` code: `hellforge::api_fn!(hf, hook_ex)` is a function of HellForge's table, `hf.raw()` is the mod that it
+takes, and `hellforge::sys` has the types. The docs of `Mod`, under "The raw SDK", say what to look out for.
+
 ## What is where
 
 | Path | What |

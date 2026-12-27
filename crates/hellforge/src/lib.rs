@@ -62,6 +62,11 @@
 //! logger or subscriber of its own uses neither feature, since a program has one of each. That is one for each mod: every
 //! DLL has its own.
 //!
+//! # What is not covered
+//!
+//! Hooks on the game's functions, its memory, its own network messages and drawing over the game have no safe API here.
+//! [The raw SDK](Mod#the-raw-sdk) has them, as [`sys`] and [`api_fn!`]: a mod can call all that a C mod can.
+//!
 //! # Building
 //!
 //! HellForge only compiles C and C++ itself, so a Rust mod ships its DLL and says `"prebuilt": true` in its manifest.
@@ -108,7 +113,7 @@ pub use log;
 #[cfg(feature = "tracing")]
 pub use tracing;
 
-/// The raw bindings, for what this crate does not cover yet.
+/// The raw bindings, for [what this crate does not cover](crate::Mod#the-raw-sdk).
 pub use hellforge_sys as sys;
 
 /// What a mod's init function returns. An error keeps the mod from loading and is written to its log.

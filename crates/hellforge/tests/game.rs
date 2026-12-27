@@ -10,7 +10,7 @@ use hellforge::event::GameState;
 use hellforge::fields::{Applies, DamageInfo, Field, ProjectileWeapon, WeaponMagazine};
 use hellforge::id::{DamageId, EntityId, NetworkId, ResourceId};
 use hellforge::sys::{self, HfApi, HfField, HfLiveValue, HfMod, HfSession, HfValue};
-use hellforge::{__private::run, Error, Game, GameQueue, Init, Mod, Result, Session};
+use hellforge::{__private::run, Error, Game, GameQueue, Init, Mod, Result, Session, api_fn};
 
 /// A call the crate made: the function, the ids, the field's (component, layout, offset, size, type), the value's
 /// (type, number, u64) and the flags.
@@ -289,4 +289,47 @@ fn queued_tasks_run_in_order_in_the_next_update() {
     assert_eq!(LOG.take(), ["next update"]);
     update();
     assert_eq!(LOG.take(), [""; 0]);
+}
+
+#[test]
+fn a_function_without_a_safe_api_can_be_called() {
+    load(|hf| {
+        let is_authority = api_fn!(hf, is_authority).unwrap();
+        // SAFETY: the stand-in takes anything.
+        assert_eq!(unsafe { is_authority(hf.raw().as_ptr(), 3) }, 2);
+        assert!(api_fn!(hf, hook_ex).is_none(), "the stand-in's table has none");
+        // SAFETY: every table starts with its version.
+        assert_eq!(unsafe { (*hf.api().as_ptr()).version }, sys::HF_MOD_SDK_VERSION);
+        Ok(())
+    });
+    load_with(5, offset_of!(HfApi, is_authority), |hf| {
+        assert!(api_fn!(hf, is_authority).is_none());
+        Ok(())
+    });
+}
+
+#[test]
+fn a_raw_callback_gets_the_mod_as_it_runs() {
+    /// # Safety
+    ///
+    /// `user` points to a `Mod<Game>`.
+    unsafe extern "C" fn callback(raw: *mut HfMod, _: f32, user: *mut c_void) {
+        // SAFETY: the caller's promise.
+        let game = unsafe { &*user.cast::<Mod<Game>>() };
+        assert_eq!(game.raw().as_ptr(), raw);
+        assert_eq!(game.entity(EntityId(2)).is_authority(), Ok(Some(true)));
+    }
+    load(|hf| {
+        // SAFETY: only the callback uses it, on what stands in for the game's thread.
+        let game: Mod<Game> = unsafe { hf.assume_context() };
+        let user = Box::into_raw(Box::new(game)).cast();
+        // SAFETY: the stand-in keeps the callback with its `user`, which is never freed.
+        let taken = unsafe { api_fn!(hf, on_game_thread).unwrap()(hf.raw().as_ptr(), Some(callback), user) };
+        assert_eq!(taken, 1);
+        for (callback, user) in UPDATES.take() {
+            // SAFETY: the callback with its own `user`.
+            unsafe { callback.unwrap()(hf.raw().as_ptr(), 0.1, user) }
+        }
+        Ok(())
+    });
 }
