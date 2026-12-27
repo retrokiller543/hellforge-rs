@@ -125,7 +125,8 @@ impl EnemyDef for SpawnTough {
 }
 ```
 
-The other is a `GROUP`, one of the game's or the mod's own, with its own cost and difficulty levels.
+The other is a `GROUP`, one of the game's or the mod's own, with its own cost and difficulty levels. `with_tags!`, `without_tags!` and `packages!`
+set its lists.
 
 ## Co-op
 

@@ -133,7 +133,8 @@
 //!
 //! The constants that are lists have macros that write them: [`parts!`](crate::parts), [`mounts!`](crate::mounts),
 //! [`set_fields!`](crate::set_fields), [`code!`](crate::code), [`editor_entities!`](crate::editor_entities),
-//! [`add_tags!`](crate::add_tags) and [`remove_tags!`](crate::remove_tags).
+//! [`add_tags!`](crate::add_tags) and [`remove_tags!`](crate::remove_tags). An enemy's are [`with_tags!`](crate::with_tags),
+//! [`without_tags!`](crate::without_tags) and [`packages!`](crate::packages).
 //!
 //! # Enemies
 //!

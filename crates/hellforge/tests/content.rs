@@ -11,7 +11,9 @@ use hellforge::fields::{self, Health, WeaponMagazine, settings};
 use hellforge::id::*;
 use hellforge::sys::{self, HfApi, HfEvent, HfField, HfMod, HfValue};
 use hellforge::vanilla::{beam, damage, entity, explosion, item, projectile, sentry, status, stratagem, tag};
-use hellforge::{__private::run, Error, Init, Mod, Result, code, mounts, parts, register, remove_tags, set_fields};
+use hellforge::{
+    __private::run, Error, Init, Mod, Result, code, mounts, parts, register, remove_tags, set_fields, with_tags,
+};
 
 thread_local! {
     static CALLS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
@@ -1396,7 +1398,7 @@ fn an_enemy_spawns_like_another_or_in_a_group() {
         const FACTIONS: Option<Factions> = Some(Factions::TERMINIDS.and(Factions::ILLUMINATE));
         const COST: Option<f32> = Some(40.0);
         const LEVELS: Option<Levels> = Some(Levels::new(4..=10));
-        const WITH_TAGS: Option<&'static [DirectorTag]> = Some(&[DirectorTag::BUG_ACID, DirectorTag::SEAF]);
+        with_tags! { DirectorTag::BUG_ACID, DirectorTag::SEAF }
     }
     let calls = in_init(|hf| {
         let beside = hf.add(&Beside).unwrap();

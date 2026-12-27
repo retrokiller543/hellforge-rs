@@ -153,3 +153,49 @@ macro_rules! editor_entities {
             ::core::option::Option::Some(&[$($crate::content::EditorEntity::new($entity, $like)),+]);
     };
 }
+
+/// Sets the [`WITH_TAGS`](crate::content::EnemyDef::WITH_TAGS) of an enemy: `with_tags! { DirectorTag::BUG_ACID }`.
+#[macro_export]
+macro_rules! with_tags {
+    ($($tag:expr),+ $(,)?) => {
+        const WITH_TAGS: ::core::option::Option<&'static [$crate::content::DirectorTag]> =
+            ::core::option::Option::Some(&[$($tag),+]);
+    };
+}
+
+/// Sets the [`WITHOUT_TAGS`](crate::content::EnemyDef::WITHOUT_TAGS) of an enemy: `without_tags! { DirectorTag::BUG_ACID }`.
+#[macro_export]
+macro_rules! without_tags {
+    ($($tag:expr),+ $(,)?) => {
+        const WITHOUT_TAGS: ::core::option::Option<&'static [$crate::content::DirectorTag]> =
+            ::core::option::Option::Some(&[$($tag),+]);
+    };
+}
+
+/// Sets the [`PACKAGES`](crate::content::EnemyDef::PACKAGES) of an enemy: `packages! { Package::Id(sys::HF_PACKAGE_...) }`.
+///
+/// ```
+/// use hellforge::content::{DirectorTag, EnemyDef, Factions, Group, Package, Use, vanilla};
+/// use hellforge::id::ResourceId;
+/// use hellforge::vanilla::entity;
+/// use hellforge::{packages, sys, with_tags, without_tags};
+///
+/// struct Charger;
+///
+/// impl EnemyDef for Charger {
+///     const UNIT: Use<ResourceId> = vanilla(entity::CHARGER);
+///     const GROUP: Option<Group> = Some(Group::own("chargers"));
+///     const FACTIONS: Option<Factions> = Some(Factions::TERMINIDS);
+///     const COST: Option<f32> = Some(40.0);
+///     with_tags! { DirectorTag::BUG_ACID }
+///     without_tags! { DirectorTag::BUG_PREDATORS }
+///     packages! { Package::Id(sys::HF_PACKAGE_PELICAN_GUNSHIP) }
+/// }
+/// ```
+#[macro_export]
+macro_rules! packages {
+    ($($package:expr),+ $(,)?) => {
+        const PACKAGES: ::core::option::Option<&'static [$crate::content::Package]> =
+            ::core::option::Option::Some(&[$($package),+]);
+    };
+}
