@@ -249,6 +249,23 @@ impl Mod<Init> {
     ) -> Result<(), Error> {
         self.on_game(priority, listener)
     }
+
+    /// Calls the listener when a mission stat of the local player grows. HellForge checks 10 times a second.
+    ///
+    /// `S` is the [stat](event::stat) that it wants, or [`Stat`](event::Stat) for all:
+    /// `hf.on_stat(|hf, kills: &StatGrowth<Kills>| ...)`.
+    ///
+    /// Needs mod SDK 11.
+    pub fn on_stat<S: event::stat::StatType>(
+        &self,
+        listener: impl Fn(&Mod<Game>, &event::StatGrowth<S>) + Send + Sync + 'static,
+    ) -> Result<(), Error> {
+        self.on_game::<event::StatGrowth<event::Stat>>(0, move |hf, event| {
+            if let Some(event) = event.of() {
+                listener(hf, &event);
+            }
+        })
+    }
 }
 
 macro_rules! load_events {
@@ -349,10 +366,6 @@ game_events! {
     ///
     /// Needs mod SDK 11.
     on_heal: Heal;
-    /// Calls the listener when one of the local player's mission stats grows. HellForge checks 10 times a second.
-    ///
-    /// Needs mod SDK 11.
-    on_stat: StatGrowth;
     /// Calls the listener when what the local Helldiver holds changes. HellForge checks 10 times a second.
     ///
     /// Needs mod SDK 11.
