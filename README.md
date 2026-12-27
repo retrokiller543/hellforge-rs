@@ -144,9 +144,10 @@ fn killed(hf: &Mod<Game>, growth: &StatGrowth) -> Result {
 }
 ```
 
-`hf.helldiver()` also mends and injures limbs, pushes the Helldiver and uses its Supply Pack. `hf.apply_status(entity,
-status::FIRE, 100.0)` sets something on fire, and `hf.set_passives(...)` gives the armor other passives.
-`examples/vampire` is a whole mod. The docs of `hellforge::helldiver` have the rest.
+`hf.helldiver()` is the player's. It can also be pushed and use its Supply Pack, and `.limb(Limb::LeftLeg).heal()` mends a
+leg. Everything else is an entity: `hf.entity(damage.target).apply_status(status::FIRE, 100.0)` sets it on fire.
+`hf.set_passives(...)` gives the armor other passives. `examples/vampire` is a whole mod. The docs of
+`hellforge::helldiver` and `hellforge::entity` have the rest.
 
 The host of a mission can put things into it: `hf.spawn_explosion(...)`, `hf.spawn_projectile(...)` and
 `hf.call_pelican(...)`, or stop its timer. `examples/hole-breaker` sets off an explosion in every bug hole that closes, and
