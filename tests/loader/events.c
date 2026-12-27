@@ -14,11 +14,38 @@ static void UpdateIn(uint8_t* game, uint32_t state)
     TickDetour(NULL, 0.016f);
 }
 
+/* The local player's kills went up. */
+static void KillsBy(int32_t added)
+{
+    HfStatEvent e = {{sizeof e, HF_ON_STAT, 0}};
+    e.stat = HF_STAT_KILLS;
+    e.added = e.total = e.unattributed = added;
+    Raise(&e.info);
+}
+
+/* Another machine's message to each mod, as the backend brings it: the Kills(3) of examples/team-score, which starts with
+ * the hash of its type's name. Another mod has no such type, and drops it. */
+static void Message(void)
+{
+    static const char type[] = "team_score::Kills";
+    uint64_t tag = Murmur64A(type, sizeof type - 1);
+    char hex[2 * sizeof tag + 1], line[256], reply[256];
+    ChannelHex((const uint8_t*)&tag, sizeof tag, hex);
+    for (int i = 0; i < g_modCount; i++)
+    {
+        snprintf(line, sizeof line, "message\t1\t%s\t9\t%s03", g_mods[i].id, hex);
+        ChannelRequest(line, reply, sizeof reply);
+    }
+}
+
 __declspec(dllexport) void loader_test_events(void)
 {
     g_tickOriginal = NoUpdate;
     g_tickState = 1;
     g_kill = NoKill;
+    /* There is no backend here. HellForge would say so in the mod's log as the mod writes to it on another thread, and the
+     * two lines can then cut each other. This has it said already. */
+    g_channelPipeDown = 1;
 
     /* Not Fire: once an event has fired, the watch thread looks for the game. */
     Deliver(HF_EVENT_GAME_LOADED);
@@ -34,6 +61,8 @@ __declspec(dllexport) void loader_test_events(void)
     UpdateIn(game, HF_STATE_MISSION);
     KillDetour(NULL, 0x1234, 77, 5, 0, 0, 0, 0);
     KillDetour(NULL, 0, 78, 0xFFFFFFFFu, 2, 0, 0, 0);
+    KillsBy(2);
+    Message();
     UpdateIn(game, HF_STATE_SHIP);
     g_eventsGame = 0;
 }
