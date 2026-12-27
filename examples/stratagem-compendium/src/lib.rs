@@ -13,7 +13,6 @@
 
 mod barrages;
 mod expendables;
-mod gun;
 mod heavy_sentry;
 mod pelicans;
 mod shredder_silo;

@@ -53,6 +53,8 @@ pub fn generate(header: &str) -> Result<String> {
             open(&mut out, record)?;
             inside = true;
         } else if line.starts_with('}') && inside {
+            let record = record.as_ref().context("a struct has a record")?;
+            groups(&mut out, header, record)?;
             out.push_str("    }\n");
             inside = false;
         } else if inside && line != "{" {
@@ -131,6 +133,32 @@ fn field(out: &mut String, header: &str, record: &Record, line: &str) -> Result<
     let member = if name == "type" { "type_" } else { name };
     writeln!(out, "        #[doc = {doc:?}]")?;
     writeln!(out, "        {}: {value} = {member};", name.to_uppercase())?;
+    Ok(())
+}
+
+/// The groups of fields that the SDK has macros for, each on a line after its comment.
+fn groups(out: &mut String, header: &str, record: &Record) -> Result<()> {
+    let define = format!("#define HF_GROUP_{}_", record.name);
+    let mut found = String::new();
+    for (comment, line) in header.lines().zip(header.lines().skip(1)) {
+        let Some((name, fields)) = line.strip_prefix(&define).and_then(|l| l.split_once("(X, ...) ")) else { continue };
+        let what = comment
+            .strip_prefix(&format!("/* Group {name}: "))
+            .and_then(|c| c.strip_suffix(" */"))
+            .with_context(|| format!("{line} has no comment"))?;
+        let member = format!("X({}, ", record.name);
+        let fields = fields.split("), ").map(|field| {
+            let (field, _) = field.strip_prefix(&member)?.split_once(',')?;
+            Some(field.to_uppercase())
+        });
+        let fields: Option<Vec<_>> = fields.collect();
+        let fields = fields.with_context(|| format!("not a list of fields: {line}"))?.join(" ");
+        writeln!(found, "            #[doc = {:?}]", format!("{}.", capitalized(&escape(what))))?;
+        writeln!(found, "            {} = {fields};", name.to_uppercase())?;
+    }
+    if !found.is_empty() {
+        write!(out, "        [\n{found}        ]\n")?;
+    }
     Ok(())
 }
 

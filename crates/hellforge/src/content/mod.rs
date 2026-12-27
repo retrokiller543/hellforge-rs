@@ -226,8 +226,8 @@ pub use enemies::{
     EnemySwapBuilder, EnemySwapDef, EnemySwapId, Factions, Group, Levels, Members, Players, Size, SquadKind,
 };
 pub use family::{
-    EntityKind, EntityKindOf, EntityView, StratagemKind, StratagemKindOf, StratagemView, WeaponKind, WeaponKindOf,
-    WeaponView, kind,
+    EntityKind, EntityKindId, EntityKindOf, EntityView, StratagemKind, StratagemKindOf, StratagemView, WeaponKind,
+    WeaponKindOf, WeaponView, kind,
 };
 pub use kinds::{
     Ability, AbilityBuilder, AbilityDef, Arc, ArcBuilder, ArcDef, ArcWeapon, ArcWeaponBuilder, ArcWeaponDef, Beam,
@@ -419,23 +419,67 @@ impl<T: WeaponDef> Definition<ItemId> for T {
     }
 }
 
+/// An [`Entity`] whose type says what kind of entity it is, which [`Mod::add_entity`] takes: any with an [`EntityDef`], and
+/// every builder of entities.
+#[diagnostic::on_unimplemented(
+    message = "the type of `{Self}` does not say what kind of entity it is",
+    label = "implement `EntityDef` for it, or use `Mod::add`, which returns a `ResourceId`"
+)]
+pub trait EntityOfKind: Entity {
+    /// The id of its kind, such as a [`SentryId`]. It is a [`ResourceId`] for one of [`kind::Any`].
+    type Id: Copy + Into<ResourceId>;
+    #[doc(hidden)]
+    fn of_kind(id: ResourceId) -> Self::Id;
+}
+
+impl<T: EntityDef<Kind: EntityKindId>> EntityOfKind for T {
+    type Id = <T::Kind as EntityKindId>::Id;
+
+    fn of_kind(id: ResourceId) -> Self::Id {
+        T::Kind::of_kind(id)
+    }
+}
+
+impl<K: EntityKindId> EntityOfKind for EntityBuilderOf<K> {
+    type Id = K::Id;
+
+    fn of_kind(id: ResourceId) -> K::Id {
+        K::of_kind(id)
+    }
+}
+
 /// Makes a kind of entity a definition of its own id too.
 macro_rules! kinds_of_entity {
-    ($($def:ident($id:ident);)*) => {$(
+    ($($kind:ident $def:ident($id:ident);)*) => {$(
+        impl EntityKindId for kind::$kind {
+            type Id = $id;
+
+            fn of_kind(id: ResourceId) -> $id {
+                $id::new(id.get())
+            }
+        }
+
+        /// As any entity.
+        impl From<$id> for Use<ResourceId> {
+            fn from(id: $id) -> Self {
+                ResourceId::from(id).into()
+            }
+        }
+
         impl<T: $def> Definition<$id> for T {
             fn define(&self, hf: &Mod<Init>) -> Result<$id, Error> {
-                Content::<ResourceId>::add_to(self, hf).map(|id| $id::new(id.get()))
+                hf.add_entity(self)
             }
         }
     )*};
 }
 kinds_of_entity! {
-    SentryDef(SentryId);
-    PelicanDef(PelicanId);
-    PelicanTurretDef(PelicanTurretId);
-    SiloDef(SiloId);
-    SiloMissileDef(SiloMissileId);
-    SiloRemoteDef(SiloRemoteId);
+    Sentry SentryDef(SentryId);
+    Pelican PelicanDef(PelicanId);
+    PelicanTurret PelicanTurretDef(PelicanTurretId);
+    Silo SiloDef(SiloId);
+    SiloMissile SiloMissileDef(SiloMissileId);
+    SiloRemote SiloRemoteDef(SiloRemoteId);
 }
 
 /// The mod, the type of a definition, and which of its kinds. A process has one mod for each copy of this crate, but for
@@ -506,6 +550,23 @@ impl Mod<Init> {
     /// ```
     pub fn add<Id>(&self, content: &(impl Content<Id> + ?Sized)) -> Result<Id, Error> {
         content.add_to(self)
+    }
+
+    /// Adds an entity as [`add`](Self::add) does, and returns the id of its kind, which others of the mod's content take.
+    ///
+    /// ```
+    /// # use hellforge::{content::*, vanilla::*, Error, Init, Mod};
+    /// # fn example(hf: &Mod<Init>) -> Result<(), Error> {
+    /// let turret = hf.add_entity(&PelicanTurretBuilder::new("turret", pelican::TURRET).magazine(2000))?;
+    /// let support = hf.add_entity(&PelicanBuilder::new("support", pelican::TRANSPORT).turret(turret))?;
+    /// hf.add(&PelicanStratagemBuilder::new("call", stratagem::EXO45_PATRIOT, support).title("Pelican Support"))?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    ///
+    /// Its [fields](crate::fields) are found by the [`ResourceId`], which is `turret.into()`.
+    pub fn add_entity<T: EntityOfKind>(&self, entity: &T) -> Result<T::Id, Error> {
+        Content::<ResourceId>::add_to(entity, self).map(T::of_kind)
     }
 
     /// Makes an entity fire this projectile: its gun, and every round of its magazine.

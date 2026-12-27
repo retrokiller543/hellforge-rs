@@ -130,6 +130,28 @@ pub trait EntityKind: Sized + 'static {
     fn of_builder(builder: &EntityBuilderOf<Self>) -> EntityView<'_>;
 }
 
+/// The id that entities of a kind have.
+pub trait EntityKindId: EntityKind {
+    /// Such as a [`SentryId`].
+    type Id: Copy + Into<ResourceId>;
+    #[doc(hidden)]
+    fn of_kind(id: ResourceId) -> Self::Id;
+}
+
+/// Those that have no id of their own.
+macro_rules! any_id {
+    ($($kind:ident)*) => {$(
+        impl EntityKindId for kind::$kind {
+            type Id = ResourceId;
+
+            fn of_kind(id: ResourceId) -> ResourceId {
+                id
+            }
+        }
+    )*};
+}
+any_id!(Any Parts);
+
 /// A kind that the entity `T` can say it is, because it has the kind's trait.
 pub trait EntityKindOf<T>: EntityKind {
     #[doc(hidden)]

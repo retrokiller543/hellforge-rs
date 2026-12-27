@@ -189,11 +189,33 @@ fn a_field_reaches_hellforge_as_its_mapping_has_it() {
 }
 
 #[test]
+fn a_group_is_copied_field_by_field() {
+    let mut line = 0;
+    load(|hf| {
+        line = line!() + 1;
+        hf.copy_all(GUN, ResourceId::new(5), ProjectileWeapon::CASINGS)?;
+        Ok(())
+    });
+    let calls = CALLS.take();
+    assert!(calls.iter().all(|call| call.function == "copy_field" && call.ids == [GUN.get(), 5] && call.line == line));
+    let fields: Vec<_> = calls.iter().map(|call| (usize::from(call.field.2), call.field.3, call.field.4)).collect();
+    let expected = [
+        (offset_of!(sys::HfProjectileWeapon, casing_effect), 8, sys::HF_TYPE_U64),
+        (offset_of!(sys::HfProjectileWeapon, casing_impact_type), 4, sys::HF_TYPE_U32),
+        (offset_of!(sys::HfProjectileWeapon, casing_audio_event), 4, sys::HF_TYPE_U32),
+        (offset_of!(sys::HfProjectileWeapon, casing_playbacks), 4, sys::HF_TYPE_U32),
+    ];
+    assert_eq!(fields, expected);
+}
+
+#[test]
 fn a_refusal_is_an_error_with_hellforges_reason() {
     REFUSES.set(true);
     let code = load_with(sys::HF_MOD_SDK_VERSION, size_of::<HfApi>(), |hf| {
         let refused = Error::Refused { call: "copy_field", reason: Some("set_field: because \u{FFFD}".to_owned()) };
         assert_eq!(hf.copy(GUN, GUN, WeaponMagazine::CAPACITY), Err(refused));
+        let _ = hf.copy_all(GUN, GUN, ProjectileWeapon::CASINGS);
+        assert_eq!(CALLS.take().len(), 2, "a group stops at the first refusal");
         hf.set(GUN, WeaponMagazine::CAPACITY, 60)?;
         Ok(())
     });
