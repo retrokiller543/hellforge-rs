@@ -1,4 +1,4 @@
-//! What a mod puts into a running mission: explosions, projectiles and Pelicans.
+//! What a mod finds in a running mission, and puts into it: explosions, projectiles, effects and Pelicans.
 //!
 //! ```
 //! use hellforge::{Game, Mod, Result, event::BugholeClosed, on, vanilla::explosion};
@@ -15,6 +15,9 @@
 //!
 //! Only the host of a mission can do these, or a player who is alone. Positions are in metres, with z up, like those of
 //! the [events](crate::event).
+//!
+//! With the `nightly` feature, every machine can also look for [entities near a point](Mod::find_entities) and play
+//! [effects](Mod::play_effect).
 
 use std::time::Duration;
 
@@ -23,6 +26,16 @@ use hellforge_sys as sys;
 use crate::act::{act, answer};
 use crate::id::{EntityId, ExplosionId, ProjectileId};
 use crate::{Error, Game, Mod};
+
+#[cfg(feature = "nightly")]
+mod effect;
+#[cfg(feature = "nightly")]
+mod find;
+
+#[cfg(feature = "nightly")]
+pub use effect::{Effect, EffectPlace, PlayingEffect};
+#[cfg(feature = "nightly")]
+pub use find::{EntityQuery, FoundEntity, Side, Sides};
 
 /// Whether an explosion or a projectile is there.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

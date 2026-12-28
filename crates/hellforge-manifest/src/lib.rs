@@ -3,6 +3,7 @@
 //!
 //! `cargo-hellforge` writes the files, and `hellforge-macros` makes constants of the icons' names, so both read it here.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
@@ -13,6 +14,10 @@ use serde_json::{Value, json};
 pub const DATA_FILE: &str = "hellforge-data.json";
 /// The manifest that HellForge reads.
 pub const MANIFEST_FILE: &str = "hellforge-mod.json";
+
+/// The SDK version of the latest HellForge that is not a nightly, 0.5.0. The bindings can be for a later one: they ask for
+/// each call whether it is there. HellForge does not load a mod whose manifest names a later version than its own.
+pub const RELEASED_SDK: u32 = 20;
 
 /// The archive that the game always has loaded for its UI, which HellForge's docs name for icons.
 const UI_ARCHIVE: &str = "007e093ca718ca1a";
@@ -43,12 +48,36 @@ pub struct Metadata {
     /// Whether the mod can come and go while the game runs.
     #[serde(default)]
     pub live: bool,
+    /// The mods that this one does not work without, by their ids.
+    #[serde(default)]
+    pub requires: BTreeMap<String, Versions>,
+    /// The mods whose changes this one's win over, when they are there.
+    #[serde(default)]
+    pub load_after: Vec<String>,
+    /// The mods whose changes win over this one's, when they are there.
+    #[serde(default)]
+    pub load_before: Vec<String>,
     /// The only build of the game that the mod is for.
     pub game: Option<String>,
     #[serde(default)]
     pub premium: Vec<String>,
     /// HellForge's own table of engine edits, as it is.
     pub native: Option<Value>,
+}
+
+/// The versions of another mod that this one works with. Without any, that is every version.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all(deserialize = "kebab-case", serialize = "camelCase"))]
+pub struct Versions {
+    /// Only this one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    version: Option<String>,
+    /// This one or later.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    min_version: Option<String>,
+    /// This one or earlier.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    max_version: Option<String>,
 }
 
 /// Who needs a gameplay mod.
@@ -108,7 +137,46 @@ impl Metadata {
         if self.live && self.sdk.is_some_and(|sdk| sdk < 16) {
             return Err("live needs sdk = 16 or higher".to_owned());
         }
-        Ok(())
+        self.check_others()
+    }
+
+    /// HellForge refuses a mod with a mistake in one of these.
+    fn check_others(&self) -> Result<(), String> {
+        const MOST: usize = 32;
+        let lists = [
+            ("requires", self.requires.keys().collect::<Vec<_>>()),
+            ("load-after", self.load_after.iter().collect()),
+            ("load-before", self.load_before.iter().collect()),
+        ];
+        for (setting, ids) in &lists {
+            if ids.len() > MOST {
+                return Err(format!("{setting} can have at most {MOST} mods"));
+            }
+            for id in ids {
+                if !is_mod_id(id) {
+                    return Err(format!("{setting}: {id:?} is not the id of a mod, such as \"yourname.my-mod\""));
+                }
+                if *id == self.id() {
+                    return Err(format!("{setting} has the mod itself"));
+                }
+            }
+        }
+        if let Some(both) = self.load_after.iter().find(|id| self.load_before.contains(id)) {
+            return Err(format!("{both} is in both load-after and load-before"));
+        }
+        self.requires.iter().try_for_each(|(id, versions)| {
+            let Versions { version, min_version, max_version } = versions;
+            let named = [("version", version), ("min-version", min_version), ("max-version", max_version)];
+            for (name, version) in named {
+                if let Some(version) = version.as_ref().filter(|version| !is_version(version)) {
+                    return Err(format!("requires.\"{id}\": {name} must be like \"1.2.0\", not {version:?}"));
+                }
+            }
+            if version.is_some() && (min_version.is_some() || max_version.is_some()) {
+                return Err(format!("requires.\"{id}\": keep either version, or min-version and max-version"));
+            }
+            Ok(())
+        })
     }
 
     /// `hellforge-mod.json`.
@@ -137,6 +205,9 @@ impl Metadata {
                 live: self.live,
                 game: self.game.as_deref(),
             },
+            requires: &self.requires,
+            load_after: &self.load_after,
+            load_before: &self.load_before,
             premium: &self.premium,
             native: self.native.as_ref(),
         };
@@ -194,6 +265,23 @@ fn check_id(id: &str) -> Result<(), String> {
     ))
 }
 
+/// HellForge's rule for the id of any mod.
+fn is_mod_id(id: &str) -> bool {
+    let known = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '.' | '_' | '-');
+    id.len() <= 64 && id.starts_with(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit()) && id.chars().all(known)
+}
+
+/// HellForge's rule for a version: numbers with dots, and then what semantic versioning has after `-` and `+`.
+fn is_version(version: &str) -> bool {
+    let version = version.strip_prefix(['v', 'V']).unwrap_or(version);
+    let (version, build) = version.split_once('+').map_or((version, None), |(version, build)| (version, Some(build)));
+    let (numbers, pre) = version.split_once('-').map_or((version, None), |(numbers, pre)| (numbers, Some(pre)));
+    let known = |c: char| c.is_ascii_alphanumeric() || c == '-';
+    numbers.split('.').all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit()))
+        && pre.is_none_or(|pre| pre.split('.').all(|part| !part.is_empty() && part.chars().all(known)))
+        && build.is_none_or(|build| !build.is_empty() && build.chars().all(|c| known(c) || c == '.'))
+}
+
 /// `Team Score` for `team-score`.
 pub fn title(package: &str) -> String {
     let word = |word: &str| {
@@ -240,6 +328,12 @@ struct Manifest<'a> {
     #[serde(rename = "coopLevel", skip_serializing_if = "Option::is_none")]
     coop_level: Option<u32>,
     code: Code<'a>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    requires: &'a BTreeMap<String, Versions>,
+    #[serde(rename = "loadAfter", skip_serializing_if = "<[_]>::is_empty")]
+    load_after: &'a [String],
+    #[serde(rename = "loadBefore", skip_serializing_if = "<[_]>::is_empty")]
+    load_before: &'a [String],
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     premium: &'a [String],
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -295,6 +389,46 @@ mod tests {
                 "code": { "dll": "my_mod.dll", "sdk": 16, "prebuilt": true, "live": true, "game": "25480438" },
             })
         );
+    }
+
+    #[test]
+    fn other_mods_are_named_as_hellforge_has_them() {
+        let manifest = manifest(json!({
+            "author": "me",
+            "requires": { "me.core": { "min-version": "1.2.0", "max-version": "1.9" }, "them.any": {} },
+            "load-after": ["me.core"], "load-before": ["them.skins"],
+        }));
+        assert_eq!(
+            manifest["requires"],
+            json!({ "me.core": { "minVersion": "1.2.0", "maxVersion": "1.9" }, "them.any": {} })
+        );
+        assert_eq!([&manifest["loadAfter"], &manifest["loadBefore"]], [&json!(["me.core"]), &json!(["them.skins"])]);
+    }
+
+    #[test]
+    fn mistakes_about_other_mods_are_refused() {
+        let error = |mut table: Value| {
+            table["author"] = json!("me");
+            Metadata::read(table, "my-mod").unwrap_err()
+        };
+        assert!(error(json!({ "requires": { "Them": {} } })).starts_with("requires: \"Them\" is not"));
+        assert!(error(json!({ "load-before": [".them"] })).starts_with("load-before: \".them\" is not"));
+        assert_eq!(error(json!({ "load-after": ["me.my-mod"] })), "load-after has the mod itself");
+        assert!(error(json!({ "load-after": ["a.b"], "load-before": ["a.b"] })).starts_with("a.b is in both"));
+        let many: Vec<_> = (0..33).map(|i| format!("them.mod-{i}")).collect();
+        assert_eq!(error(json!({ "load-before": many })), "load-before can have at most 32 mods");
+        for version in ["", "one", "1.", "1.0-", "^1.0", "1.0+"] {
+            let error = error(json!({ "requires": { "a.b": { "min-version": version } } }));
+            assert!(error.starts_with("requires.\"a.b\": min-version must be"), "{error}");
+        }
+        for version in ["1", "v1.2.3.4", "1.0.0-beta.2+7"] {
+            let table = json!({ "author": "me", "requires": { "a.b": { "version": version } } });
+            assert!(Metadata::read(table, "my-mod").is_ok(), "{version}");
+        }
+        assert!(
+            error(json!({ "requires": { "a.b": { "version": "1.0", "max-version": "2.0" } } })).contains("keep either")
+        );
+        assert!(error(json!({ "requires": { "a.b": { "minVersion": "1.0" } } })).contains("unknown field"));
     }
 
     #[test]

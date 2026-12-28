@@ -307,6 +307,8 @@ records! {
     }
     #[doc = "A row of a settings table: a projectile type: flight and the damage it deals."]
     ProjectileSettings(HfProjectileSettings, c"ProjectileSettings", 25480438, ProjectileId) {
+        #[doc = "Its caliber (mm): SpawnProjectile builds the round's air-drag area from it with drag, (caliber/2000 m)^2 x pi/2 x 1.2 x drag (unverified).\n\nApplies: [`Now`](Applies::Now), which is not confirmed."]
+        CALIBER: f32 = caliber;
         #[doc = "Projectiles per shot (unverified).\n\nApplies: [`Now`](Applies::Now), which is not confirmed."]
         PELLET_COUNT: u32 = pellet_count;
         #[doc = "Speed (m/s) (unverified).\n\nApplies: [`Now`](Applies::Now), which is not confirmed."]
@@ -417,8 +419,12 @@ records! {
         OUTER_RADIUS: f32 = outer_radius;
         #[doc = "Explosion shockwave radius (meters) (unverified).\n\nApplies: [`Now`](Applies::Now), which is not confirmed."]
         SHOCKWAVE_RADIUS: f32 = shockwave_radius;
+        #[doc = "Degrees off a round's flight its explosion's shrapnel flies within (0: no direction, all around; the Orbital Airburst shell 35) (unverified).\n\nApplies: [`Now`](Applies::Now), which is not confirmed."]
+        CONE_ANGLE: f32 = cone_angle;
         #[doc = "Shrapnel / bomblet count (projectiles) (unverified).\n\nApplies: [`Now`](Applies::Now), which is not confirmed."]
         SHRAPNEL_COUNT: u32 = shrapnel_count;
+        #[doc = "The fire it leaves where it goes off: 0 none, 1 small (the G/40-K Melta Mine's pillar), 2 medium, 3 large, 4 massive (the napalms) (unverified).\n\nApplies: [`Now`](Applies::Now), which is not confirmed."]
+        FIRE_TEMPLATE: u32 = fire_template;
     }
     #[doc = "A row of a settings table: an arc type."]
     ArcSettings(HfArcSettings, c"ArcSettings", 25480438, ArcId) {
@@ -477,6 +483,10 @@ records! {
         CONSTITUTION_RATE: f32 = constitution_rate;
         #[doc = "Zone bleedout change rate (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_BLEEDOUT_CHANGE_RATE: f32 = zone_bleedout_change_rate;
+        #[doc = "Damage multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        DAMAGE_MULTIPLIER_7: u32 = damage_multiplier_7;
+        #[doc = "Damage over time multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        DAMAGE_MULTIPLIER_DPS_7: u32 = damage_multiplier_dps_7;
         #[doc = "Durable resistance (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         DURABLE_RESISTANCE_7: f32 = durable_resistance_7;
         #[doc = "Main armor (armor\\_class) (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -627,6 +637,10 @@ records! {
         ZONE_5_EXPLOSIVE_DAMAGE_PERCENTAGE: f32 = zone_5_explosive_damage_percentage;
         #[doc = "Main health capped (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_5_MAIN_HEALTH_CAPPED: u8 = zone_5_main_health_capped;
+        #[doc = "Damage multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_6_DAMAGE_MULTIPLIER: u32 = zone_6_damage_multiplier;
+        #[doc = "Damage over time multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_6_DAMAGE_MULTIPLIER_DPS: u32 = zone_6_damage_multiplier_dps;
         #[doc = "Durable resistance (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_6_DURABLE_RESISTANCE: f32 = zone_6_durable_resistance;
         #[doc = "Armor (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -647,6 +661,10 @@ records! {
         ZONE_6_EXPLOSIVE_DAMAGE_PERCENTAGE: f32 = zone_6_explosive_damage_percentage;
         #[doc = "Main health capped (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_6_MAIN_HEALTH_CAPPED: u8 = zone_6_main_health_capped;
+        #[doc = "Damage multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_7_DAMAGE_MULTIPLIER: u32 = zone_7_damage_multiplier;
+        #[doc = "Damage over time multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_7_DAMAGE_MULTIPLIER_DPS: u32 = zone_7_damage_multiplier_dps;
         #[doc = "Durable resistance (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_7_DURABLE_RESISTANCE: f32 = zone_7_durable_resistance;
         #[doc = "Armor (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -667,6 +685,10 @@ records! {
         ZONE_7_EXPLOSIVE_DAMAGE_PERCENTAGE: f32 = zone_7_explosive_damage_percentage;
         #[doc = "Main health capped (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_7_MAIN_HEALTH_CAPPED: u8 = zone_7_main_health_capped;
+        #[doc = "Damage multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_8_DAMAGE_MULTIPLIER: u32 = zone_8_damage_multiplier;
+        #[doc = "Damage over time multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_8_DAMAGE_MULTIPLIER_DPS: u32 = zone_8_damage_multiplier_dps;
         #[doc = "Durable resistance (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_8_DURABLE_RESISTANCE: f32 = zone_8_durable_resistance;
         #[doc = "Armor (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -687,6 +709,10 @@ records! {
         ZONE_8_EXPLOSIVE_DAMAGE_PERCENTAGE: f32 = zone_8_explosive_damage_percentage;
         #[doc = "Main health capped (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_8_MAIN_HEALTH_CAPPED: u8 = zone_8_main_health_capped;
+        #[doc = "Damage multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_9_DAMAGE_MULTIPLIER: u32 = zone_9_damage_multiplier;
+        #[doc = "Damage over time multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_9_DAMAGE_MULTIPLIER_DPS: u32 = zone_9_damage_multiplier_dps;
         #[doc = "Durable resistance (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_9_DURABLE_RESISTANCE: f32 = zone_9_durable_resistance;
         #[doc = "Armor (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -707,6 +733,10 @@ records! {
         ZONE_9_EXPLOSIVE_DAMAGE_PERCENTAGE: f32 = zone_9_explosive_damage_percentage;
         #[doc = "Main health capped (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_9_MAIN_HEALTH_CAPPED: u8 = zone_9_main_health_capped;
+        #[doc = "Damage multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_10_DAMAGE_MULTIPLIER: u32 = zone_10_damage_multiplier;
+        #[doc = "Damage over time multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_10_DAMAGE_MULTIPLIER_DPS: u32 = zone_10_damage_multiplier_dps;
         #[doc = "Durable resistance (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_10_DURABLE_RESISTANCE: f32 = zone_10_durable_resistance;
         #[doc = "Armor (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -727,6 +757,10 @@ records! {
         ZONE_10_EXPLOSIVE_DAMAGE_PERCENTAGE: f32 = zone_10_explosive_damage_percentage;
         #[doc = "Main health capped (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_10_MAIN_HEALTH_CAPPED: u8 = zone_10_main_health_capped;
+        #[doc = "Damage multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_11_DAMAGE_MULTIPLIER: u32 = zone_11_damage_multiplier;
+        #[doc = "Damage over time multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_11_DAMAGE_MULTIPLIER_DPS: u32 = zone_11_damage_multiplier_dps;
         #[doc = "Durable resistance (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_11_DURABLE_RESISTANCE: f32 = zone_11_durable_resistance;
         #[doc = "Armor (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -747,6 +781,10 @@ records! {
         ZONE_11_EXPLOSIVE_DAMAGE_PERCENTAGE: f32 = zone_11_explosive_damage_percentage;
         #[doc = "Main health capped (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_11_MAIN_HEALTH_CAPPED: u8 = zone_11_main_health_capped;
+        #[doc = "Damage multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_12_DAMAGE_MULTIPLIER: u32 = zone_12_damage_multiplier;
+        #[doc = "Damage over time multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_12_DAMAGE_MULTIPLIER_DPS: u32 = zone_12_damage_multiplier_dps;
         #[doc = "Durable resistance (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_12_DURABLE_RESISTANCE: f32 = zone_12_durable_resistance;
         #[doc = "Armor (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -767,6 +805,10 @@ records! {
         ZONE_12_EXPLOSIVE_DAMAGE_PERCENTAGE: f32 = zone_12_explosive_damage_percentage;
         #[doc = "Main health capped (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_12_MAIN_HEALTH_CAPPED: u8 = zone_12_main_health_capped;
+        #[doc = "Damage multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_13_DAMAGE_MULTIPLIER: u32 = zone_13_damage_multiplier;
+        #[doc = "Damage over time multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_13_DAMAGE_MULTIPLIER_DPS: u32 = zone_13_damage_multiplier_dps;
         #[doc = "Durable resistance (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_13_DURABLE_RESISTANCE: f32 = zone_13_durable_resistance;
         #[doc = "Armor (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -787,6 +829,10 @@ records! {
         ZONE_13_EXPLOSIVE_DAMAGE_PERCENTAGE: f32 = zone_13_explosive_damage_percentage;
         #[doc = "Main health capped (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_13_MAIN_HEALTH_CAPPED: u8 = zone_13_main_health_capped;
+        #[doc = "Damage multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_14_DAMAGE_MULTIPLIER: u32 = zone_14_damage_multiplier;
+        #[doc = "Damage over time multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_14_DAMAGE_MULTIPLIER_DPS: u32 = zone_14_damage_multiplier_dps;
         #[doc = "Durable resistance (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_14_DURABLE_RESISTANCE: f32 = zone_14_durable_resistance;
         #[doc = "Armor (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -807,6 +853,10 @@ records! {
         ZONE_14_EXPLOSIVE_DAMAGE_PERCENTAGE: f32 = zone_14_explosive_damage_percentage;
         #[doc = "Main health capped (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_14_MAIN_HEALTH_CAPPED: u8 = zone_14_main_health_capped;
+        #[doc = "Damage multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_15_DAMAGE_MULTIPLIER: u32 = zone_15_damage_multiplier;
+        #[doc = "Damage over time multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_15_DAMAGE_MULTIPLIER_DPS: u32 = zone_15_damage_multiplier_dps;
         #[doc = "Durable resistance (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_15_DURABLE_RESISTANCE: f32 = zone_15_durable_resistance;
         #[doc = "Armor (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -827,6 +877,10 @@ records! {
         ZONE_15_EXPLOSIVE_DAMAGE_PERCENTAGE: f32 = zone_15_explosive_damage_percentage;
         #[doc = "Main health capped (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_15_MAIN_HEALTH_CAPPED: u8 = zone_15_main_health_capped;
+        #[doc = "Damage multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_16_DAMAGE_MULTIPLIER: u32 = zone_16_damage_multiplier;
+        #[doc = "Damage over time multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_16_DAMAGE_MULTIPLIER_DPS: u32 = zone_16_damage_multiplier_dps;
         #[doc = "Durable resistance (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_16_DURABLE_RESISTANCE: f32 = zone_16_durable_resistance;
         #[doc = "Armor (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -847,6 +901,10 @@ records! {
         ZONE_16_EXPLOSIVE_DAMAGE_PERCENTAGE: f32 = zone_16_explosive_damage_percentage;
         #[doc = "Main health capped (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_16_MAIN_HEALTH_CAPPED: u8 = zone_16_main_health_capped;
+        #[doc = "Damage multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_17_DAMAGE_MULTIPLIER: u32 = zone_17_damage_multiplier;
+        #[doc = "Damage over time multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_17_DAMAGE_MULTIPLIER_DPS: u32 = zone_17_damage_multiplier_dps;
         #[doc = "Durable resistance (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_17_DURABLE_RESISTANCE: f32 = zone_17_durable_resistance;
         #[doc = "Armor (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -867,6 +925,10 @@ records! {
         ZONE_17_EXPLOSIVE_DAMAGE_PERCENTAGE: f32 = zone_17_explosive_damage_percentage;
         #[doc = "Main health capped (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_17_MAIN_HEALTH_CAPPED: u8 = zone_17_main_health_capped;
+        #[doc = "Damage multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_18_DAMAGE_MULTIPLIER: u32 = zone_18_damage_multiplier;
+        #[doc = "Damage over time multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_18_DAMAGE_MULTIPLIER_DPS: u32 = zone_18_damage_multiplier_dps;
         #[doc = "Durable resistance (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_18_DURABLE_RESISTANCE: f32 = zone_18_durable_resistance;
         #[doc = "Armor (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -887,6 +949,10 @@ records! {
         ZONE_18_EXPLOSIVE_DAMAGE_PERCENTAGE: f32 = zone_18_explosive_damage_percentage;
         #[doc = "Main health capped (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_18_MAIN_HEALTH_CAPPED: u8 = zone_18_main_health_capped;
+        #[doc = "Damage multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_19_DAMAGE_MULTIPLIER: u32 = zone_19_damage_multiplier;
+        #[doc = "Damage over time multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_19_DAMAGE_MULTIPLIER_DPS: u32 = zone_19_damage_multiplier_dps;
         #[doc = "Durable resistance (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_19_DURABLE_RESISTANCE: f32 = zone_19_durable_resistance;
         #[doc = "Armor (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -907,6 +973,10 @@ records! {
         ZONE_19_EXPLOSIVE_DAMAGE_PERCENTAGE: f32 = zone_19_explosive_damage_percentage;
         #[doc = "Main health capped (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_19_MAIN_HEALTH_CAPPED: u8 = zone_19_main_health_capped;
+        #[doc = "Damage multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_20_DAMAGE_MULTIPLIER: u32 = zone_20_damage_multiplier;
+        #[doc = "Damage over time multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_20_DAMAGE_MULTIPLIER_DPS: u32 = zone_20_damage_multiplier_dps;
         #[doc = "Durable resistance (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_20_DURABLE_RESISTANCE: f32 = zone_20_durable_resistance;
         #[doc = "Armor (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -927,6 +997,10 @@ records! {
         ZONE_20_EXPLOSIVE_DAMAGE_PERCENTAGE: f32 = zone_20_explosive_damage_percentage;
         #[doc = "Main health capped (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_20_MAIN_HEALTH_CAPPED: u8 = zone_20_main_health_capped;
+        #[doc = "Damage multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_21_DAMAGE_MULTIPLIER: u32 = zone_21_damage_multiplier;
+        #[doc = "Damage over time multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_21_DAMAGE_MULTIPLIER_DPS: u32 = zone_21_damage_multiplier_dps;
         #[doc = "Durable resistance (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_21_DURABLE_RESISTANCE: f32 = zone_21_durable_resistance;
         #[doc = "Armor (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -947,6 +1021,10 @@ records! {
         ZONE_21_EXPLOSIVE_DAMAGE_PERCENTAGE: f32 = zone_21_explosive_damage_percentage;
         #[doc = "Main health capped (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_21_MAIN_HEALTH_CAPPED: u8 = zone_21_main_health_capped;
+        #[doc = "Damage multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_22_DAMAGE_MULTIPLIER: u32 = zone_22_damage_multiplier;
+        #[doc = "Damage over time multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_22_DAMAGE_MULTIPLIER_DPS: u32 = zone_22_damage_multiplier_dps;
         #[doc = "Durable resistance (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_22_DURABLE_RESISTANCE: f32 = zone_22_durable_resistance;
         #[doc = "Armor (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -967,6 +1045,10 @@ records! {
         ZONE_22_EXPLOSIVE_DAMAGE_PERCENTAGE: f32 = zone_22_explosive_damage_percentage;
         #[doc = "Main health capped (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_22_MAIN_HEALTH_CAPPED: u8 = zone_22_main_health_capped;
+        #[doc = "Damage multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_23_DAMAGE_MULTIPLIER: u32 = zone_23_damage_multiplier;
+        #[doc = "Damage over time multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_23_DAMAGE_MULTIPLIER_DPS: u32 = zone_23_damage_multiplier_dps;
         #[doc = "Durable resistance (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_23_DURABLE_RESISTANCE: f32 = zone_23_durable_resistance;
         #[doc = "Armor (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -987,6 +1069,10 @@ records! {
         ZONE_23_EXPLOSIVE_DAMAGE_PERCENTAGE: f32 = zone_23_explosive_damage_percentage;
         #[doc = "Main health capped (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_23_MAIN_HEALTH_CAPPED: u8 = zone_23_main_health_capped;
+        #[doc = "Damage multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_24_DAMAGE_MULTIPLIER: u32 = zone_24_damage_multiplier;
+        #[doc = "Damage over time multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_24_DAMAGE_MULTIPLIER_DPS: u32 = zone_24_damage_multiplier_dps;
         #[doc = "Durable resistance (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_24_DURABLE_RESISTANCE: f32 = zone_24_durable_resistance;
         #[doc = "Armor (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -1007,6 +1093,10 @@ records! {
         ZONE_24_EXPLOSIVE_DAMAGE_PERCENTAGE: f32 = zone_24_explosive_damage_percentage;
         #[doc = "Main health capped (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_24_MAIN_HEALTH_CAPPED: u8 = zone_24_main_health_capped;
+        #[doc = "Damage multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_25_DAMAGE_MULTIPLIER: u32 = zone_25_damage_multiplier;
+        #[doc = "Damage over time multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_25_DAMAGE_MULTIPLIER_DPS: u32 = zone_25_damage_multiplier_dps;
         #[doc = "Durable resistance (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_25_DURABLE_RESISTANCE: f32 = zone_25_durable_resistance;
         #[doc = "Armor (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -1027,6 +1117,10 @@ records! {
         ZONE_25_EXPLOSIVE_DAMAGE_PERCENTAGE: f32 = zone_25_explosive_damage_percentage;
         #[doc = "Main health capped (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_25_MAIN_HEALTH_CAPPED: u8 = zone_25_main_health_capped;
+        #[doc = "Damage multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_26_DAMAGE_MULTIPLIER: u32 = zone_26_damage_multiplier;
+        #[doc = "Damage over time multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_26_DAMAGE_MULTIPLIER_DPS: u32 = zone_26_damage_multiplier_dps;
         #[doc = "Durable resistance (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_26_DURABLE_RESISTANCE: f32 = zone_26_durable_resistance;
         #[doc = "Armor (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -1047,6 +1141,10 @@ records! {
         ZONE_26_EXPLOSIVE_DAMAGE_PERCENTAGE: f32 = zone_26_explosive_damage_percentage;
         #[doc = "Main health capped (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_26_MAIN_HEALTH_CAPPED: u8 = zone_26_main_health_capped;
+        #[doc = "Damage multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_27_DAMAGE_MULTIPLIER: u32 = zone_27_damage_multiplier;
+        #[doc = "Damage over time multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_27_DAMAGE_MULTIPLIER_DPS: u32 = zone_27_damage_multiplier_dps;
         #[doc = "Durable resistance (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_27_DURABLE_RESISTANCE: f32 = zone_27_durable_resistance;
         #[doc = "Armor (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -1067,6 +1165,10 @@ records! {
         ZONE_27_EXPLOSIVE_DAMAGE_PERCENTAGE: f32 = zone_27_explosive_damage_percentage;
         #[doc = "Main health capped (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_27_MAIN_HEALTH_CAPPED: u8 = zone_27_main_health_capped;
+        #[doc = "Damage multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_28_DAMAGE_MULTIPLIER: u32 = zone_28_damage_multiplier;
+        #[doc = "Damage over time multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_28_DAMAGE_MULTIPLIER_DPS: u32 = zone_28_damage_multiplier_dps;
         #[doc = "Durable resistance (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_28_DURABLE_RESISTANCE: f32 = zone_28_durable_resistance;
         #[doc = "Armor (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -1087,6 +1189,10 @@ records! {
         ZONE_28_EXPLOSIVE_DAMAGE_PERCENTAGE: f32 = zone_28_explosive_damage_percentage;
         #[doc = "Main health capped (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_28_MAIN_HEALTH_CAPPED: u8 = zone_28_main_health_capped;
+        #[doc = "Damage multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_29_DAMAGE_MULTIPLIER: u32 = zone_29_damage_multiplier;
+        #[doc = "Damage over time multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_29_DAMAGE_MULTIPLIER_DPS: u32 = zone_29_damage_multiplier_dps;
         #[doc = "Durable resistance (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_29_DURABLE_RESISTANCE: f32 = zone_29_durable_resistance;
         #[doc = "Armor (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -1107,6 +1213,10 @@ records! {
         ZONE_29_EXPLOSIVE_DAMAGE_PERCENTAGE: f32 = zone_29_explosive_damage_percentage;
         #[doc = "Main health capped (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_29_MAIN_HEALTH_CAPPED: u8 = zone_29_main_health_capped;
+        #[doc = "Damage multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_30_DAMAGE_MULTIPLIER: u32 = zone_30_damage_multiplier;
+        #[doc = "Damage over time multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_30_DAMAGE_MULTIPLIER_DPS: u32 = zone_30_damage_multiplier_dps;
         #[doc = "Durable resistance (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_30_DURABLE_RESISTANCE: f32 = zone_30_durable_resistance;
         #[doc = "Armor (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -1127,6 +1237,10 @@ records! {
         ZONE_30_EXPLOSIVE_DAMAGE_PERCENTAGE: f32 = zone_30_explosive_damage_percentage;
         #[doc = "Main health capped (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_30_MAIN_HEALTH_CAPPED: u8 = zone_30_main_health_capped;
+        #[doc = "Damage multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_31_DAMAGE_MULTIPLIER: u32 = zone_31_damage_multiplier;
+        #[doc = "Damage over time multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_31_DAMAGE_MULTIPLIER_DPS: u32 = zone_31_damage_multiplier_dps;
         #[doc = "Durable resistance (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_31_DURABLE_RESISTANCE: f32 = zone_31_durable_resistance;
         #[doc = "Armor (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -1147,6 +1261,10 @@ records! {
         ZONE_31_EXPLOSIVE_DAMAGE_PERCENTAGE: f32 = zone_31_explosive_damage_percentage;
         #[doc = "Main health capped (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_31_MAIN_HEALTH_CAPPED: u8 = zone_31_main_health_capped;
+        #[doc = "Damage multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_32_DAMAGE_MULTIPLIER: u32 = zone_32_damage_multiplier;
+        #[doc = "Damage over time multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_32_DAMAGE_MULTIPLIER_DPS: u32 = zone_32_damage_multiplier_dps;
         #[doc = "Durable resistance (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_32_DURABLE_RESISTANCE: f32 = zone_32_durable_resistance;
         #[doc = "Armor (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -1167,6 +1285,10 @@ records! {
         ZONE_32_EXPLOSIVE_DAMAGE_PERCENTAGE: f32 = zone_32_explosive_damage_percentage;
         #[doc = "Main health capped (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_32_MAIN_HEALTH_CAPPED: u8 = zone_32_main_health_capped;
+        #[doc = "Damage multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_33_DAMAGE_MULTIPLIER: u32 = zone_33_damage_multiplier;
+        #[doc = "Damage over time multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_33_DAMAGE_MULTIPLIER_DPS: u32 = zone_33_damage_multiplier_dps;
         #[doc = "Durable resistance (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_33_DURABLE_RESISTANCE: f32 = zone_33_durable_resistance;
         #[doc = "Armor (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -1187,6 +1309,10 @@ records! {
         ZONE_33_EXPLOSIVE_DAMAGE_PERCENTAGE: f32 = zone_33_explosive_damage_percentage;
         #[doc = "Main health capped (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_33_MAIN_HEALTH_CAPPED: u8 = zone_33_main_health_capped;
+        #[doc = "Damage multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_34_DAMAGE_MULTIPLIER: u32 = zone_34_damage_multiplier;
+        #[doc = "Damage over time multiplier (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        ZONE_34_DAMAGE_MULTIPLIER_DPS: u32 = zone_34_damage_multiplier_dps;
         #[doc = "Durable resistance (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         ZONE_34_DURABLE_RESISTANCE: f32 = zone_34_durable_resistance;
         #[doc = "Armor (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -1667,6 +1793,8 @@ records! {
     }
     #[doc = "A component of an entity: a spray weapon (flamethrowers, the Sterilizer, enemy sprays): the damage its spray deals and the projectiles an enemy spray throws, all in the weapon's own record (no shared settings row)."]
     SprayWeapon(HfSprayWeapon, c"SprayWeaponComponentData", 25480438, ResourceId, 315) {
+        #[doc = "Seconds from the trigger pull to the spray starting (0.7 on the flamethrowers; 0 on the Sterilizer); let go sooner and it stops without firing (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        SPOOL_UP_TIME: f32 = spool_up_time;
         #[doc = "Radius of the capsule joining consecutive spray projectiles (metres; 0: none, as on every player flamer) (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         LINK_RADIUS: f32 = link_radius;
         #[doc = "The projectile type an enemy spray throws (0 on every player flamer: the spray is its particle effect).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
@@ -1676,10 +1804,26 @@ records! {
     }
     #[doc = "A row of a settings table: a booster definition (game.dll +0x32FDA90, a row by the booster's value: HF\\_BOOSTER\\_...)."]
     BoosterSettings(HfBoosterSettings, c"BoosterSettings", 25480438, BoosterId) {
+        #[doc = "The booster's id: its catalogue item (itemId = mixId, progressionCategory 5). Every lookup by id searches it; it must stay (unverified).\n\nApplies: [`Now`](Applies::Now), which is not confirmed."]
+        ID: u32 = id;
         #[doc = "The stratagem type the booster grants (15 for Surplus EAT Allocation, else 0) (unverified).\n\nApplies: [`Now`](Applies::Now), which is not confirmed."]
         GRANTED_STRATAGEM: u32 = granted_stratagem;
         #[doc = "The booster's tuning value, read where its effect applies (what it is depends on the booster: mappings/boosters.json) (unverified).\n\nApplies: [`Now`](Applies::Now), which is not confirmed."]
         TUNING: f32 = tuning;
+        #[doc = "0 hides the booster from the loadout's picker (unverified).\n\nApplies: [`Now`](Applies::Now), which is not confirmed."]
+        ENABLED: u8 = enabled;
+        #[doc = "The text id of its name in the picker (unverified).\n\nApplies: [`Now`](Applies::Now), which is not confirmed."]
+        TITLE: u32 = title;
+        #[doc = "The text id of its name where items are named (the catalogue's item lookups) (unverified).\n\nApplies: [`Now`](Applies::Now), which is not confirmed."]
+        ITEM_NAME: u32 = item_name;
+        #[doc = "The text id of its description; number\\_format inserts its tuning (unverified).\n\nApplies: [`Now`](Applies::Now), which is not confirmed."]
+        DESCRIPTION: u32 = description;
+        #[doc = "Its icon: a sprite of the game's texture atlases (mappings/hud-icons.json), in the picker, the loadout and item cards (unverified).\n\nApplies: [`Now`](Applies::Now), which is not confirmed."]
+        ICON: u64 = icon;
+        #[doc = "How the description shows tuning: 0 not at all, 1 its bits as an integer, 2 a positive integer, 3 a percentage (x 100), 4 a whole number (unverified).\n\nApplies: [`Now`](Applies::Now), which is not confirmed."]
+        NUMBER_FORMAT: u32 = number_format;
+        #[doc = "The thin hash of a package the mission loads while a player holds the booster (0: none) (unverified).\n\nApplies: [`Now`](Applies::Now), which is not confirmed."]
+        PACKAGE: u32 = package;
     }
     #[doc = "A row of a settings table: an armor passive's bonus (id: passive \\* 16 + index; shared by every wearer)."]
     PassiveModifier(HfPassiveModifier, c"PassiveModifier", 25480438, RowId) {
@@ -2069,8 +2213,12 @@ records! {
     }
     #[doc = "A component of an entity: InventoryComponentData (fields from the stats schema)."]
     Inventory(HfInventory, c"InventoryComponentData", 25480438, ResourceId, 241) {
+        #[doc = "The stims a Helldiver drops in with, capped at max\\_amount\\_stims (Hellpod Space Optimization gives the max) (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        START_AMOUNT_STIMS: u32 = start_amount_stims;
         #[doc = "Stims from supply (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
         STIMS_FROM_SUPPLY: u32 = stims_from_supply;
+        #[doc = "The most stims a Helldiver carries: caps the starting stims and every refill (unverified).\n\nApplies: [`Respawn`](Applies::Respawn), which is not confirmed."]
+        MAX_AMOUNT_STIMS: u32 = max_amount_stims;
     }
     #[doc = "A row of a settings table: a melee hit volume (static in game.dll, a record by its RVA; HD2Runtime melee\\_authoring)."]
     MeleeHitVolume(HfMeleeHitVolume, c"MeleeHitVolume", 25480438, RowId) {

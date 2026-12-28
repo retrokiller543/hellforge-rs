@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use anyhow::{Context, Result, ensure};
 
 /// The files of `hellforge::content` with a list.
-const SOURCES: [&str; 4] = ["kinds.rs", "enemies.rs", "customization.rs", "difficulty.rs"];
+const SOURCES: [&str; 5] = ["kinds.rs", "enemies.rs", "customization.rs", "difficulty.rs", "boosters.rs"];
 
 pub fn path() -> PathBuf {
     crate::root().join("crates/hellforge-macros/src/settings.rs")
@@ -54,7 +54,7 @@ pub fn generate(sources: &str) -> Result<String> {
             continue;
         }
         let line = line.trim();
-        if line.is_empty() || line.starts_with("//") {
+        if line.is_empty() || line.starts_with("//") || line.starts_with("#[") {
             continue;
         }
         if !section.is_empty() {

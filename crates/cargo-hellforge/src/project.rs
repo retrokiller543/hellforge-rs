@@ -5,7 +5,7 @@ use std::process::{Command, Stdio};
 use std::{env, fs};
 
 use anyhow::{Context, Result, bail, ensure};
-use hellforge_manifest::Metadata;
+use hellforge_manifest::{Metadata, RELEASED_SDK};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -72,7 +72,8 @@ impl Project {
         Ok(mods)
     }
 
-    /// The version of HellForge's SDK that the mod's bindings are for, which their copy of its header says.
+    /// The SDK version for the manifest of a mod that names none: that of the HellForge that players have, or of the mod's
+    /// bindings when those are older. Their copy of the SDK's header says which they are for.
     pub fn sdk(&self) -> Result<u32> {
         let bindings = self.packages.iter().find(|package| package.name == "hellforge-sys");
         let header =
@@ -80,6 +81,7 @@ impl Project {
         let text = fs::read_to_string(&header).with_context(|| header.display().to_string())?;
         text.lines()
             .find_map(|line| line.strip_prefix("#define HF_MOD_SDK_VERSION ")?.trim().parse().ok())
+            .map(|sdk: u32| sdk.min(RELEASED_SDK))
             .with_context(|| format!("{} has no HF_MOD_SDK_VERSION", header.display()))
     }
 }

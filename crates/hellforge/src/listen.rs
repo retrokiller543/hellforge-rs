@@ -112,6 +112,33 @@ unsafe extern "C" fn screen_event<F: Fn(&Mod<Game>) + Send + Sync>(
     listener.run(|hf, call| call(hf));
 }
 
+/// # Safety
+///
+/// As `screen_event`.
+#[cfg(feature = "nightly")]
+unsafe extern "C" fn tab_event<F: Fn(&Mod<Game>, bool) + Send + Sync>(
+    _: *mut HfMod,
+    _: u32,
+    selected: c_int,
+    user: *mut c_void,
+) {
+    // SAFETY: as `load_event`.
+    let listener = unsafe { &*user.cast::<Listener<Game, F>>() };
+    listener.run(|hf, call| call(hf, selected != 0));
+}
+
+/// Has HellForge call the listener when the player picks a menu tab or leaves it. `register` is as for [`on_screen`].
+#[cfg(feature = "nightly")]
+pub(crate) fn on_tab<F: Fn(&Mod<Game>, bool) + Send + Sync + 'static>(
+    hf: &Mod<impl Context>,
+    name: &'static str,
+    listener: F,
+    register: impl FnOnce(sys::HfMenuTabCallback, *mut c_void) -> Result<(), Error>,
+) -> Result<(), Error> {
+    // SAFETY: HellForge calls these on the game thread.
+    unsafe { Listener::<Game, _>::register(hf, name, listener, |user| register(Some(tab_event::<F>), user)) }
+}
+
 /// Has HellForge call the listener for a click in a screen, or when it closes. `register` gets the callback and its `user`.
 pub(crate) fn on_screen<F: Fn(&Mod<Game>) + Send + Sync + 'static>(
     hf: &Mod<impl Context>,
@@ -386,4 +413,10 @@ game_events! {
     ///
     /// Needs mod SDK 11.
     on_bughole: BugholeClosed;
+    /// Calls the listener after the game has sent an entity's animations an event, on each machine that does.
+    ///
+    /// It comes also for an event that the entity has no animation for. Some do not come, among them the Helldiver's reloads
+    /// and draws. Needs mod SDK 23 and the `nightly` feature.
+    #[cfg(feature = "nightly")]
+    on_animation: Animation;
 }

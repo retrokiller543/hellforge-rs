@@ -1,0 +1,7 @@
+adding weapon retrokiller543/heavy_loads/rifle "AR-23H Liberator Heavy" (entity 2467a1da7c34b5d4, loadout id 2467a1da) as a copy of loadout item aa035309, 0 record(s) of its own
+adding attachment retrokiller543.heavy-loads:Standard (item 9f197952) as a copy of item 5f6938e0 on 1 weapon(s), 0 value(s) of its own
+adding damage retrokiller543.heavy-loads:HeavyHit as id 650: a copy of id 108, x2
+adding projectile retrokiller543.heavy-loads:HeavyRound as type 351: a copy of type 276, its own damage
+adding attachment retrokiller543.heavy-loads:Heavy (item c641c6b8) as a copy of item 5f6938e0 on 1 weapon(s), 2 value(s) of its own
+add_menu_tab(ROUNDS): refused: menu tabs are for game build 25480438, not loader-test
+ WARN heavy_loads: there is no tab to change the rounds: HellForge refused add_menu_tab: add_menu_tab(ROUNDS): refused: menu tabs are for game build 25480438, not loader-test
