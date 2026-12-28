@@ -37,6 +37,8 @@
 //! On the game's thread, a mod can also act on the player's [Helldiver](helldiver), such as heal it, on any [`entity`], and
 //! put explosions, projectiles and Pelicans into [the mission](world). Its rules for [`shots`] change how the player's fly.
 //!
+//! It can see who [plays](player), where their Helldivers are and what they wear on their back.
+//!
 //! A mod can also open [screens](ui) in the game's own UI.
 //!
 //! Several mods can use what one of them adds: see [`provided`].
@@ -66,7 +68,8 @@
 //!
 //! # What is not covered
 //!
-//! Hooks on the game's functions, its memory, its own network messages and drawing over the game have no safe API here.
+//! The game's [`memory`] is safe to read, but not to write. Hooks on the game's functions, its own network messages and drawing
+//! over the game have no safe API here.
 //! [The raw SDK](Mod#the-raw-sdk) has them, as [`sys`] and [`api_fn!`]: a mod can call all that a C mod can.
 //!
 //! # Building
@@ -93,9 +96,11 @@ mod listen;
 #[cfg(feature = "log")]
 mod logger;
 mod macros;
+pub mod memory;
 mod module;
 mod package;
 mod panics;
+pub mod player;
 pub mod provided;
 mod queue;
 pub mod session;

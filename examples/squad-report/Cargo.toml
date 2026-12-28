@@ -1,0 +1,22 @@
+[package]
+name = "squad-report"
+description = "Writes every player's health, position and backpack to its log, and again when they change. It changes nothing."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[package.metadata.hellforge]
+author = "retrokiller543"
+name = "Squad Report (Rust)"
+gameplay = false
+sdk = 16
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+hellforge.workspace = true
+
+[lints]
+workspace = true

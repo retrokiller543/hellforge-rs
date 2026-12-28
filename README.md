@@ -330,11 +330,29 @@ fn crowned(hf: &Mod<Game>, crowned: &Crowned, from: PeerId) {
 table that the host keeps for everyone: `hf.set_row(champion, &Lives(3))`, and `#[on(row)]` for its changes.
 `examples/team-score` uses both. The docs of `hellforge::coop` have the rest.
 
+## The game's memory
+
+Some things HellForge has no call for, and this crate reads them from the game's memory:
+
+```rust
+for player in hf.players()? {
+    let Some(helldiver) = player.helldiver.map(|id| hf.entity(id)) else { continue };
+    let (health, position) = (helldiver.health()?, helldiver.position()?);
+    let backpack = helldiver.backpack()?;
+}
+```
+
+`hf.memory()` reads the rest: `memory.global(c"HealthManager")` is where the game has an object, `memory.read(address)` what is
+there, and `game_fn!(hf, HfFn_UnitFromHandle)` one of the game's functions. An address where nothing is gives an error and not a
+crash. This is all for one build of the game, so on another it is an error until the mod is built again with a newer version of this
+crate. `examples/squad-report` uses it. The docs of `hellforge::memory` have the rest.
+
 ## What is not covered
 
-Hooks, the game's memory, its own network messages and drawing over the game have no safe API yet. A mod can call all that a
-C mod can, in `unsafe` code: `hellforge::api_fn!(hf, hook_ex)` is a function of HellForge's table, `hf.raw()` is the mod that it
-takes, and `hellforge::sys` has the types. The docs of `Mod`, under "The raw SDK", say what to look out for.
+Hooks, the game's own network messages and drawing over the game have no safe API yet, and writing its memory is `unsafe`. A
+mod can call all that a C mod can, in `unsafe` code: `hellforge::api_fn!(hf, hook_ex)` is a function of HellForge's table,
+`hf.raw()` is the mod that it takes, and `hellforge::sys` has the types. The docs of `Mod`, under "The raw SDK", say what to
+look out for.
 
 ## What is where
 
@@ -359,6 +377,7 @@ takes, and `hellforge::sys` has the types. The docs of `Mod`, under "The raw SDK
 | `examples/hole-breaker` | sets off an explosion in every bug hole that closes |
 | `examples/killing-spree` | has the Liberator's rounds home in on enemies, and get stronger with every kill |
 | `examples/after-action` | counts kills on the screen, and shows them in a menu after the mission |
+| `examples/squad-report` | writes every player's health, position and backpack to its log |
 | `examples/tiger-stripe` | adds a paint for weapons, and a skin for the Pelican |
 | `examples/hell-forge` | adds a difficulty level after Super Helldive |
 | `examples/arsenal-core` | adds a projectile for other mods, under a name from the library `examples/arsenal` |

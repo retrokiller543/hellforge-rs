@@ -16,7 +16,7 @@
 //! HellForge does these through the game's own functions, which it knows on one build of the game. On another it refuses
 //! them, as it does when there is no Helldiver, or it is down. Each is then a [`Refused`](Error::Refused) with the reason.
 //!
-//! Other players' Helldivers are [entities](crate::entity) like any other.
+//! Other players' Helldivers are [entities](crate::entity) like any other, and [`Mod::players`] has them.
 //!
 //! [`Mod::set_passives`] has the player's armor give other passives than its own.
 
@@ -82,6 +82,10 @@ pub struct LimbState {
 }
 
 impl<'a> Helldiver<'a> {
+    pub(crate) fn hf(self) -> &'a Mod<Game> {
+        self.0
+    }
+
     /// Heals this much health, above 0, up to the most it can have. Each limb gets the same share.
     ///
     /// Needs mod SDK 11.
@@ -91,8 +95,7 @@ impl<'a> Helldiver<'a> {
 
     /// One of its limbs, to mend or injure.
     ///
-    /// HellForge does not say which entity the player's Helldiver is, so how the limb is now is only known of one that an
-    /// event named, with [`Entity::limb_state`](crate::entity::Entity::limb_state).
+    /// How the limb is now, [`Entity::limb_state`](crate::entity::Entity::limb_state) says of its [`entity`](Self::entity).
     pub fn limb(self, limb: Limb) -> PlayerLimb<'a> {
         PlayerLimb { hf: self.0, limb }
     }
