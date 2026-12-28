@@ -1,51 +1,58 @@
 //! What every player wears, from the game's memory.
 //!
-//! HellForge's header has the names of the objects (`CustomizationManager`, `PlayerManager` and `LocalUser`), and its loader reads the
+//! HellForge's header has the names of the objects (`CustomizationManager` and `PlayerManager`), and its loader reads the
 //! same records for `get_passives`, for the machine's own player. Of game build 25480438 is known:
 //!
 //! | Record | Fields |
 //! |---|---|
 //! | `PlayerManager` | +0x84 how many players (u32), +0xE8 pointers to their entities' descriptors, +0x2C8 their peer ids (u64, 0x38 apart) |
-//! | `CustomizationManager` | +0x00 pointers to the kits, +0x08 how many (u32), +0x28 how many passives (u32), +0x30 the place of each passive, by its number (42 of i32), +0x8E8 how many outfits (u32), +0x930 which outfit an entity has, +0x948 pointers to the descriptors of those entities, +0x96C the outfits, 0x44 apart |
+//! | `CustomizationManager` | +0x00 pointers to the kits, +0x08 how many (u32), +0x28 how many passives (u32), +0x30 the place of each passive, by its number (42 of i32), +0x8E8 how many outfits (u32), +0x930 a map from entities to their outfits, +0x948 pointers to the descriptors of those entities, +0x96C the outfits, 0x44 apart |
 //! | descriptor | +0x08 entity (u32) |
-//! | map at +0x930 | pointer to its slots, and then capacity, empty key, multiplier (u32 each); a slot is an entity and an index (u32 each) |
 //! | outfit | +0x04 helmet, +0x0C armor, +0x38 passive of the helmet, +0x3C passive of the armor (u32 each) |
 //! | kit | +0x00 id, +0x1C passive, +0x28 type (u32 each) |
 //!
 //! Another mod may move the players' records, for more than four of them. Every outfit is therefore checked to be of the entity that it
 //! was looked up for.
 
-use std::ffi::{CStr, c_char, c_void};
+use std::ffi::CStr;
 use std::fmt;
 
-use hellforge::id::{PassiveId, PeerId};
-use hellforge::sys::HfMod;
-use hellforge::{Game, Mod, api_fn};
-
-/// The game build whose records these are.
-pub const BUILD: &str = "25480438";
+use hellforge::id::{EntityId, PassiveId, PeerId};
+use hellforge::{Error, Game, Mod};
 
 const MOST_PLAYERS: u32 = 4;
 // More than the game has, so a count above these is something else.
 const MOST_KITS: u32 = 4096;
-const MOST_SLOTS: u32 = 64;
 /// The passive numbers that the game has places for, with the unused ones.
 const PASSIVES: u32 = 42;
 
 const ARMOR: u32 = 0;
 const HELMET: u32 = 1;
 
-/// The game's memory is not as this file says, so nothing can be read from it.
-#[derive(Debug, PartialEq, Eq)]
-pub struct Layout(pub &'static str);
+/// Why nothing can be read.
+#[derive(Debug, PartialEq)]
+pub enum Failure {
+    /// The game's memory is not as this file says.
+    Layout(&'static str),
+    Memory(Error),
+}
 
-impl fmt::Display for Layout {
+impl fmt::Display for Failure {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.0)
+        match self {
+            Self::Layout(what) => f.write_str(what),
+            Self::Memory(error) => error.fmt(f),
+        }
     }
 }
 
-const UNREADABLE: Layout = Layout("the game's memory cannot be read where the armor should be");
+impl From<Error> for Failure {
+    fn from(error: Error) -> Self {
+        Self::Memory(error)
+    }
+}
+
+use Failure::Layout;
 
 /// What the game has to wear.
 #[derive(Debug, PartialEq, Eq)]
@@ -80,60 +87,56 @@ pub struct Piece {
     pub own: Option<PassiveId>,
 }
 
-/// The game's memory. A bad address is an error here, and not a crash.
+/// What this needs of [`hellforge::memory`], which the tests stand in for.
 pub trait Memory {
-    /// Where a global object of the game is, or 0 when there is none yet.
-    fn object(&self, name: &CStr) -> Result<u64, Layout>;
-    fn read(&self, address: u64, into: &mut [u8]) -> Result<(), Layout>;
-
-    fn u32(&self, address: u64) -> Result<u32, Layout> {
-        let mut bytes = [0; 4];
-        self.read(address, &mut bytes)?;
-        Ok(u32::from_le_bytes(bytes))
-    }
-
-    fn u64(&self, address: u64) -> Result<u64, Layout> {
-        let mut bytes = [0; 8];
-        self.read(address, &mut bytes)?;
-        Ok(u64::from_le_bytes(bytes))
-    }
+    /// Where a global object of the game is, or `None` when there is none yet.
+    fn global(&self, name: &CStr) -> Result<Option<usize>, Error>;
+    fn u32(&self, address: usize) -> Result<u32, Error>;
+    fn u64(&self, address: usize) -> Result<u64, Error>;
+    /// The address at this address, or `None` for null.
+    fn pointer(&self, address: usize) -> Result<Option<usize>, Error>;
+    /// The index that one of the game's maps has for an entity.
+    fn index_of(&self, map: usize, entity: EntityId) -> Result<Option<usize>, Error>;
+    /// Who plays on this machine.
+    fn local_player(&self) -> Result<Option<PeerId>, Error>;
 }
 
 /// What there is to wear, and what everybody wears. `None` while the game has no list of armor.
-pub fn read(memory: &impl Memory) -> Result<Option<(Armory, Vec<Player>)>, Layout> {
-    let customization = memory.object(c"CustomizationManager")?;
-    let players = memory.object(c"PlayerManager")?;
-    let user = memory.object(c"LocalUser")?;
-    if customization == 0 || memory.u64(customization)? == 0 || memory.u32(customization + 0x8)? == 0 {
+pub fn read(memory: &impl Memory) -> Result<Option<(Armory, Vec<Player>)>, Failure> {
+    let Some(customization) = memory.global(c"CustomizationManager")? else { return Ok(None) };
+    if memory.pointer(customization)?.is_none() || memory.u32(customization + 0x8)? == 0 {
         return Ok(None);
     }
     let armory = read_armory(memory, customization)?;
-    if players == 0 || user == 0 {
-        return Ok(Some((armory, Vec::new())));
-    }
+    let Some(players) = memory.global(c"PlayerManager")? else { return Ok(Some((armory, Vec::new()))) };
 
     let count = memory.u32(players + 0x84)?;
     if count > MOST_PLAYERS {
         return Err(Layout("the list of players is not where it should be, or another mod has made room for more"));
     }
-    let local = memory.u64(user + 0xB398)?;
+    let local = memory.local_player()?;
     let mut all = Vec::new();
-    for i in 0..u64::from(count) {
-        let peer = memory.u64(players + 0x2C8 + 0x38 * i)?;
-        if peer == 0 {
+    for i in 0..count as usize {
+        let peer = PeerId(memory.u64(players + 0x2C8 + 0x38 * i)?);
+        if peer.0 == 0 {
             continue;
         }
-        let descriptor = memory.u64(players + 0xE8 + 8 * i)?;
-        let entity = if descriptor == 0 { 0 } else { memory.u32(descriptor + 8)? };
-        let outfit = read_outfit(memory, customization, armory.kits, entity)?;
-        all.push(Player { peer: PeerId(peer), is_local: peer == local, outfit });
+        let entity = match memory.pointer(players + 0xE8 + 8 * i)? {
+            Some(descriptor) => Some(EntityId(memory.u32(descriptor + 8)?)).filter(|entity| entity.0 != 0),
+            None => None,
+        };
+        let outfit = match entity {
+            Some(entity) => read_outfit(memory, customization, armory.kits, entity)?,
+            None => Err("the game has no entity for this player yet"),
+        };
+        all.push(Player { peer, is_local: Some(peer) == local, outfit });
     }
     // Players change places when one leaves.
     all.sort_by_key(|player| (!player.is_local, player.peer.0));
     Ok(Some((armory, all)))
 }
 
-fn read_armory(memory: &impl Memory, customization: u64) -> Result<Armory, Layout> {
+fn read_armory(memory: &impl Memory, customization: usize) -> Result<Armory, Failure> {
     let (kits, passives) = (memory.u32(customization + 0x8)?, memory.u32(customization + 0x28)?);
     if kits > MOST_KITS || passives == 0 || passives > PASSIVES {
         return Err(Layout("the list of armor is not where it should be"));
@@ -141,7 +144,7 @@ fn read_armory(memory: &impl Memory, customization: u64) -> Result<Armory, Layou
     let mut free = Vec::new();
     for number in 0..PASSIVES {
         // Unused ones have -1, which is above every count.
-        if memory.u32(customization + 0x30 + 4 * u64::from(number))? >= passives {
+        if memory.u32(customization + 0x30 + 4 * number as usize)? >= passives {
             free.push(number);
         }
     }
@@ -150,26 +153,26 @@ fn read_armory(memory: &impl Memory, customization: u64) -> Result<Armory, Layou
 
 fn read_outfit(
     memory: &impl Memory,
-    customization: u64,
+    customization: usize,
     kits: u32,
-    entity: u32,
-) -> Result<Result<Outfit, &'static str>, Layout> {
-    if entity == 0 {
-        return Ok(Err("the game has no entity for this player yet"));
-    }
-    let Some(index) = find(memory, customization + 0x930, entity)? else {
+    entity: EntityId,
+) -> Result<Result<Outfit, &'static str>, Failure> {
+    let Some(index) = memory.index_of(customization + 0x930, entity)? else {
         return Ok(Err("the game has no outfit for this player yet"));
     };
-    if index >= memory.u32(customization + 0x8E8)?.min(MOST_PLAYERS) {
+    if index >= memory.u32(customization + 0x8E8)?.min(MOST_PLAYERS) as usize {
         return Err(Layout("the players' outfits are not where they should be, or another mod has moved them"));
     }
-    let descriptor = memory.u64(customization + 0x948 + 8 * u64::from(index))?;
-    if descriptor == 0 || memory.u32(descriptor + 8)? != entity {
+    let owner = match memory.pointer(customization + 0x948 + 8 * index)? {
+        Some(descriptor) => memory.u32(descriptor + 8)?,
+        None => 0,
+    };
+    if owner != entity.0 {
         return Err(Layout("an outfit is not of the player that it should be of"));
     }
 
-    let outfit = customization + 0x96C + 0x44 * u64::from(index);
-    let piece = |kit, passive, kind| -> Result<Piece, Layout> {
+    let outfit = customization + 0x96C + 0x44 * index;
+    let piece = |kit, passive, kind| -> Result<Piece, Failure> {
         let kit = memory.u32(outfit + kit)?;
         Ok(Piece {
             kit,
@@ -184,66 +187,59 @@ fn read_outfit(
     Ok(Ok(Outfit { armor, helmet }))
 }
 
-/// The index that one of the game's hash maps has for an entity.
-fn find(memory: &impl Memory, map: u64, entity: u32) -> Result<Option<u32>, Layout> {
-    let slots = memory.u64(map)?;
-    let (capacity, empty, multiplier) = (memory.u32(map + 8)?, memory.u32(map + 12)?, memory.u32(map + 16)?);
-    if slots == 0 || capacity == 0 || capacity > MOST_SLOTS {
-        return Err(Layout("the map from players to outfits is not where it should be"));
-    }
-    let first = entity.wrapping_mul(multiplier);
-    for step in 0..capacity {
-        let slot = slots + 8 * u64::from(first.wrapping_add(step) % capacity);
-        match memory.u32(slot)? {
-            key if key == entity => return memory.u32(slot + 4).map(Some),
-            key if key == empty => return Ok(None),
-            _ => {}
-        }
-    }
-    Ok(None)
-}
-
 /// The passive that the game's list has for a kit.
-fn own(memory: &impl Memory, customization: u64, kits: u32, id: u32, kind: u32) -> Result<Option<PassiveId>, Layout> {
-    let list = memory.u64(customization)?;
-    for i in 0..u64::from(kits) {
-        let kit = memory.u64(list + 8 * i)?;
-        if kit != 0 && memory.u32(kit)? == id && memory.u32(kit + 0x28)? == kind {
+fn own(
+    memory: &impl Memory,
+    customization: usize,
+    kits: u32,
+    id: u32,
+    kind: u32,
+) -> Result<Option<PassiveId>, Failure> {
+    let Some(list) = memory.pointer(customization)? else { return Ok(None) };
+    for i in 0..kits as usize {
+        let Some(kit) = memory.pointer(list + 8 * i)? else { continue };
+        if memory.u32(kit)? == id && memory.u32(kit + 0x28)? == kind {
             return Ok(Some(PassiveId(memory.u32(kit + 0x1C)?)));
         }
     }
     Ok(None)
 }
 
-/// The running game's memory, on its own thread.
+/// The running game's memory.
 pub struct GameMemory<'a> {
     hf: &'a Mod<Game>,
-    global: unsafe extern "C" fn(*mut HfMod, *const c_char) -> usize,
-    read: unsafe extern "C" fn(usize, *mut c_void, usize) -> i32,
+    memory: hellforge::memory::Memory<'a>,
 }
 
 impl<'a> GameMemory<'a> {
-    pub fn new(hf: &'a Mod<Game>) -> Result<Self, Layout> {
-        const OLD: Layout = Layout("this HellForge is too old");
-        Ok(Self { hf, global: api_fn!(hf, global).ok_or(OLD)?, read: api_fn!(hf, read).ok_or(OLD)? })
+    pub fn new(hf: &'a Mod<Game>) -> Result<Self, Failure> {
+        Ok(Self { hf, memory: hf.memory()? })
     }
 }
 
 impl Memory for GameMemory<'_> {
-    fn object(&self, name: &CStr) -> Result<u64, Layout> {
-        // SAFETY: HellForge's function, with this mod and a C string. It answers 0 unless the game's code is what it knows.
-        match unsafe { (self.global)(self.hf.raw().as_ptr(), name.as_ptr()) } {
-            0 => Err(Layout("HellForge does not know where this game has its players and armor")),
-            cell => self.u64(cell as u64),
-        }
+    fn global(&self, name: &CStr) -> Result<Option<usize>, Error> {
+        self.memory.global(name)
     }
 
-    fn read(&self, address: u64, into: &mut [u8]) -> Result<(), Layout> {
-        // SAFETY: HellForge's function, which checks the address, and a buffer of this size.
-        match unsafe { (self.read)(address as usize, into.as_mut_ptr().cast(), into.len()) } {
-            0 => Ok(()),
-            _ => Err(UNREADABLE),
-        }
+    fn u32(&self, address: usize) -> Result<u32, Error> {
+        self.memory.read(address)
+    }
+
+    fn u64(&self, address: usize) -> Result<u64, Error> {
+        self.memory.read(address)
+    }
+
+    fn pointer(&self, address: usize) -> Result<Option<usize>, Error> {
+        self.memory.pointer(address)
+    }
+
+    fn index_of(&self, map: usize, entity: EntityId) -> Result<Option<usize>, Error> {
+        self.memory.index_of(map, entity)
+    }
+
+    fn local_player(&self) -> Result<Option<PeerId>, Error> {
+        self.hf.local_player()
     }
 }
 

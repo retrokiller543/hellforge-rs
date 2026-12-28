@@ -9,9 +9,9 @@ mod worn;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 
-use hellforge::{Game, Init, Loader, Mod, Result, on, tracing};
+use hellforge::{Error, Game, Init, Loader, Mod, Result, on, tracing};
 use names::Name;
-use worn::{Armory, GameMemory, Layout, Outfit, Piece, Player};
+use worn::{Armory, Failure, GameMemory, Outfit, Piece, Player};
 
 /// Seconds between two looks.
 const EVERY: f32 = 0.5;
@@ -23,13 +23,6 @@ static READY: AtomicBool = AtomicBool::new(false);
 
 #[hellforge::mod_entry]
 fn init(hf: &Mod<Init>) -> Result {
-    let build = hf.game_build();
-    if build != worn::BUILD {
-        let why = format!("off: this is game build {build}, and the mod knows only {}", worn::BUILD);
-        tracing::warn!("{why}");
-        hf.set_status(why)?;
-        return Ok(());
-    }
     let report = Mutex::new(Report::default());
     hf.on_update(move |hf, seconds| {
         if READY.load(Ordering::Acquire) {
@@ -72,7 +65,9 @@ impl Report {
                 }
             }
             Err(why) => {
-                self.failed += 1;
+                // Another build of the game stays another.
+                let hopeless = matches!(why, Failure::Memory(Error::GameBuild { .. }));
+                self.failed = if hopeless { TRIES } else { self.failed + 1 };
                 match self.failed {
                     1 => tracing::warn!("{why}; it tries again"),
                     TRIES => tracing::warn!("it stops: {why}"),
@@ -88,7 +83,7 @@ impl Report {
         }
     }
 
-    fn look(&mut self, memory: &GameMemory) -> Result<(), Layout> {
+    fn look(&mut self, memory: &GameMemory) -> Result<(), Failure> {
         let Some((armory, players)) = worn::read(memory)? else { return Ok(()) };
         if self.armory.as_ref() != Some(&armory) {
             tracing::info!(

@@ -51,6 +51,27 @@ pub enum Error {
         /// What is wrong with it.
         reason: NeedsReason,
     },
+    /// The game is another build than the one that this crate knows the [memory](crate::memory) of.
+    #[error("this mod knows game build {needs}, and this is {has}")]
+    GameBuild {
+        /// The build that it knows.
+        needs: &'static str,
+        /// The one that runs.
+        has: String,
+    },
+    /// HellForge does not know where the game has something, or its code there is not what it should be. HellForge says more in the
+    /// mod's log, the first time.
+    #[error("HellForge does not know where the game has its {name}")]
+    Unmapped {
+        /// What it is, mostly by HellForge's name for it.
+        name: String,
+    },
+    /// There is no [memory](crate::memory) at an address.
+    #[error("the game's memory has nothing at {address:#x}")]
+    Unreadable {
+        /// The address.
+        address: usize,
+    },
     /// Another mod is there, but it has not added what this one [uses](crate::provided).
     #[error("{} ({}) has no {what} named {name:?}: do the versions of the two mods fit together?", .other.title(), .other.id())]
     NotProvided {

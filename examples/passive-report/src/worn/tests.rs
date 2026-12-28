@@ -1,43 +1,67 @@
 use super::*;
 use std::collections::HashMap;
 
-const PLAYERS: u64 = 0x1_0000;
-const CUSTOMIZATION: u64 = 0x2_0000;
-const USER: u64 = 0x3_0000;
-const LIST: u64 = 0x5_0000;
-const SLOTS: u64 = 0x6_0000;
-const KITS: u64 = 0x7_0000;
-const DESCRIPTORS: u64 = 0x8_0000;
+const PLAYERS: usize = 0x1_0000;
+const CUSTOMIZATION: usize = 0x2_0000;
+const LIST: usize = 0x5_0000;
+const KITS: usize = 0x7_0000;
+const DESCRIPTORS: usize = 0x8_0000;
 
 const LOCAL: u64 = 0x1100_0010_0000_0002;
 const ALLY: u64 = 0x1100_0010_0000_0001;
 
-/// The words that a game has. All others cannot be read.
-struct Fake(HashMap<u64, u8>);
+/// The bytes that a game has, and what its map from entities to outfits says. All other bytes cannot be read.
+struct Fake {
+    bytes: HashMap<usize, u8>,
+    outfits: HashMap<EntityId, usize>,
+}
+
+impl Fake {
+    fn read<const N: usize>(&self, address: usize) -> Result<[u8; N], Error> {
+        let mut bytes = [0; N];
+        for (at, byte) in (address..).zip(&mut bytes) {
+            *byte = *self.bytes.get(&at).ok_or(Error::Unreadable { address })?;
+        }
+        Ok(bytes)
+    }
+}
 
 impl Memory for Fake {
-    fn object(&self, name: &CStr) -> Result<u64, Layout> {
+    fn global(&self, name: &CStr) -> Result<Option<usize>, Error> {
         match name.to_bytes() {
-            b"PlayerManager" => Ok(PLAYERS),
-            b"CustomizationManager" => Ok(CUSTOMIZATION),
-            b"LocalUser" => Ok(USER),
-            _ => Err(UNREADABLE),
+            b"PlayerManager" => Ok(Some(PLAYERS)),
+            b"CustomizationManager" => Ok(Some(CUSTOMIZATION)),
+            _ => Err(Error::Unmapped { name: name.to_string_lossy().into_owned() }),
         }
     }
 
-    fn read(&self, address: u64, into: &mut [u8]) -> Result<(), Layout> {
-        for (address, byte) in (address..).zip(into) {
-            *byte = *self.0.get(&address).ok_or(UNREADABLE)?;
-        }
-        Ok(())
+    fn u32(&self, address: usize) -> Result<u32, Error> {
+        self.read(address).map(u32::from_le_bytes)
+    }
+
+    fn u64(&self, address: usize) -> Result<u64, Error> {
+        self.read(address).map(u64::from_le_bytes)
+    }
+
+    fn pointer(&self, address: usize) -> Result<Option<usize>, Error> {
+        self.u64(address).map(|pointer| (pointer != 0).then_some(pointer as usize))
+    }
+
+    fn index_of(&self, map: usize, entity: EntityId) -> Result<Option<usize>, Error> {
+        assert_eq!(map, CUSTOMIZATION + 0x930);
+        Ok(self.outfits.get(&entity).copied())
+    }
+
+    fn local_player(&self) -> Result<Option<PeerId>, Error> {
+        Ok(Some(PeerId(LOCAL)))
     }
 }
 
 impl Fake {
-    /// Two players. The ally is first, and both have the same first slot in the map, so the second is one further.
+    /// Two players, whose outfits are in another order than they are.
     fn new() -> Self {
-        let mut game = Self(HashMap::new());
-        game.put_u64(CUSTOMIZATION, LIST);
+        let mut game = Self { bytes: HashMap::new(), outfits: HashMap::new() };
+        game.put_u64(CUSTOMIZATION, LIST as u64);
         game.put(CUSTOMIZATION + 0x8, 3);
         game.put(CUSTOMIZATION + 0x28, 3);
         for number in 0..42 {
@@ -45,33 +69,22 @@ impl Fake {
         }
         for (i, (id, passive, kind)) in [(0xA1, 1, ARMOR), (0xA2, 2, ARMOR), (0xB1, 0, HELMET)].into_iter().enumerate()
         {
-            let kit = KITS + 0x40 * i as u64;
-            game.put_u64(LIST + 8 * i as u64, kit);
+            let kit = KITS + 0x40 * i;
+            game.put_u64(LIST + 8 * i, kit as u64);
             game.put(kit, id);
             game.put(kit + 0x1C, passive);
             game.put(kit + 0x28, kind);
         }
 
-        game.put_u64(USER + 0xB398, LOCAL);
         game.put(PLAYERS + 0x84, 2);
         game.put(CUSTOMIZATION + 0x8E8, 2);
-        game.put_u64(CUSTOMIZATION + 0x930, SLOTS);
-        for (at, value) in [(8, 8), (12, u32::MAX), (16, 3)] {
-            game.put(CUSTOMIZATION + 0x930 + at, value);
-        }
-        for slot in 0..8 {
-            game.put(SLOTS + 8 * slot, u32::MAX);
-        }
-        for (i, (peer, entity, index, slot, armor)) in
-            [(ALLY, 9, 1, 3, 0xA2), (LOCAL, 17, 0, 4, 0xA1)].into_iter().enumerate()
-        {
-            let (i, descriptor) = (i as u64, DESCRIPTORS + 0x20 * i as u64);
+        for (i, (peer, entity, index, armor)) in [(ALLY, 9, 1, 0xA2), (LOCAL, 17, 0, 0xA1)].into_iter().enumerate() {
+            let descriptor = DESCRIPTORS + 0x20 * i;
             game.put_u64(PLAYERS + 0x2C8 + 0x38 * i, peer);
-            game.put_u64(PLAYERS + 0xE8 + 8 * i, descriptor);
+            game.put_u64(PLAYERS + 0xE8 + 8 * i, descriptor as u64);
             game.put(descriptor + 8, entity);
-            game.put(SLOTS + 8 * slot, entity);
-            game.put(SLOTS + 8 * slot + 4, index as u32);
-            game.put_u64(CUSTOMIZATION + 0x948 + 8 * index, descriptor);
+            game.outfits.insert(EntityId(entity), index);
+            game.put_u64(CUSTOMIZATION + 0x948 + 8 * index, descriptor as u64);
             let outfit = CUSTOMIZATION + 0x96C + 0x44 * index;
             game.put(outfit + 0x4, 0xB1);
             game.put(outfit + 0xC, armor);
@@ -81,12 +94,12 @@ impl Fake {
         game
     }
 
-    fn put(&mut self, address: u64, value: u32) {
-        self.0.extend((address..).zip(value.to_le_bytes()));
+    fn put(&mut self, address: usize, value: u32) {
+        self.bytes.extend((address..).zip(value.to_le_bytes()));
     }
 
-    fn put_u64(&mut self, address: u64, value: u64) {
-        self.0.extend((address..).zip(value.to_le_bytes()));
+    fn put_u64(&mut self, address: usize, value: u64) {
+        self.bytes.extend((address..).zip(value.to_le_bytes()));
     }
 
     fn players(&self) -> Vec<Player> {
@@ -145,7 +158,7 @@ fn there_is_nothing_to_read_before_the_game_has_its_armor() {
 #[test]
 fn records_that_another_mod_moved_are_refused() {
     let mut game = Fake::new();
-    game.put_u64(CUSTOMIZATION + 0x948, DESCRIPTORS);
+    game.put_u64(CUSTOMIZATION + 0x948, DESCRIPTORS as u64);
     assert_eq!(read(&game), Err(Layout("an outfit is not of the player that it should be of")));
 
     let mut game = Fake::new();
