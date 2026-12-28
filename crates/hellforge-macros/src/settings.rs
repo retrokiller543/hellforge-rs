@@ -14,6 +14,7 @@ pub const TRAITS: &[Trait] = &[
         ("BEAM", Uses, "BeamId"),
         ("ARC", Uses, "ArcId"),
         ("SPRAY_DAMAGE", Uses, "DamageId"),
+        ("AMMUNITION", Uses, "AttachmentId"),
         ("FIELDS", List, "&'static dyn Settings<ResourceId>"),
         ("SOUNDS", Setting, "ItemId"),
         ("OWN_RECORDS", Setting, "bool"),
@@ -26,6 +27,7 @@ pub const TRAITS: &[Trait] = &[
     Trait { name: "ProjectileDef", kind_of: None, kinds: None, tune: false, settings: &[
         ("NAME", Text, ""),
         ("BASE", Required, "ProjectileId"),
+        ("TITLE", Text, ""),
         ("DAMAGE", Uses, "DamageId"),
         ("IMPACT", Uses, "ExplosionId"),
         ("EXPIRY", Uses, "ExplosionId"),
@@ -282,6 +284,8 @@ pub const TRAITS: &[Trait] = &[
         ("WEAPONS", Required, "Weapons<WeaponId>"),
         ("TITLE", Text, ""),
         ("DESCRIPTION", Text, ""),
+        ("PROJECTILE", Uses, "ProjectileId"),
+        ("FIELDS", List, "&'static dyn Settings<ResourceId>"),
         ("UNIT", Setting, "Resource<Unit>"),
     ] },
     Trait { name: "PaintDef", kind_of: None, kinds: None, tune: false, settings: &[
@@ -317,5 +321,13 @@ pub const TRAITS: &[Trait] = &[
         ("OPTIONAL_OBJECTIVES", Setting, "NonZeroU32"),
         ("MAJOR_OBJECTIVES", Setting, "NonZeroU32"),
         ("MISSION_TIME", Setting, "Duration"),
+    ] },
+    Trait { name: "BoosterDef", kind_of: None, kinds: None, tune: false, settings: &[
+        ("NAME", Text, ""),
+        ("BASE", Required, "BoosterId"),
+        ("TITLE", Text, ""),
+        ("DESCRIPTION", Text, ""),
+        ("ICON", Setting, "u64"),
+        ("BASE_EFFECT", Setting, "bool"),
     ] },
 ];

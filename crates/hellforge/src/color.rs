@@ -26,4 +26,14 @@ impl Color {
             if part <= 0.04045 { part / 12.92 } else { ((part + 0.055) / 1.055).powf(2.4) }
         })
     }
+
+    /// The opaque colour that is nearest to one from [`to_linear`](Self::to_linear).
+    pub(crate) fn from_linear(rgb: [f32; 3]) -> Self {
+        let part = |part: f32| {
+            let part = if part <= 0.003_130_8 { part * 12.92 } else { 1.055 * part.powf(1.0 / 2.4) - 0.055 };
+            // A cast keeps to the range.
+            (part * 255.0).round() as u8
+        };
+        Self { rgb: rgb.map(part), alpha: 255 }
+    }
 }

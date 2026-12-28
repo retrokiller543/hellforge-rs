@@ -16,7 +16,7 @@ use std::marker::PhantomData;
 use std::panic::Location;
 use std::ptr;
 
-use hellforge_sys::{self as sys, HfField, HfLiveValue, HfValue};
+use hellforge_sys::{self as sys, HfField, HfLiveValue, HfSet, HfValue};
 
 use crate::id::*;
 use crate::module::api_fn;
@@ -61,6 +61,9 @@ pub trait FieldType: Sealed + Copy + 'static {
     const UNSET: Self::Setting;
     #[doc(hidden)]
     fn set<R: Record>(hf: &Mod<Init>, id: R::Id, field: Field<R, Self>, setting: Self::Setting) -> Result<(), Error>;
+    /// Adds what the setting has to a list of HellForge's.
+    #[doc(hidden)]
+    fn list<R: Record>(field: Field<R, Self>, setting: Self::Setting, list: &mut Vec<HfSet>);
 }
 
 /// A single value, which a field can be set to.
@@ -90,6 +93,10 @@ macro_rules! field_type {
                 setting: Option<Self>,
             ) -> Result<(), Error> {
                 setting.map_or(Ok(()), |value| hf.set(id, field, value))
+            }
+
+            fn list<R: Record>(field: Field<R, Self>, setting: Option<Self>, list: &mut Vec<HfSet>) {
+                list.extend(setting.map(|value| field.with(value)));
             }
         }
     };
@@ -139,6 +146,11 @@ impl<T: Value, const N: usize> FieldType for [T; N] {
         }
         Ok(())
     }
+
+    fn list<R: Record>(field: Field<R, Self>, setting: [Option<T>; N], list: &mut Vec<HfSet>) {
+        let values = setting.into_iter().enumerate();
+        list.extend(values.filter_map(|(index, value)| Some(field.at(index).with(value?))));
+    }
 }
 
 /// A named field of a record `R` that holds a `T`.
@@ -165,6 +177,13 @@ impl<R: Record, T: FieldType> Field<R, T> {
 
     fn to_raw(self, line: u32) -> HfField {
         self.untyped().to_raw::<R>(line)
+    }
+}
+
+impl<R: Record, T: Value> Field<R, T> {
+    /// The field with a value, as an entry of a list of HellForge's.
+    pub(crate) fn with(self, value: T) -> HfSet {
+        HfSet { field: self.to_raw(0), value: value.to_raw() }
     }
 }
 
@@ -326,6 +345,10 @@ macro_rules! records {
                         $(<$type as FieldType>::set(hf, id, super::$name::$field, self.$member)?;)*
                         Ok(())
                     }
+
+                    fn list(&self, list: &mut Vec<HfSet>) {
+                        $(<$type as FieldType>::list(super::$name::$field, self.$member, list);)*
+                    }
                 }
             )*
         }
@@ -337,6 +360,9 @@ use records;
 pub trait Settings<Id>: Sealed + fmt::Debug + Send + Sync {
     #[doc(hidden)]
     fn set(&self, hf: &Mod<Init>, id: Id) -> Result<(), Error>;
+    /// Adds the fields that have a value to a list of HellForge's.
+    #[doc(hidden)]
+    fn list(&self, list: &mut Vec<HfSet>);
 }
 
 /// When a change to the running game shows.

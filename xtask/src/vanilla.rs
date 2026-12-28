@@ -10,7 +10,7 @@ pub fn path() -> PathBuf {
 }
 
 /// A module for each kind: its name, the constants' prefix, the type in `hellforge::id`, and what it is.
-const KINDS: [(&str, &str, &str, &str); 11] = [
+const KINDS: [(&str, &str, &str, &str); 12] = [
     ("item", "HF_ITEM_", "ItemId", "Weapons and other items of a loadout"),
     ("entity", "HF_ENTITY_", "ResourceId", "What entities are"),
     ("projectile", "HF_PROJECTILE_", "ProjectileId", "Projectiles"),
@@ -21,6 +21,7 @@ const KINDS: [(&str, &str, &str, &str); 11] = [
     ("stratagem", "HF_STRATAGEM_", "StratagemId", "Stratagems"),
     ("tag", "HF_TAG_", "TagId", "Tags of entities"),
     ("status", "HF_STATUS_", "StatusId", "Status effects"),
+    ("booster", "HF_BOOSTER_", "BoosterId", "Boosters"),
     ("package", "HF_PACKAGE_", "PackageId", "Packages of resources"),
 ];
 
