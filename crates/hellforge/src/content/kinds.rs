@@ -114,8 +114,8 @@ macro_rules! content {
             $(#[inline(always)] fn $name(&self) -> Option<&str> { $T::$NAME })?
             $(#[inline(always)] fn $identity(&self) -> &str { $T::$IDENTITY })*
             $(#[inline(always)] fn $text(&self) -> Option<&str> { $T::$TEXT })*
-            $(#[inline(always)] fn $uses(&self) -> Option<Use<$Uses>> { $T::$USES })*
-            $($(#[inline(always)] fn $list(&self) -> Option<&[$List]> { $T::$LIST })*)?
+            $($(#[$uses_doc])* #[inline(always)] fn $uses(&self) -> Option<Use<$Uses>> { $T::$USES })*
+            $($($(#[$list_doc])* #[inline(always)] fn $list(&self) -> Option<&[$List]> { $T::$LIST })*)?
             $(#[inline(always)] fn $setting(&self) -> Option<$Setting> { $T::$SETTING })*
             $(#[inline(always)] fn $field(&self) -> Option<$Field> { $T::$FIELD })*
 
@@ -140,8 +140,8 @@ macro_rules! content {
             $($name: Cow<'static, str>,)?
             $($identity: Cow<'static, str>,)*
             $($text: Option<Cow<'static, str>>,)*
-            $($uses: Option<Use<$Uses>>,)*
-            $($($list: Option<Vec<$List>>,)*)?
+            $(#[allow(dead_code, reason = "a setting can need a feature")] $uses: Option<Use<$Uses>>,)*
+            $($(#[allow(dead_code, reason = "as above")] $list: Option<Vec<$List>>,)*)?
             $($setting: Option<$Setting>,)*
             $($field: Option<$Field>,)*
         }
@@ -198,8 +198,8 @@ macro_rules! content {
             $(fn $name(&self) -> Option<&str> { Some(&self.$name) })?
             $(fn $identity(&self) -> &str { &self.$identity })*
             $(fn $text(&self) -> Option<&str> { self.$text.as_deref() })*
-            $(fn $uses(&self) -> Option<Use<$Uses>> { self.$uses })*
-            $($(fn $list(&self) -> Option<&[$List]> { self.$list.as_deref() })*)?
+            $($(#[$uses_doc])* fn $uses(&self) -> Option<Use<$Uses>> { self.$uses })*
+            $($($(#[$list_doc])* fn $list(&self) -> Option<&[$List]> { self.$list.as_deref() })*)?
             $(fn $setting(&self) -> Option<$Setting> { self.$setting })*
             $(fn $field(&self) -> Option<$Field> { self.$field })*
         }
@@ -289,7 +289,8 @@ content! {
         SPRAY_DAMAGE spray_damage: DamageId;
         /// The ammunition that it has at first, which wins over its projectile: an
         /// [attachment](super::AttachmentDef) with a vanilla ammunition as its base. The player can then have another, which
-        /// a mod's screen gives with [`Mod::set_item_pick`]. The armory shows none of it. Needs mod SDK 23.
+        /// a mod's screen gives with [`Mod::set_item_pick`]. The armory shows none of it. Needs mod SDK 23 and the `nightly` feature.
+        #[cfg(feature = "nightly")]
         AMMUNITION ammunition: AttachmentId;
     }
     lists {

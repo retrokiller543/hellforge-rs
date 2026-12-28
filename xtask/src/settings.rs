@@ -54,7 +54,7 @@ pub fn generate(sources: &str) -> Result<String> {
             continue;
         }
         let line = line.trim();
-        if line.is_empty() || line.starts_with("//") {
+        if line.is_empty() || line.starts_with("//") || line.starts_with("#[") {
             continue;
         }
         if !section.is_empty() {

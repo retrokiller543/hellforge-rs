@@ -17,7 +17,7 @@ load-after = ["retrokiller543.stratagem-compendium"]
 crate-type = ["cdylib"]
 
 [dependencies]
-hellforge.workspace = true
+hellforge = { workspace = true, features = ["nightly"] }
 
 [lints]
 workspace = true

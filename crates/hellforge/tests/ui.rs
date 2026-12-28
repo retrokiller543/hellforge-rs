@@ -7,10 +7,13 @@ use std::panic::catch_unwind;
 use std::sync::Arc;
 
 use hellforge::content::InvalidReason;
+#[cfg(feature = "nightly")]
 use hellforge::id::TextId;
 use hellforge::sys::{self, HfApi, HfMod};
+#[cfg(feature = "nightly")]
+use hellforge::ui::TabBar;
 use hellforge::ui::property::{self, Property, Visibility};
-use hellforge::ui::{Button, Element, TabBar, Xaml};
+use hellforge::ui::{Button, Element, Xaml};
 use hellforge::{__private::run, Color, Error, Init, Mod, Result};
 
 mod shop {
@@ -249,6 +252,7 @@ fn a_mod_has_a_status() {
     assert_eq!(CALLS.take(), ["status 3 kills"]);
 }
 
+#[cfg(feature = "nightly")]
 #[test]
 fn a_tab_tells_when_it_is_picked_and_left() {
     let kept = Arc::new(());
@@ -274,6 +278,7 @@ fn a_tab_tells_when_it_is_picked_and_left() {
     assert_eq!(CALLS.take(), ["tab 1 SUPPORT", "tab 4 FULL"]);
 }
 
+#[cfg(feature = "nightly")]
 #[test]
 fn texts_have_ids() {
     load(|hf| {

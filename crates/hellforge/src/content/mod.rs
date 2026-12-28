@@ -153,17 +153,19 @@
 //! [`PaintDef`] is a look for weapons, and a [`SkinDef`] one for vehicles, the hellpod and the Pelican.
 //!
 //! An attachment can also be [ammunition](WeaponDef::AMMUNITION), which has the weapon fire a projectile of the mod's. The
-//! armory has no place to choose it, so a screen of the mod's does, with [`Mod::set_item_pick`].
+//! armory has no place to choose it, so a screen of the mod's does, with [`Mod::set_item_pick`]. All of that needs the
+//! `nightly` feature.
 //!
 //! # Boosters
 //!
 //! A [`BoosterDef`] is a booster for the loadout. It does what its base does, or what the mod does while
-//! [`Mod::booster_active`] says that the mission has it.
+//! [`Mod::booster_active`] says that the mission has it. Boosters need the `nightly` feature.
 //!
 //! # Where stratagems are listed
 //!
 //! A mod's own stratagem has a [`HEADING`](StratagemDef::HEADING). [`Mod::place_stratagem`] puts the game's own and those of
-//! other mods under one too, and [`Mod::set_stratagem_icon`] gives the game's own another icon.
+//! other mods under one too, and [`Mod::set_stratagem_icon`] gives the game's own another icon. Both need
+//! the `nightly` feature.
 //!
 //! # Values from the init function
 //!
@@ -225,17 +227,20 @@ use crate::provided::{Provided, ProvidedId};
 use crate::{Context, Error, Init, Mod};
 
 mod add;
+#[cfg(feature = "nightly")]
 mod boosters;
 mod customization;
 mod difficulty;
 mod enemies;
 mod family;
 mod kinds;
+#[cfg(feature = "nightly")]
 mod placing;
 mod reason;
 pub(crate) mod resource;
 mod values;
 
+#[cfg(feature = "nightly")]
 pub use boosters::{Booster, BoosterBuilder, BoosterDef};
 pub use customization::{
     Attachment, AttachmentBuilder, AttachmentDef, Paint, PaintBuilder, PaintDef, Skin, SkinBuilder, SkinDef,
@@ -431,7 +436,8 @@ pub trait Definition<Id>: Sync + 'static {
 
 /// Makes what has a kind's trait content.
 macro_rules! kinds {
-    ($($trait:ident $def:ident $add:ident($Id:ty) $(ahead $ahead:ident)?;)*) => {$(
+    ($($(#[$cfg:meta])* $trait:ident $def:ident $add:ident($Id:ty) $(ahead $ahead:ident)?;)*) => {$(
+        $(#[$cfg])*
         impl<T: $trait + ?Sized> Content<$Id> for T {
             fn add_to(&self, hf: &Mod<Init>) -> Result<$Id, Error> {
                 let Some(definition) = self.definition() else { return add::$add(hf, self) };
@@ -446,6 +452,7 @@ macro_rules! kinds {
             }
         }
 
+        $(#[$cfg])*
         impl<T: $def> Definition<$Id> for T {
             fn define(&self, hf: &Mod<Init>) -> Result<$Id, Error> {
                 self.add_to(hf)
@@ -479,6 +486,7 @@ kinds! {
     Attachment AttachmentDef attachment(AttachmentId) ahead attachment_id;
     Paint PaintDef paint(PaintId);
     Skin SkinDef skin(SkinId);
+    #[cfg(feature = "nightly")]
     Booster BoosterDef booster(BoosterId);
     Difficulty DifficultyDef difficulty(DifficultyLevel);
 }

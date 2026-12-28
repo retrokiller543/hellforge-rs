@@ -1,5 +1,7 @@
 //! The armory, against a stand-in for the loader's table.
 
+#![cfg(feature = "nightly")]
+
 use std::cell::{Cell, RefCell};
 use std::ffi::{c_char, c_int};
 use std::mem::{MaybeUninit, offset_of};

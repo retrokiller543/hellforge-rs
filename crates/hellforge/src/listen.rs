@@ -115,6 +115,7 @@ unsafe extern "C" fn screen_event<F: Fn(&Mod<Game>) + Send + Sync>(
 /// # Safety
 ///
 /// As `screen_event`.
+#[cfg(feature = "nightly")]
 unsafe extern "C" fn tab_event<F: Fn(&Mod<Game>, bool) + Send + Sync>(
     _: *mut HfMod,
     _: u32,
@@ -127,6 +128,7 @@ unsafe extern "C" fn tab_event<F: Fn(&Mod<Game>, bool) + Send + Sync>(
 }
 
 /// Has HellForge call the listener when the player picks a menu tab or leaves it. `register` is as for [`on_screen`].
+#[cfg(feature = "nightly")]
 pub(crate) fn on_tab<F: Fn(&Mod<Game>, bool) + Send + Sync + 'static>(
     hf: &Mod<impl Context>,
     name: &'static str,
@@ -414,6 +416,7 @@ game_events! {
     /// Calls the listener after the game has sent an entity's animations an event, on each machine that does.
     ///
     /// It comes also for an event that the entity has no animation for. Some do not come, among them the Helldiver's reloads
-    /// and draws. Needs mod SDK 23.
+    /// and draws. Needs mod SDK 23 and the `nightly` feature.
+    #[cfg(feature = "nightly")]
     on_animation: Animation;
 }

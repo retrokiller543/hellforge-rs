@@ -6,13 +6,19 @@ use std::mem::{MaybeUninit, offset_of};
 use std::num::NonZeroU32;
 use std::time::Duration;
 
-use hellforge::content::{InvalidReason, Particles, Resource};
+use hellforge::content::InvalidReason;
+#[cfg(feature = "nightly")]
+use hellforge::content::{Particles, Resource};
 use hellforge::helldiver::{Limb, Passives};
-use hellforge::id::{BoosterId, EntityId, PassiveId, ProjectileId, ResourceId};
+#[cfg(feature = "nightly")]
+use hellforge::id::BoosterId;
+use hellforge::id::{EntityId, PassiveId, ProjectileId, ResourceId};
 use hellforge::shots::{Homing, HomingTarget, ShotRule};
 use hellforge::sys::{self, HfApi, HfMod};
 use hellforge::vanilla::{entity, explosion, passive, projectile, status};
-use hellforge::world::{Effect, EffectPlace, EntityQuery, PelicanCall, Side, Sides, SpawnState};
+#[cfg(feature = "nightly")]
+use hellforge::world::{Effect, EffectPlace, EntityQuery, Side, Sides};
+use hellforge::world::{PelicanCall, SpawnState};
 use hellforge::{__private::run, Error, Game, Init, Mod, Result};
 
 thread_local! {
@@ -459,6 +465,7 @@ fn a_rule_that_hellforge_would_refuse_says_what_is_wrong() {
     assert_eq!(CALLS.take(), [""; 0]);
 }
 
+#[cfg(feature = "nightly")]
 #[test]
 fn entities_are_found_near_a_point() {
     load(|hf| {
@@ -497,6 +504,7 @@ fn entities_are_found_near_a_point() {
     assert_eq!(CALLS.take(), expected);
 }
 
+#[cfg(feature = "nightly")]
 #[test]
 fn an_effect_plays_until_it_is_stopped() {
     in_game(|game| {
@@ -528,6 +536,7 @@ fn an_effect_plays_until_it_is_stopped() {
     assert_eq!(CALLS.take(), expected);
 }
 
+#[cfg(feature = "nightly")]
 #[test]
 fn a_booster_is_active_or_not() {
     in_game(|game| {
@@ -536,6 +545,7 @@ fn a_booster_is_active_or_not() {
     });
 }
 
+#[cfg(feature = "nightly")]
 /// That of HellForge 0.5.0, which has nothing after its last function.
 #[test]
 fn the_released_hellforge_has_neither_boosters_nor_queries() {

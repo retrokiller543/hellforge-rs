@@ -399,8 +399,14 @@ table that the host keeps for everyone: `hf.set_row(champion, &Lives(3))`, and `
 
 ## HellForge 0.6.0
 
-A mod that is built with these bindings loads in both versions. What only 0.6.0 has is an `Error::Unsupported` in 0.5.0, so a
-mod can go on without it:
+What only the nightlies have is behind the feature `nightly`, and HellForge can still change it before 0.6.0:
+
+```toml
+hellforge = { git = "https://github.com/retrokiller543/hellforge-rs", features = ["nightly"] }
+```
+
+A mod that is built with it still loads in 0.5.0. What that does not have is an `Error::Unsupported` there, so a mod can go on
+without it:
 
 ```rust
 let near = match hf.find_entities(EntityQuery::enemies(at, 30.0), 64) {
@@ -410,7 +416,8 @@ let near = match hf.find_entities(EntityQuery::enemies(at, 30.0), 64) {
 ```
 
 The docs of a function say which mod SDK it needs: 0.5.0 has SDK 20, and the nightlies have 23. A mod that is nothing without
-those functions says `sdk = 23` in its `Cargo.toml`. HellForge 0.5.0 then does not load it, and tells the player why.
+those functions also says `sdk = 23` in its `[package.metadata.hellforge]`. HellForge 0.5.0 then does not load it, and tells the
+player why.
 
 ## What is not covered
 

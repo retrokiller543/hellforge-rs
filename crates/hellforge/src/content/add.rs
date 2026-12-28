@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use hellforge_sys as sys;
 
+#[cfg(feature = "nightly")]
 pub(super) use super::boosters::booster;
 pub(super) use super::customization::{attachment, attachment_id, paint, skin};
 pub(super) use super::difficulty::difficulty;
@@ -687,6 +688,10 @@ pub(super) fn weapon(hf: &Mod<Init>, weapon: &(impl Weapon + ?Sized)) -> Result<
         || weapon.customization().is_some()
         || Weapon::fields(weapon).is_some();
     let own_records = weapon.own_records().unwrap_or(false);
+    #[cfg(feature = "nightly")]
+    let ammunition = weapon.ammunition();
+    #[cfg(not(feature = "nightly"))]
+    let ammunition = None::<Use<AttachmentId>>;
     let needs = needs(
         2,
         &[
@@ -695,7 +700,7 @@ pub(super) fn weapon(hf: &Mod<Init>, weapon: &(impl Weapon + ?Sized)) -> Result<
             (own_records, 16),
             (weapon.beam().is_some() || weapon.arc().is_some(), 17),
             (weapon.spray_damage().is_some(), 20),
-            (weapon.ammunition().is_some(), 23),
+            (ammunition.is_some(), 23),
         ],
     );
     hf.require("add_weapon", needs, api_fn!(hf, add_weapon))?;
@@ -721,13 +726,13 @@ pub(super) fn weapon(hf: &Mod<Init>, weapon: &(impl Weapon + ?Sized)) -> Result<
             arc: used(hf, weapon.arc())?,
             spray_damage: used(hf, weapon.spray_damage())?,
             // It is for this weapon, so it can only be added after.
-            ammunition: weapon.ammunition().map_or(Ok(0), |ammunition| ammunition.id_ahead(hf).map(|id| id.0))?,
+            ammunition: ammunition.map_or(Ok(0), |ammunition| ammunition.id_ahead(hf).map(|id| id.0))?,
         }
     )?;
     let id = WeaponId { item: ItemId(item), entity: ResourceId::new(unit.hash()) };
     set_weapon(hf, id.entity, weapon)?;
     weapon.tune(hf, id.entity)?;
-    if let Some(ammunition) = weapon.ammunition() {
+    if let Some(ammunition) = ammunition {
         let definition = weapon.definition();
         if let Some(definition) = definition {
             super::keep(hf, definition, id);

@@ -151,13 +151,15 @@ content! {
     }
     uses {
         /// What the weapon fires with it, for a copy of one of the game's ammunitions, such as the Liberator's
-        /// `AttachmentId(0x5F6938E0)`. Needs mod SDK 23.
+        /// `AttachmentId(0x5F6938E0)`. Needs mod SDK 23 and the `nightly` feature.
+        #[cfg(feature = "nightly")]
         PROJECTILE projectile: ProjectileId;
     }
     lists {
         /// The fields of the weapon that it sets, by component, in place of what its base sets or as well:
         /// `set_fields! { WeaponMagazine { capacity: Some(20) } }`, with [`set_fields!`](crate::set_fields). They are at most 16
-        /// values, with the projectile. Needs mod SDK 23.
+        /// values, with the projectile. Needs mod SDK 23 and the `nightly` feature.
+        #[cfg(feature = "nightly")]
         FIELDS fields: &'static dyn Settings<ResourceId>;
     }
     settings {
@@ -180,11 +182,29 @@ pub(super) fn attachment_id(hf: &Mod<Init>, it: &(impl Attachment + ?Sized)) -> 
     Ok(AttachmentId(thin_hash(name.to_str().unwrap_or_default())))
 }
 
+/// What an attachment changes on its weapons, but for what its base does.
+struct Changes<'a> {
+    projectile: Option<Use<ProjectileId>>,
+    fields: Option<&'a [&'static dyn Settings<ResourceId>]>,
+}
+
+impl<'a> Changes<'a> {
+    #[cfg(feature = "nightly")]
+    fn of(it: &'a (impl Attachment + ?Sized)) -> Self {
+        Self { projectile: it.projectile(), fields: it.fields() }
+    }
+
+    #[cfg(not(feature = "nightly"))]
+    fn of(_: &'a (impl Attachment + ?Sized)) -> Self {
+        Self { projectile: None, fields: None }
+    }
+}
+
 /// What it sets on its weapons, with HellForge's end of the list. Empty when it is all as its base has it.
-fn values(hf: &Mod<Init>, name: &str, it: &(impl Attachment + ?Sized)) -> Result<Vec<sys::HfSet>, Error> {
+fn values(hf: &Mod<Init>, name: &str, changes: &Changes<'_>) -> Result<Vec<sys::HfSet>, Error> {
     let mut values = Vec::new();
-    it.fields().unwrap_or_default().iter().for_each(|settings| settings.list(&mut values));
-    if let Some(projectile) = it.projectile() {
+    changes.fields.unwrap_or_default().iter().for_each(|settings| settings.list(&mut values));
+    if let Some(projectile) = changes.projectile {
         let projectile = ProjectileWeapon::PROJECTILE.with(projectile.id(hf)?.0);
         // Each record has one name in the crate, but it can have several addresses.
         // SAFETY: both are the names of records, which are C strings that last.
@@ -207,9 +227,10 @@ pub(super) fn attachment(hf: &Mod<Init>, it: &(impl Attachment + ?Sized)) -> Res
     let name = name_or(it.name(), it.type_name());
     let c_name = own_name(hf, name, NAME)?;
     valid(name, check_title(it.title()))?;
-    let needs = needs(17, &[(it.projectile().is_some() || it.fields().is_some(), 23)]);
+    let changes = Changes::of(it);
+    let needs = needs(17, &[(changes.projectile.is_some() || changes.fields.is_some(), 23)]);
     let _ = hf.require("add_attachment", needs, api_fn!(hf, add_attachment))?;
-    let set = values(hf, name, it)?;
+    let set = values(hf, name, &changes)?;
     let weapons = it.weapons().items(hf, |weapon| weapon.item)?;
     let [title, description] = [it.title(), it.description()].map(|text| text.map(c_text));
     call!(

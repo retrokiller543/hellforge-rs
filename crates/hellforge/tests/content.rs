@@ -3,7 +3,7 @@
 use std::cell::{Cell, RefCell};
 use std::ffi::{CStr, c_char, c_int, c_void};
 use std::fmt::Display;
-use std::mem::{self, MaybeUninit};
+use std::mem::MaybeUninit;
 use std::num::NonZeroU32;
 use std::time::Duration;
 
@@ -13,7 +13,7 @@ use hellforge::id::*;
 use hellforge::provided::OtherMod;
 use hellforge::sys::{self, HfApi, HfEvent, HfField, HfMod, HfValue};
 use hellforge::vanilla::{
-    beam, booster, damage, entity, explosion, item, paint, projectile, sentry, skin, status, stratagem, tag,
+    beam, damage, entity, explosion, item, paint, projectile, sentry, skin, status, stratagem, tag,
 };
 use hellforge::{
     __private::run, Color, Error, Init, Mod, Result, code, mission_rules, mounts, parts, register, remove_tags,
@@ -837,6 +837,7 @@ fn an_older_hellforge_is_an_error_before_anything_is_added() {
         (16, weapon().own_records(true)),
         (17, weapon().beam(BeamId(1)).projectile(own(&Bolt))),
         (20, weapon().spray_damage(own(&HeavyBolt)).beam(BeamId(1))),
+        #[cfg(feature = "nightly")]
         (23, weapon().ammunition(AttachmentId(1)).projectile(own(&Bolt))),
     ] {
         load_with(needs - 1, |hf| {
@@ -1759,6 +1760,7 @@ fn an_attachment_brings_the_weapons_it_is_for() {
     );
 }
 
+#[cfg(feature = "nightly")]
 /// A rifle and the ammunition that it has at first, each of which is for the other.
 mod loaded {
     use super::*;
@@ -1780,8 +1782,11 @@ mod loaded {
     }
 }
 
+#[cfg(feature = "nightly")]
 #[test]
 fn a_weapon_and_its_ammunition_bring_each_other() {
+    use std::mem;
+
     use loaded::{Heavy, Loaded};
 
     let id = AttachmentId::named("test:Heavy");
@@ -1817,6 +1822,7 @@ fn a_weapon_and_its_ammunition_bring_each_other() {
     );
 }
 
+#[cfg(feature = "nightly")]
 #[test]
 fn a_weapon_without_its_ammunition_is_not_added() {
     use loaded::Loaded;
@@ -1834,6 +1840,7 @@ fn a_weapon_without_its_ammunition_is_not_added() {
     });
 }
 
+#[cfg(feature = "nightly")]
 #[test]
 fn an_attachment_sets_a_field_once_and_not_too_many() {
     const GUN: settings::ProjectileWeapon =
@@ -1863,8 +1870,11 @@ fn an_attachment_sets_a_field_once_and_not_too_many() {
     });
 }
 
+#[cfg(feature = "nightly")]
 #[test]
 fn a_booster_is_a_copy_with_or_without_the_effect() {
+    use hellforge::vanilla::booster;
+
     struct Surgeon;
     impl BoosterDef for Surgeon {
         const BASE: BoosterId = booster::VITALITY_ENHANCEMENT;
@@ -1889,6 +1899,7 @@ fn a_booster_is_a_copy_with_or_without_the_effect() {
     });
 }
 
+#[cfg(feature = "nightly")]
 #[test]
 fn stratagems_of_others_go_under_a_heading() {
     struct Eagles;
@@ -1916,7 +1927,9 @@ fn stratagems_of_others_go_under_a_heading() {
     assert_eq!(calls, expected);
 }
 
+#[cfg(feature = "nightly")]
 struct CallAny;
+#[cfg(feature = "nightly")]
 impl StratagemDef for CallAny {
     type Kind = kind::Any;
     const NAME: &'static str = "call_any";

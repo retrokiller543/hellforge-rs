@@ -14,6 +14,9 @@ log = ["dep:log", "dep:tracing-appender"]
 # Installs a `tracing` subscriber instead, for its macros and `log`'s.
 tracing = ["log", "dep:tracing", "dep:tracing-log", "dep:tracing-subscriber"]
 
+# What only the nightly builds of HellForge have, which it can still change before 0.6.0.
+nightly = []
+
 [dependencies]
 hellforge-macros.workspace = true
 hellforge-sys.workspace = true
