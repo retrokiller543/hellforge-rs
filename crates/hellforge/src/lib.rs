@@ -38,6 +38,8 @@
 //! find what is near a point, and put explosions, projectiles, effects and Pelicans into [the mission](world). Its rules for
 //! [`shots`] change how the player's fly.
 //!
+//! It can see who [plays](player), where their Helldivers are and what they wear on their back.
+//!
 //! A mod can also open [screens](ui) in the game's own UI, and with `nightly` change what the player has on a weapon in
 //! the [`armory`].
 //!
@@ -74,7 +76,8 @@
 //!
 //! # What is not covered
 //!
-//! Hooks on the game's functions, its memory, its own network messages and drawing over the game have no safe API here.
+//! The game's [`memory`] is safe to read, but not to write. Hooks on the game's functions, its own network messages and drawing
+//! over the game have no safe API here.
 //! [The raw SDK](Mod#the-raw-sdk) has them, as [`sys`] and [`api_fn!`]: a mod can call all that a C mod can.
 //!
 //! # Building
@@ -82,6 +85,7 @@
 //! HellForge only compiles C and C++ itself, so a Rust mod ships its DLL and says `"prebuilt": true` in its manifest.
 //! `examples/hello-world` in the repository is a whole mod.
 #![warn(missing_docs)]
+#![cfg_attr(not(feature = "nightly"), allow(rustdoc::broken_intra_doc_links))]
 
 mod act;
 #[cfg(feature = "nightly")]
@@ -103,9 +107,11 @@ mod listen;
 #[cfg(feature = "log")]
 mod logger;
 mod macros;
+pub mod memory;
 mod module;
 mod package;
 mod panics;
+pub mod player;
 pub mod provided;
 mod queue;
 pub mod session;
