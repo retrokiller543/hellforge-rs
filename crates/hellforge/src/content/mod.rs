@@ -574,6 +574,13 @@ fn keep<Id: Send + 'static>(hf: &Mod<impl Context>, definition: TypeId, id: Id) 
     ADDED.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert_default().insert(key, Box::new(id));
 }
 
+fn forget<Id: 'static>(hf: &Mod<impl Context>, definition: TypeId) {
+    let key = key(hf, definition, TypeId::of::<Id>());
+    if let Some(added) = ADDED.lock().unwrap_or_else(PoisonError::into_inner).as_mut() {
+        added.remove(&key);
+    }
+}
+
 /// A definition that is being added, until this is dropped.
 struct Adding;
 

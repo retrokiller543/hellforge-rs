@@ -728,10 +728,17 @@ pub(super) fn weapon(hf: &Mod<Init>, weapon: &(impl Weapon + ?Sized)) -> Result<
     set_weapon(hf, id.entity, weapon)?;
     weapon.tune(hf, id.entity)?;
     if let Some(ammunition) = weapon.ammunition() {
-        if let Some(definition) = weapon.definition() {
+        let definition = weapon.definition();
+        if let Some(definition) = definition {
             super::keep(hf, definition, id);
         }
-        ammunition.add_after(hf)?;
+        if let Err(error) = ammunition.add_after(hf) {
+            // Adding it again must not pass for a weapon that has its ammunition.
+            if let Some(definition) = definition {
+                super::forget::<WeaponId>(hf, definition);
+            }
+            return Err(error);
+        }
     }
     Ok(id)
 }

@@ -1818,6 +1818,23 @@ fn a_weapon_and_its_ammunition_bring_each_other() {
 }
 
 #[test]
+fn a_weapon_without_its_ammunition_is_not_added() {
+    use loaded::Loaded;
+
+    in_init(|hf| {
+        REFUSED.set("add_attachment");
+        for _ in 0..2 {
+            let error = hf.add(&Loaded).unwrap_err();
+            assert!(matches!(error, Error::Refused { call: "add_attachment", .. }), "{error}");
+            assert_eq!(hf.id_of::<WeaponId, _>(&Loaded), None);
+        }
+        REFUSED.set("");
+        hf.add(&Loaded).unwrap();
+        assert!(hf.id_of(&loaded::Heavy).is_some());
+    });
+}
+
+#[test]
 fn an_attachment_sets_a_field_once_and_not_too_many() {
     const GUN: settings::ProjectileWeapon =
         settings::ProjectileWeapon { projectile: Some(3), ..settings::ProjectileWeapon::BASE };
@@ -1828,7 +1845,8 @@ fn an_attachment_sets_a_field_once_and_not_too_many() {
         let it = || AttachmentBuilder::new("it", AttachmentId(1), Weapons::new([rifle.into()]));
         let reason = |it: AttachmentBuilder| match hf.add(&it) {
             Err(Error::Invalid { reason, .. }) => Some(reason),
-            _ => None,
+            Err(error) => panic!("{error}"),
+            Ok(_) => None,
         };
         let gun: [&'static dyn fields::Settings<ResourceId>; 1] = [&GUN];
         assert_eq!(reason(it().projectile(ProjectileId(7)).fields(gun)), Some(InvalidReason::ProjectileTwice));
