@@ -478,6 +478,7 @@ look out for.
 | `examples/arsenal-core` | adds a projectile for other mods, under a name from the library `examples/arsenal` |
 | `examples/arsenal-sentry` | adds a sentry that fires it |
 | `examples/session-report` | lists the mods of the session and what they added |
+| `examples/passive-report` | writes the armor, helmet and passives of every player to its log, in co-op too |
 | `tests/library` | a library crate with a listener, for the tests |
 | `tests/loader` | loads a mod through HellForge's real mod loader and plays it a short mission, without the game |
 
