@@ -1,9 +1,9 @@
 //! New weapons, projectiles and what they do, new stratagems and the entities they call in, new enemies, new looks,
-//! and a new difficulty level.
+//! boosters, and a new difficulty level.
 //!
 //! Each is a type that implements a trait: [`WeaponDef`], [`ProjectileDef`], [`DamageDef`], [`ExplosionDef`], [`BeamDef`],
 //! [`ArcDef`], [`EntityDef`], [`StratagemDef`], [`HeadingDef`], [`CountdownDef`], [`AbilityDef`], [`EnemyDef`],
-//! [`EnemySquadDef`], [`EnemySwapDef`], [`AttachmentDef`], [`PaintDef`], [`SkinDef`] or [`DifficultyDef`]. Most are a copy of something of the game's, and the trait's constants say what is
+//! [`EnemySquadDef`], [`EnemySwapDef`], [`AttachmentDef`], [`PaintDef`], [`SkinDef`], [`BoosterDef`] or [`DifficultyDef`]. Most are a copy of something of the game's, and the trait's constants say what is
 //! different. One that is left out is `None`, which keeps the base's.
 //!
 //! ```
@@ -152,6 +152,21 @@
 //! An [`AttachmentDef`] is a magazine, a muzzle or another part that players put on the mod's weapons in the armory. A
 //! [`PaintDef`] is a look for weapons, and a [`SkinDef`] one for vehicles, the hellpod and the Pelican.
 //!
+//! An attachment can also be [ammunition](WeaponDef::AMMUNITION), which has the weapon fire a projectile of the mod's. The
+//! armory has no place to choose it, so a screen of the mod's does, with [`Mod::set_item_pick`]. All of that needs the
+//! `nightly` feature.
+//!
+//! # Boosters
+//!
+//! A [`BoosterDef`] is a booster for the loadout. It does what its base does, or what the mod does while
+//! [`Mod::booster_active`] says that the mission has it. Boosters need the `nightly` feature.
+//!
+//! # Where stratagems are listed
+//!
+//! A mod's own stratagem has a [`HEADING`](StratagemDef::HEADING). [`Mod::place_stratagem`] puts the game's own and those of
+//! other mods under one too, and [`Mod::set_stratagem_icon`] gives the game's own another icon. Both need
+//! the `nightly` feature.
+//!
 //! # Values from the init function
 //!
 //! What HellForge gets is a [`Weapon`], [`Projectile`], [`Entity`], [`Stratagem`] and so on: the trait's name without `Def`.
@@ -212,15 +227,21 @@ use crate::provided::{Provided, ProvidedId};
 use crate::{Context, Error, Init, Mod};
 
 mod add;
+#[cfg(feature = "nightly")]
+mod boosters;
 mod customization;
 mod difficulty;
 mod enemies;
 mod family;
 mod kinds;
+#[cfg(feature = "nightly")]
+mod placing;
 mod reason;
 pub(crate) mod resource;
 mod values;
 
+#[cfg(feature = "nightly")]
+pub use boosters::{Booster, BoosterBuilder, BoosterDef};
 pub use customization::{
     Attachment, AttachmentBuilder, AttachmentDef, Paint, PaintBuilder, PaintDef, Skin, SkinBuilder, SkinDef,
     TextureSwap, Weapons,
@@ -289,6 +310,23 @@ impl<Id: Copy> Use<Id> {
             Used::Id(id) => Ok(id),
             Used::Own(definition) => definition.define(hf),
             Used::Provided(content, find) => find(hf, content),
+        }
+    }
+
+    /// The id of what is only added after the content that uses it, with [`add_after`](Self::add_after).
+    fn id_ahead(self, hf: &Mod<Init>) -> Result<Id, Error> {
+        match self.0 {
+            Used::Own(definition) => definition.id_ahead(hf),
+            _ => self.id(hf),
+        }
+    }
+
+    /// When it is what brought the content that uses it, that is still to be added, and this is its key.
+    fn add_after(self, hf: &Mod<Init>) -> Result<Option<Key>, Error> {
+        let Used::Own(definition) = self.0 else { return Ok(None) };
+        match definition.being_added(hf) {
+            None => definition.define(hf).map(|_| None),
+            awaited => Ok(awaited),
         }
     }
 }
@@ -382,6 +420,15 @@ pub trait Definition<Id>: Sync + 'static {
     /// Adds it, when it has not been yet.
     #[doc(hidden)]
     fn define(&self, hf: &Mod<Init>) -> Result<Id, Error>;
+    /// The id that it has once it is added, for a kind where that is known before.
+    #[doc(hidden)]
+    fn id_ahead(&self, hf: &Mod<Init>) -> Result<Id, Error> {
+        self.define(hf)
+    }
+    #[doc(hidden)]
+    fn being_added(&self, _: &Mod<Init>) -> Option<Key> {
+        None
+    }
     #[doc(hidden)]
     fn type_name(&self) -> &'static str {
         std::any::type_name::<Self>()
@@ -390,7 +437,8 @@ pub trait Definition<Id>: Sync + 'static {
 
 /// Makes what has a kind's trait content.
 macro_rules! kinds {
-    ($($trait:ident $def:ident $add:ident($Id:ty);)*) => {$(
+    ($($(#[$cfg:meta])* $trait:ident $def:ident $add:ident($Id:ty) $(ahead $ahead:ident)?;)*) => {$(
+        $(#[$cfg])*
         impl<T: $trait + ?Sized> Content<$Id> for T {
             fn add_to(&self, hf: &Mod<Init>) -> Result<$Id, Error> {
                 let Some(definition) = self.definition() else { return add::$add(hf, self) };
@@ -399,16 +447,26 @@ macro_rules! kinds {
                 }
                 let key = key(hf, definition, TypeId::of::<$Id>());
                 let _adding = Adding::start(key, self.type_name())?;
-                let id = add::$add(hf, self)?;
-                ADDED.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert_default().insert(key, Box::new(id));
+                let id = add::$add(hf, self).inspect_err(|_| forget_waiting(key))?;
+                WAITING.with_borrow_mut(|waiting| waiting.retain(|(awaited, _)| *awaited != key));
+                keep(hf, definition, id);
                 Ok(id)
             }
         }
 
+        $(#[$cfg])*
         impl<T: $def> Definition<$Id> for T {
             fn define(&self, hf: &Mod<Init>) -> Result<$Id, Error> {
                 self.add_to(hf)
             }
+
+            $(fn id_ahead(&self, hf: &Mod<Init>) -> Result<$Id, Error> {
+                add::$ahead(hf, self)
+            }
+
+            fn being_added(&self, hf: &Mod<Init>) -> Option<Key> {
+                Some(key(hf, TypeId::of::<T>(), TypeId::of::<$Id>())).filter(Adding::has)
+            })?
         }
     )*};
 }
@@ -427,9 +485,11 @@ kinds! {
     Enemy EnemyDef enemy(EnemyId);
     EnemySquad EnemySquadDef enemy_squad(EnemySquadId);
     EnemySwap EnemySwapDef enemy_swap(EnemySwapId);
-    Attachment AttachmentDef attachment(AttachmentId);
+    Attachment AttachmentDef attachment(AttachmentId) ahead attachment_id;
     Paint PaintDef paint(PaintId);
     Skin SkinDef skin(SkinId);
+    #[cfg(feature = "nightly")]
+    Booster BoosterDef booster(BoosterId);
     Difficulty DifficultyDef difficulty(DifficultyLevel);
 }
 
@@ -519,12 +579,37 @@ fn added<Id: Copy + 'static>(hf: &Mod<impl Context>, definition: TypeId) -> Opti
     added.as_ref()?.get(&key(hf, definition, TypeId::of::<Id>()))?.downcast_ref().copied()
 }
 
+fn keep<Id: Send + 'static>(hf: &Mod<impl Context>, definition: TypeId, id: Id) {
+    let key = key(hf, definition, TypeId::of::<Id>());
+    ADDED.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert_default().insert(key, Box::new(id));
+}
+
+fn forget(key: Key) {
+    if let Some(added) = ADDED.lock().unwrap_or_else(PoisonError::into_inner).as_mut() {
+        added.remove(&key);
+    }
+}
+
+/// Has a definition that was kept wait for one that is still being added.
+fn wait(awaited: Key, kept: Key) {
+    WAITING.with_borrow_mut(|waiting| waiting.push((awaited, kept)));
+}
+
+/// Forgets what is only whole with a definition that could not be added.
+fn forget_waiting(key: Key) {
+    WAITING.with_borrow_mut(|waiting| {
+        waiting.extract_if(.., |(awaited, _)| *awaited == key).for_each(|(_, it)| forget(it))
+    });
+}
+
 /// A definition that is being added, until this is dropped.
 struct Adding;
 
 thread_local! {
     /// The definitions that are being added, each for the one before it.
     static ADDING: RefCell<Vec<Key>> = const { RefCell::new(Vec::new()) };
+    /// What is being added, each with a definition that was kept but needs it.
+    static WAITING: RefCell<Vec<(Key, Key)>> = const { RefCell::new(Vec::new()) };
 }
 
 impl Adding {
@@ -537,6 +622,10 @@ impl Adding {
             adding.push(key);
             Ok(Self)
         })
+    }
+
+    fn has(key: &Key) -> bool {
+        ADDING.with_borrow(|adding| adding.contains(key))
     }
 }
 

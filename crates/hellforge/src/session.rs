@@ -12,7 +12,7 @@ use crate::content::Category;
 use crate::context::array_text;
 use crate::id::*;
 use crate::module::{api_fn, text};
-use crate::{Context, Error, Mod};
+use crate::{Color, Context, Error, Mod};
 
 /// A mod of the session, from [`Mod::mods`].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -119,6 +119,8 @@ pub enum Added {
         id: ProjectileId,
         base: ProjectileId,
         damage: Option<DamageId>,
+        /// Its [title](crate::content::ProjectileDef::TITLE), which players do not see.
+        title: Option<String>,
     },
     Damage {
         id: DamageId,
@@ -139,6 +141,21 @@ pub enum Added {
         id: ArcId,
         base: ArcId,
         damage: Option<DamageId>,
+    },
+    /// A paint for weapons. It is here from [`on_game_loaded`](Mod::on_game_loaded).
+    Paint {
+        id: PaintId,
+        base: PaintId,
+        /// Its name for players.
+        title: Option<String>,
+        /// The colours on its card.
+        swatch: Vec<Color>,
+    },
+    Booster {
+        id: BoosterId,
+        base: BoosterId,
+        /// Its name for players.
+        title: Option<String>,
     },
     /// A kind that this crate does not know, by its number in the SDK.
     Other {
@@ -184,10 +201,20 @@ impl AddedContent {
                 editor_entities: unsafe { editor_entities(raw.editor_entities) },
             },
             sys::HF_KIND_DAMAGE => Added::Damage { id: DamageId(id), base: some(raw.base, DamageId) },
-            sys::HF_KIND_PROJECTILE => Added::Projectile { id: ProjectileId(id), base: ProjectileId(base), damage },
+            sys::HF_KIND_PROJECTILE => {
+                Added::Projectile { id: ProjectileId(id), base: ProjectileId(base), damage, title }
+            }
             sys::HF_KIND_EXPLOSION => Added::Explosion { id: ExplosionId(id), base: ExplosionId(base), damage },
             sys::HF_KIND_WEAPON_BEAM => Added::Beam { id: BeamId(id), base: BeamId(base), damage },
             sys::HF_KIND_ARC => Added::Arc { id: ArcId(id), base: ArcId(base), damage },
+            sys::HF_KIND_BOOSTER => Added::Booster { id: BoosterId(id), base: BoosterId(base), title },
+            sys::HF_KIND_WEAPON_PATTERN => Added::Paint {
+                id: PaintId(id),
+                base: PaintId(base),
+                title,
+                // SAFETY: the caller's promise.
+                swatch: unsafe { swatch(raw.colours.cast(), raw.colour_count as usize) },
+            },
             kind => match ResourceId::try_new(raw.id) {
                 Some(id) if kind == sys::HF_KIND_ENTITY => {
                     Added::Entity { id, base: ResourceId::try_new(raw.base), title, designation }
@@ -213,6 +240,17 @@ unsafe fn editor_entities(mut at: *const sys::HfEditorEntity) -> Vec<(ResourceId
         at = unsafe { at.add(1) };
     }
     entities
+}
+
+/// # Safety
+///
+/// `at` is null, or starts this many colours.
+unsafe fn swatch(at: *const [f32; 3], count: usize) -> Vec<Color> {
+    if at.is_null() {
+        return Vec::new();
+    }
+    // SAFETY: the caller's promise.
+    unsafe { std::slice::from_raw_parts(at, count) }.iter().copied().map(Color::from_linear).collect()
 }
 
 /// HellForge's latest message for the player, from [`Mod::notice`]: mostly why a co-op lobby could not be joined.
@@ -397,7 +435,7 @@ impl<C: Context> Mod<C> {
     /// ```
     ///
     /// The game's own have the names of HellForge's catalogue, which the docs of `vanilla`'s constants have before any ` - `. What a
-    /// mod added has the [name](AddedContent::name) it was added under. Boosters, packages and tags are only the game's own.
+    /// mod added has the [name](AddedContent::name) it was added under. Packages and tags are only the game's own.
     ///
     /// An id of something else is not found:
     ///

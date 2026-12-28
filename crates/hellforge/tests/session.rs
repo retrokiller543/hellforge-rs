@@ -10,7 +10,7 @@ use hellforge::content::Category;
 use hellforge::id::*;
 use hellforge::session::{Added, LoadPhase, ModKind, NoticeKind, StatsSource};
 use hellforge::sys::{self, HfApi, HfContent, HfMod, HfModInfo};
-use hellforge::{__private::run, Error, Init, Mod, Result};
+use hellforge::{__private::run, Color, Error, Init, Mod, Result};
 
 thread_local! {
     static LOG: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
@@ -60,6 +60,9 @@ unsafe extern "C" fn mods(_: *mut HfMod, index: u32, out: *mut HfModInfo) -> c_i
 static EDITOR_ENTITIES: [sys::HfEditorEntity; 2] =
     [sys::HfEditorEntity { entity: 0x50, like: 0x51 }, sys::HfEditorEntity { entity: 0, like: 0 }];
 
+/// 0xFF9A00 and 0x010203, as light adds up.
+static COLOURS: [[f32; 3]; 2] = [[1.0, 0.323_143, 0.0], [0.000_303_5, 0.000_607, 0.000_910_6]];
+
 unsafe extern "C" fn content(_: *mut HfMod, index: u32, out: *mut HfContent) -> c_int {
     // SAFETY: the crate passes room for one, which is all 0 but for its size.
     let out = unsafe { &mut *out };
@@ -74,6 +77,8 @@ unsafe extern "C" fn content(_: *mut HfMod, index: u32, out: *mut HfContent) -> 
         sys::HF_KIND_EXPLOSION,
         sys::HF_KIND_WEAPON_BEAM,
         sys::HF_KIND_ARC,
+        sys::HF_KIND_BOOSTER,
+        sys::HF_KIND_WEAPON_PATTERN,
         99,
     ];
     let Some(&kind) = kinds.get(index as usize) else { return 0 };
@@ -88,6 +93,7 @@ unsafe extern "C" fn content(_: *mut HfMod, index: u32, out: *mut HfContent) -> 
         1 => out.designation = c"A/MG".as_ptr(),
         2 | 4 => out.base = 0,
         3 | 6 => out.link = 700,
+        10 => (out.colours, out.colour_count) = (COLOURS.as_ptr(), 2),
         5 => (out.entity, out.base_entity, out.beam, out.spray_damage) = (0x60, 0x61, 30, 701),
         _ => assert_eq!(out.title, null()),
     }
@@ -187,7 +193,12 @@ fn what_mods_added_has_the_ids_of_its_kind() {
             },
             Added::Entity { id: id(0x101), base: Some(id(0x11)), title: None, designation: Some("A/MG".to_owned()) },
             Added::Entity { id: id(0x102), base: None, title: None, designation: None },
-            Added::Projectile { id: ProjectileId(0x103), base: ProjectileId(0x13), damage: Some(DamageId(700)) },
+            Added::Projectile {
+                id: ProjectileId(0x103),
+                base: ProjectileId(0x13),
+                damage: Some(DamageId(700)),
+                title: None,
+            },
             Added::Damage { id: DamageId(0x104), base: None },
             Added::Weapon {
                 id: ItemId(0x105),
@@ -203,7 +214,14 @@ fn what_mods_added_has_the_ids_of_its_kind() {
             Added::Explosion { id: ExplosionId(0x106), base: ExplosionId(0x16), damage: Some(DamageId(700)) },
             Added::Beam { id: BeamId(0x107), base: BeamId(0x17), damage: None },
             Added::Arc { id: ArcId(0x108), base: ArcId(0x18), damage: None },
-            Added::Other { kind: 99, id: 0x109 },
+            Added::Booster { id: BoosterId(0x109), base: BoosterId(0x19), title: None },
+            Added::Paint {
+                id: PaintId(0x10A),
+                base: PaintId(0x1A),
+                title: None,
+                swatch: vec![Color::rgb(0xFF9A00), Color::rgb(0x010203)],
+            },
+            Added::Other { kind: 99, id: 0x10B },
         ];
         assert_eq!(added.into_iter().map(|it| it.what).collect::<Vec<_>>(), expected);
         Ok(())

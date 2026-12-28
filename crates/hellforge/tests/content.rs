@@ -67,9 +67,9 @@ macro_rules! adds {
 adds! {
     add_damage(HfDamage) |it| format!("{} of {} x{}", text(it.name), it.base, it.scale);
     add_projectile(HfProjectile) |it| format!(
-        "{} of {} damage {} look {} effects {:x} {:x} explosions {} {}",
+        "{} of {} damage {} look {} effects {:x} {:x} explosions {} {}{}",
         text(it.name), it.base, it.damage, it.visual_from, it.spawn_effect, it.flight_effect, it.impact_explosion,
-        it.expiry_explosion
+        it.expiry_explosion, if it.title.is_null() { String::new() } else { format!(" title {}", text(it.title)) }
     );
     add_explosion(HfExplosion) |it| format!(
         "{} of {} damage {} radii {} {} {} arc {}",
@@ -78,9 +78,14 @@ adds! {
     add_beam(HfBeam) |it| format!("{} of {} damage {} size {} {}", text(it.name), it.base, it.damage, it.radius, it.length);
     add_arc(HfArc) |it| format!("{} of {} damage {}", text(it.name), it.base, it.damage);
     add_weapon(HfWeapon) |it| format!(
-        "{} of {:x} text {}|{}|{} projectile {} sounds {:x} own {} beam {} arc {} spray {}",
+        "{} of {:x} text {}|{}|{} projectile {} sounds {:x} own {} beam {} arc {} spray {}{}",
         text(it.unit), it.base, text(it.designation), text(it.name), text(it.description), it.projectile, it.sound_from,
-        it.own_all, it.beam, it.arc, it.spray_damage
+        it.own_all, it.beam, it.arc, it.spray_damage,
+        if it.ammunition == 0 { String::new() } else { format!(" ammunition {:x}", it.ammunition) }
+    );
+    add_booster(HfBooster) |it| format!(
+        "{} of {} text {}|{} icon {:x} flags {}",
+        text(it.name), it.base, text(it.title), text(it.description), it.icon, it.flags
     );
     add_difficulty(HfDifficulty) |it| format!(
         "{} {} points {} {} every {} icon {} map {} objectives {} {} outposts {} minutes {} flags {:x} patrols {} {} \
@@ -211,10 +216,28 @@ unsafe extern "C" fn add_attachment(_: *mut HfMod, definition: *const sys::HfAtt
     let (it, weapons) = unsafe { (&*definition, items((*definition).weapons, (*definition).weapon_count)) };
     assert_eq!(it.size as usize, size_of::<sys::HfAttachment>());
     let (name, title, description) = (text(it.name), text(it.name_text), text(it.description));
-    add(
-        "add_attachment",
-        format!("{name} of {:x} unit {:x} text {title}|{description} on {weapons:?}", it.base, it.unit),
-    )
+    let mut what = format!("{name} of {:x} unit {:x} text {title}|{description} on {weapons:?}", it.base, it.unit);
+    let mut set = it.set;
+    // SAFETY: null, or a list that ends with no component.
+    while let Some(value) = unsafe { set.as_ref() }.filter(|value| !value.field.component.is_null()) {
+        let number = value.value.number;
+        what += &format!(" sets {} +{} = {number}", text(value.field.component), value.field.offset);
+        // SAFETY: that was not the last.
+        set = unsafe { set.add(1) };
+    }
+    add("add_attachment", what)
+}
+unsafe extern "C" fn place_stratagem(
+    _: *mut HfMod,
+    stratagem: u32,
+    name: *const c_char,
+    heading: u32,
+    order: i32,
+) -> c_int {
+    c_int::from(add("place_stratagem", format!("{stratagem} {} under {heading} at {order}", text(name))) == 0)
+}
+unsafe extern "C" fn set_stratagem_icon(_: *mut HfMod, stratagem: u32, icon: *const c_char) -> c_int {
+    c_int::from(add("set_stratagem_icon", format!("{stratagem} {}", text(icon))) == 0)
 }
 unsafe extern "C" fn add_pattern(_: *mut HfMod, definition: *const sys::HfPattern) -> u32 {
     // SAFETY: the crate passes one, with as many of each as it says.
@@ -335,6 +358,9 @@ fn load_with(version: u32, init: impl FnOnce(&Mod<Init>) -> Result) -> c_int {
         (*table).add_enemy_swap = Some(add_enemy_swap);
         (*table).add_attachment = Some(add_attachment);
         (*table).add_difficulty = Some(add_difficulty);
+        (*table).add_booster = Some(add_booster);
+        (*table).place_stratagem = Some(place_stratagem);
+        (*table).set_stratagem_icon = Some(set_stratagem_icon);
         (*table).add_pattern = Some(add_pattern);
         (*table).add_behaviour = Some(add_behaviour);
         (*table).set_tag = Some(set_tag);
@@ -811,6 +837,8 @@ fn an_older_hellforge_is_an_error_before_anything_is_added() {
         (16, weapon().own_records(true)),
         (17, weapon().beam(BeamId(1)).projectile(own(&Bolt))),
         (20, weapon().spray_damage(own(&HeavyBolt)).beam(BeamId(1))),
+        #[cfg(feature = "nightly")]
+        (23, weapon().ammunition(AttachmentId(1)).projectile(own(&Bolt))),
     ] {
         load_with(needs - 1, |hf| {
             assert_eq!(hf.add(&weapon).unwrap_err(), unsupported(needs - 1, "add_weapon", needs));
@@ -1730,6 +1758,202 @@ fn an_attachment_brings_the_weapons_it_is_for() {
             &format!("add_attachment: me/mod/plain of 1 unit 0 text -|- on [{rifle}, {rifle}]"),
         ]
     );
+}
+
+#[cfg(feature = "nightly")]
+/// A rifle and the ammunition that it has at first, each of which is for the other.
+mod loaded {
+    use super::*;
+
+    pub struct Loaded;
+    impl WeaponDef for Loaded {
+        type Kind = kind::Any;
+        const BASE: ItemId = ItemId(0xa);
+        const UNIT: Resource<Unit> = Resource::new("me/mod/loaded");
+        const AMMUNITION: Option<Use<AttachmentId>> = Some(own(&Heavy));
+    }
+
+    pub struct Heavy;
+    impl AttachmentDef for Heavy {
+        const BASE: AttachmentId = AttachmentId(0xBA);
+        const WEAPONS: Weapons<WeaponId> = Weapons::new([own(&Loaded)]);
+        const PROJECTILE: Option<Use<ProjectileId>> = Some(own(&Bolt));
+        set_fields! { WeaponMagazine { capacity: Some(20) } }
+    }
+}
+
+#[cfg(feature = "nightly")]
+#[test]
+fn a_weapon_and_its_ammunition_bring_each_other() {
+    use std::mem;
+
+    use loaded::{Heavy, Loaded};
+
+    let id = AttachmentId::named("test:Heavy");
+    // The weapon is first either way, because HellForge wants to know those of an attachment.
+    let expected = |weapon: u32, bolt: u32| {
+        [
+            format!(
+                "add_weapon: me/mod/loaded of a text -|-|- projectile 0 sounds 0 own 0 beam 0 arc 0 spray 0 ammunition {id}"
+            ),
+            format!(
+                "add_attachment: test:Heavy of ba unit 0 text -|- on [{weapon}] sets WeaponMagazineComponentData +{} = 20 \
+                 sets ProjectileWeaponComponentData +{} = {bolt}",
+                mem::offset_of!(sys::HfWeaponMagazine, capacity),
+                mem::offset_of!(sys::HfProjectileWeapon, projectile),
+            ),
+        ]
+    };
+    let own = |calls: Vec<String>| -> Vec<_> {
+        calls.into_iter().filter(|call| call.contains("Heavy of") || call.contains("loaded")).collect()
+    };
+    let weapon_first = in_init(|hf| {
+        hf.add(&Loaded).unwrap();
+        assert!(hf.id_of(&Heavy).is_some());
+    });
+    assert_eq!(own(weapon_first), expected(1001, 1003));
+    let attachment_first = in_init(|hf| {
+        hf.add(&Heavy).unwrap();
+        assert!(hf.id_of::<WeaponId, _>(&Loaded).is_some());
+    });
+    assert_eq!(
+        own(attachment_first).iter().map(|call| call.split(' ').next()).collect::<Vec<_>>(),
+        [Some("add_weapon:"), Some("add_attachment:")]
+    );
+}
+
+#[cfg(feature = "nightly")]
+#[test]
+fn a_weapon_without_its_ammunition_is_not_added() {
+    use loaded::Loaded;
+
+    in_init(|hf| {
+        REFUSED.set("add_attachment");
+        for _ in 0..2 {
+            let error = hf.add(&Loaded).unwrap_err();
+            assert!(matches!(error, Error::Refused { call: "add_attachment", .. }), "{error}");
+            assert_eq!(hf.id_of::<WeaponId, _>(&Loaded), None);
+        }
+        REFUSED.set("");
+        hf.add(&Loaded).unwrap();
+        assert!(hf.id_of(&loaded::Heavy).is_some());
+    });
+    // The same when the ammunition is what brings the weapon.
+    in_init(|hf| {
+        REFUSED.set("add_attachment");
+        assert!(matches!(hf.add(&loaded::Heavy), Err(Error::Refused { call: "add_attachment", .. })));
+        assert_eq!(hf.id_of::<WeaponId, _>(&Loaded), None);
+        assert!(hf.add(&Loaded).is_err());
+        REFUSED.set("");
+        hf.add(&loaded::Heavy).unwrap();
+        assert!(hf.id_of::<WeaponId, _>(&Loaded).is_some());
+    });
+}
+
+#[cfg(feature = "nightly")]
+#[test]
+fn an_attachment_sets_a_field_once_and_not_too_many() {
+    const GUN: settings::ProjectileWeapon =
+        settings::ProjectileWeapon { projectile: Some(3), ..settings::ProjectileWeapon::BASE };
+    const PENETRATION: settings::WeaponData =
+        settings::WeaponData { ergonomics: Some(1.0), sway: Some(1.0), ..settings::WeaponData::BASE };
+    in_init(|hf| {
+        let rifle = hf.add(&Rifle).unwrap();
+        let it = || AttachmentBuilder::new("it", AttachmentId(1), Weapons::new([rifle.into()]));
+        let reason = |it: AttachmentBuilder| match hf.add(&it) {
+            Err(Error::Invalid { reason, .. }) => Some(reason),
+            Err(error) => panic!("{error}"),
+            Ok(_) => None,
+        };
+        let gun: [&'static dyn fields::Settings<ResourceId>; 1] = [&GUN];
+        assert_eq!(reason(it().projectile(ProjectileId(7)).fields(gun)), Some(InvalidReason::ProjectileTwice));
+        let many: [&'static dyn fields::Settings<ResourceId>; 9] = [&PENETRATION; 9];
+        assert_eq!(reason(it().fields(many)), Some(InvalidReason::AttachmentValues));
+        assert_eq!(reason(it().fields(&many[..8])), None);
+    });
+    load_with(20, |hf| {
+        let weapons = Weapons::new([own(&Rifle)]);
+        let it = AttachmentBuilder::new("it", AttachmentId(1), weapons).projectile(ProjectileId(7));
+        assert_eq!(hf.add(&it), Err(Error::Unsupported { call: "add_attachment", needs: 23, has: 20 }));
+        assert_eq!(CALLS.take(), [""; 0]);
+        Err("done".into())
+    });
+}
+
+#[cfg(feature = "nightly")]
+#[test]
+fn a_booster_is_a_copy_with_or_without_the_effect() {
+    use hellforge::vanilla::booster;
+
+    struct Surgeon;
+    impl BoosterDef for Surgeon {
+        const BASE: BoosterId = booster::VITALITY_ENHANCEMENT;
+        const TITLE: Option<&'static str> = Some("Field Surgeon");
+        const DESCRIPTION: Option<&'static str> = Some("Mends.");
+        const ICON: Option<u64> = Some(0xE9);
+    }
+    let calls = in_init(|hf| {
+        assert_eq!(hf.add(&Surgeon), Ok(BoosterId(1001)));
+        hf.add(&BoosterBuilder::new("me/mod/more", BoosterId(20)).base_effect(true)).unwrap();
+        let error = hf.add(&BoosterBuilder::new("it", BoosterId(21))).unwrap_err();
+        assert!(matches!(error, Error::Invalid { reason: InvalidReason::NotABooster, .. }), "{error}");
+    });
+    let expected = [
+        "add_booster: Surgeon of 1 text Field Surgeon|Mends. icon e9 flags 0",
+        "add_booster: me/mod/more of 20 text -|- icon 0 flags 1",
+    ];
+    assert_eq!(calls, expected);
+    load_with(20, |hf| {
+        assert_eq!(hf.add(&Surgeon), Err(Error::Unsupported { call: "add_booster", needs: 21, has: 20 }));
+        Err("done".into())
+    });
+}
+
+#[cfg(feature = "nightly")]
+#[test]
+fn stratagems_of_others_go_under_a_heading() {
+    struct Eagles;
+    impl HeadingDef for Eagles {
+        const NAME: &'static str = "eagles";
+        const TITLE: &'static str = "Eagles";
+    }
+    const THEIRS: hellforge::provided::Provided<StratagemId> = OtherMod::new("their.mod", "Theirs").provides("apex");
+    let calls = in_init(|hf| {
+        hf.place_stratagem(StratagemId(5), own(&Eagles), 2).unwrap();
+        hf.place_stratagem(THEIRS, HeadingId(9), -1).unwrap();
+        hf.set_stratagem_icon(StratagemId(5), Resource::new("me/mod/icon")).unwrap();
+        REFUSED.set("place_stratagem");
+        let error = hf.place_stratagem(StratagemId(5), own(&Eagles), 3).unwrap_err();
+        assert!(matches!(error, Error::Refused { call: "place_stratagem", .. }), "{error}");
+        let error = hf.place_stratagem(own(&CallAny), own(&Eagles), 3).unwrap_err();
+        assert!(matches!(error, Error::Invalid { reason: InvalidReason::PlacedOwnStratagem, .. }), "{error}");
+    });
+    let expected = [
+        "add_stratagem_category: eagles Eagles at 0",
+        "place_stratagem: 5 - under 1001 at 2",
+        "place_stratagem: 0 their.mod:apex under 9 at -1",
+        "set_stratagem_icon: 5 me/mod/icon",
+    ];
+    assert_eq!(calls, expected);
+}
+
+#[cfg(feature = "nightly")]
+struct CallAny;
+#[cfg(feature = "nightly")]
+impl StratagemDef for CallAny {
+    type Kind = kind::Any;
+    const NAME: &'static str = "call_any";
+    const BASE: StratagemId = StratagemId(5);
+}
+
+#[test]
+fn a_projectile_has_a_title_for_tools() {
+    let calls = in_init(|hf| {
+        hf.add(&ProjectileBuilder::new("it", ProjectileId(7)).title("Heavy Round")).unwrap();
+        let error = hf.add(&ProjectileBuilder::new("it", ProjectileId(7)).title("x".repeat(128))).unwrap_err();
+        assert!(matches!(error, Error::Invalid { reason: InvalidReason::TitleTooLong, .. }), "{error}");
+    });
+    assert_eq!(calls, ["add_projectile: it of 7 damage 0 look 0 effects 0 0 explosions 0 0 title Heavy Round"]);
 }
 
 #[test]

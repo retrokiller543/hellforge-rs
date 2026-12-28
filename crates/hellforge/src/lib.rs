@@ -34,10 +34,12 @@
 //! New weapons, stratagems, entities and projectiles are types with a trait, such as [`WeaponDef`](content::WeaponDef) or
 //! [`StratagemDef`](content::StratagemDef), which [`#[register]`](macro@register) adds: see [`content`].
 //!
-//! On the game's thread, a mod can also act on the player's [Helldiver](helldiver), such as heal it, on any [`entity`], and
-//! put explosions, projectiles and Pelicans into [the mission](world). Its rules for [`shots`] change how the player's fly.
+//! On the game's thread, a mod can also act on the player's [Helldiver](helldiver), such as heal it, on any [`entity`],
+//! find what is near a point, and put explosions, projectiles, effects and Pelicans into [the mission](world). Its rules for
+//! [`shots`] change how the player's fly.
 //!
-//! A mod can also open [screens](ui) in the game's own UI.
+//! A mod can also open [screens](ui) in the game's own UI, and with `nightly` change what the player has on a weapon in
+//! the [`armory`].
 //!
 //! Several mods can use what one of them adds: see [`provided`].
 //!
@@ -64,6 +66,12 @@
 //! logger or subscriber of its own uses neither feature, since a program has one of each. That is one for each mod: every
 //! DLL has its own.
 //!
+//! # The nightly builds of HellForge
+//!
+//! The feature `nightly` has what only the nightly builds of HellForge 0.6.0 have, such as boosters, entities near a point and
+//! the [`armory`]. HellForge can still change it. A mod with it can still load in HellForge 0.5.0, where each of those calls is an
+//! [`Error::Unsupported`]: use `#[register(optional)]` for such content, and no `#[on(animation)]`.
+//!
 //! # What is not covered
 //!
 //! Hooks on the game's functions, its memory, its own network messages and drawing over the game have no safe API here.
@@ -76,6 +84,8 @@
 #![warn(missing_docs)]
 
 mod act;
+#[cfg(feature = "nightly")]
+pub mod armory;
 mod color;
 pub mod content;
 mod context;

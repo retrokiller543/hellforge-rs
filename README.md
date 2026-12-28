@@ -1,9 +1,12 @@
 # hellforge-rs
 
 Rust bindings for the [HellForge](https://github.com/SkyeShade/HellForge) mod SDK. Early days: a mod can load, write to
-its log, react to the game's events, change the game's data, add weapons, projectiles, damage types, stratagems, entities,
-enemies, looks and a difficulty level, act on the player's Helldiver and the mission, open screens in the game's UI, and
-talk to its copies on the other players' machines.
+its log, react to the game's events, change the game's data, add weapons, projectiles, damage types, stratagems, boosters,
+entities, enemies, looks and a difficulty level, act on the player's Helldiver and the mission, open screens in the game's UI,
+and talk to its copies on the other players' machines.
+
+They are for the released HellForge 0.5.0 and for the nightly builds of 0.6.0. What only the nightlies have is marked with
+"0.6.0" below: [HellForge 0.6.0](#hellforge-060) says how a mod uses that.
 
 ```rust
 use hellforge::event::Kill;
@@ -98,6 +101,9 @@ impl SentryStratagemDef for CallHeavySentry {
 `examples/shredder-silo` a silo whose remote counts down before the missile launches. Entities
 and stratagems of any other kind have `type Kind = kind::Any;`.
 
+With 0.6.0, `hf.place_stratagem(...)` lists the game's own stratagems, or another mod's, under a heading of the mod's.
+`examples/stratagem-headings` does that for the Eagles and the orbital strikes.
+
 An entity can take components from others, in place of its base's:
 
 ```rust
@@ -164,6 +170,30 @@ The other is a `GROUP`, one of the game's or the mod's own, with its own cost an
 mix of groups that the game sends as a patrol, a bug breach and so on, and an `EnemySwapDef` has one enemy spawn in place of
 another. `examples/alpha-scavenger` has all three.
 
+## Boosters
+
+A booster of the mod's own does nothing by itself: the mod asks whether it is in the mission. It needs 0.6.0.
+
+```rust
+define! {
+    #[register]
+    FieldSurgeon: Booster(booster::VITALITY_ENHANCEMENT) {
+        title: "Field Surgeon",
+        description: "Every kill heals.",
+    }
+}
+
+#[on(kill)]
+fn heal(hf: &Mod<Game>, _: &Kill) -> Result {
+    if let Some(surgeon) = hf.id_of(&FieldSurgeon) && hf.booster_active(surgeon)? {
+        hf.helldiver().heal(5.0)?;
+    }
+    Ok(())
+}
+```
+
+`examples/scorched-beacons` has one that sets enemies on fire.
+
 ## Attachments and looks
 
 `AttachmentDef` adds a magazine, a muzzle or another part to the mod's weapons. `PaintDef` is a look for weapons, and
@@ -182,6 +212,24 @@ impl PaintDef for Tiger {
 ```
 
 `examples/tiger-stripe` has one of each look.
+
+With 0.6.0 an attachment can have a projectile and other values of its own. A copy of the game's ammunition is then a choice of
+rounds for the mod's weapon, whose `AMMUNITION` is the one that it starts with:
+
+```rust
+define! {
+    Heavy: Attachment(FULL_METAL_JACKET) {
+        weapons: Weapons::new([own(&Rifle)]),
+        title: "Heavy Rounds",
+        projectile: own(&HeavyRound),
+        fields: [WeaponMagazine { capacity: Some(20) }],
+    }
+}
+```
+
+The armory does not show ammunition, so the mod has the player choose: `hf.add_menu_tab(...)` puts a tab into the armory or the
+loadout, and `hf.set_item_pick(rifle, slot::AMMUNITION, heavy)` changes the rounds. `examples/heavy-loads` has all of that, and the
+docs of `hellforge::armory` the rest.
 
 ## A new difficulty level
 
@@ -221,6 +269,16 @@ leg. Everything else is an entity: `hf.entity(damage.target).apply_status(status
 The host of a mission can put things into it: `hf.spawn_explosion(...)`, `hf.spawn_projectile(...)` and
 `hf.call_pelican(...)`, or stop its timer. `examples/hole-breaker` sets off an explosion in every bug hole that closes, and
 waits for the game to load it. The docs of `hellforge::world` have the rest.
+
+With 0.6.0 a mod finds the enemies and friends near a point, the nearest first, and plays effects there:
+
+```rust
+for enemy in hf.find_entities(EntityQuery::enemies(beacon.position, 15.0), 32)? {
+    hf.play_effect(Effect::on(data::SPARKS, enemy.entity))?;
+}
+```
+
+`#[on(animation)]` tells of the animation events that the game sends to its entities.
 
 Rules change the shots of the player's own weapons, from any thread and for as long as the mod wants:
 
@@ -301,6 +359,15 @@ fn init(hf: &Mod<Init>) -> Result {
 }
 ```
 
+The core mod also goes into the other's `Cargo.toml`, so that HellForge 0.6.0 tells the player before the game starts. 0.5.0 does not
+read that:
+
+```toml
+[package.metadata.hellforge]
+author = "yourname"
+requires = { "yourname.arsenal-core" = { min-version = "1.2.0" } }
+```
+
 HellForge sets mods up in the order of their ids, so the core mod's id must come before those of the others. `needs` fails when it does
 not.
 
@@ -329,6 +396,31 @@ fn crowned(hf: &Mod<Game>, crowned: &Crowned, from: PeerId) {
 `hf.send(To::Everyone, &Crowned { champion })` sends one. What a player who joins later must know too goes in a row of the
 table that the host keeps for everyone: `hf.set_row(champion, &Lives(3))`, and `#[on(row)]` for its changes.
 `examples/team-score` uses both. The docs of `hellforge::coop` have the rest.
+
+## HellForge 0.6.0
+
+What only the nightlies have is behind the feature `nightly`, and HellForge can still change it before 0.6.0:
+
+```toml
+hellforge = { git = "https://github.com/retrokiller543/hellforge-rs", features = ["nightly"] }
+```
+
+A mod that is built with it can still load in 0.5.0. What that does not have is an `Error::Unsupported` there, so a mod can go on
+without it:
+
+```rust
+let near = match hf.find_entities(EntityQuery::enemies(at, 30.0), 64) {
+    Err(Error::Unsupported { .. }) => Vec::new(), // the released HellForge
+    found => found?,
+};
+```
+
+What the mod registers must not need it either: `#[register(optional)]` lets a mod load without a booster, and `init` can call
+`hf.on_animation(...)` and go on after the error, which `#[on(animation)]` cannot.
+
+The docs of a function say which mod SDK it needs: 0.5.0 has SDK 20, and the nightlies have 23. A mod that is nothing without
+those functions also says `sdk = 23` in its `[package.metadata.hellforge]`. HellForge 0.5.0 then does not load it, and tells the
+player why.
 
 ## What is not covered
 
@@ -361,6 +453,9 @@ takes, and `hellforge::sys` has the types. The docs of `Mod`, under "The raw SDK
 | `examples/after-action` | counts kills on the screen, and shows them in a menu after the mission |
 | `examples/tiger-stripe` | adds a paint for weapons, and a skin for the Pelican |
 | `examples/hell-forge` | adds a difficulty level after Super Helldive |
+| `examples/scorched-beacons` | adds a booster: stratagem beacons set the enemies near them on fire (0.6.0) |
+| `examples/heavy-loads` | adds a rifle with two kinds of ammunition, and a tab in the armory to choose one (0.6.0) |
+| `examples/stratagem-headings` | lists the game's Eagles and orbital strikes under headings of their own (0.6.0) |
 | `examples/arsenal-core` | adds a projectile for other mods, under a name from the library `examples/arsenal` |
 | `examples/arsenal-sentry` | adds a sentry that fires it |
 | `examples/session-report` | lists the mods of the session and what they added |
@@ -419,7 +514,9 @@ Only `author` is needed: the mod's id is that and the package's name, `yourname.
 | `id` | the whole id, in place of `author`, for a mod whose package has another name | made of `author` |
 | `name` | the name that players see | the package's, as a title |
 | `gameplay` | whether friends need the mod too | `true` |
-| `sdk` | the oldest SDK version that the mod works with | the one these bindings are for |
+| `sdk` | the oldest SDK version that the mod works with | 20, that of the released HellForge |
+| `requires` | the mods that this one needs, each with a `version`, or a `min-version` and `max-version`, or `{}` for any (0.6.0) | none |
+| `load-after`, `load-before` | the ids of mods whose changes this one's win over, or give way to (0.6.0) | the player's order |
 | `icon` | the mod's own picture | none |
 | `icons` | a folder of PNGs, 256 x 256, that become icons in the game | none |
 | `url` | the `https://` page where players get the mod | none |

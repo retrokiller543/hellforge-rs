@@ -7,8 +7,9 @@ use std::time::Duration;
 use super::add::{
     Fields, Fires, InField, NAME, SetFields, check_ability, check_blast, check_burst, check_capacity, check_code,
     check_cooldown, check_count, check_editor, check_flight, check_gun, check_health, check_hold, check_magazine,
-    check_model, check_mounts, check_name_of, check_parts, check_payload, check_recoil, check_scale, check_size,
-    check_slots, check_spray, check_spread, check_status, check_text, check_title, check_turret, check_weapon,
+    check_model, check_mounts, check_name_of, check_parts, check_payload, check_projectile_title, check_recoil,
+    check_scale, check_size, check_slots, check_spray, check_spread, check_status, check_text, check_title,
+    check_turret, check_weapon,
 };
 use super::family::*;
 use super::resource::{UNIT_NAME, check_name};
@@ -113,8 +114,8 @@ macro_rules! content {
             $(#[inline(always)] fn $name(&self) -> Option<&str> { $T::$NAME })?
             $(#[inline(always)] fn $identity(&self) -> &str { $T::$IDENTITY })*
             $(#[inline(always)] fn $text(&self) -> Option<&str> { $T::$TEXT })*
-            $(#[inline(always)] fn $uses(&self) -> Option<Use<$Uses>> { $T::$USES })*
-            $($(#[inline(always)] fn $list(&self) -> Option<&[$List]> { $T::$LIST })*)?
+            $($(#[$uses_doc])* #[inline(always)] fn $uses(&self) -> Option<Use<$Uses>> { $T::$USES })*
+            $($($(#[$list_doc])* #[inline(always)] fn $list(&self) -> Option<&[$List]> { $T::$LIST })*)?
             $(#[inline(always)] fn $setting(&self) -> Option<$Setting> { $T::$SETTING })*
             $(#[inline(always)] fn $field(&self) -> Option<$Field> { $T::$FIELD })*
 
@@ -139,8 +140,8 @@ macro_rules! content {
             $($name: Cow<'static, str>,)?
             $($identity: Cow<'static, str>,)*
             $($text: Option<Cow<'static, str>>,)*
-            $($uses: Option<Use<$Uses>>,)*
-            $($($list: Option<Vec<$List>>,)*)?
+            $(#[allow(dead_code, reason = "a setting can need a feature")] $uses: Option<Use<$Uses>>,)*
+            $($(#[allow(dead_code, reason = "as above")] $list: Option<Vec<$List>>,)*)?
             $($setting: Option<$Setting>,)*
             $($field: Option<$Field>,)*
         }
@@ -197,8 +198,8 @@ macro_rules! content {
             $(fn $name(&self) -> Option<&str> { Some(&self.$name) })?
             $(fn $identity(&self) -> &str { &self.$identity })*
             $(fn $text(&self) -> Option<&str> { self.$text.as_deref() })*
-            $(fn $uses(&self) -> Option<Use<$Uses>> { self.$uses })*
-            $($(fn $list(&self) -> Option<&[$List]> { self.$list.as_deref() })*)?
+            $($(#[$uses_doc])* fn $uses(&self) -> Option<Use<$Uses>> { self.$uses })*
+            $($($(#[$list_doc])* fn $list(&self) -> Option<&[$List]> { self.$list.as_deref() })*)?
             $(fn $setting(&self) -> Option<$Setting> { self.$setting })*
             $(fn $field(&self) -> Option<$Field> { self.$field })*
         }
@@ -286,6 +287,11 @@ content! {
         ARC arc: ArcId;
         /// What its spray deals, for a base that sprays, such as a flamethrower. Needs mod SDK 20.
         SPRAY_DAMAGE spray_damage: DamageId;
+        /// The ammunition that it has at first, which wins over its projectile: an
+        /// [attachment](super::AttachmentDef) with a vanilla ammunition as its base. The player can then have another, which
+        /// a mod's screen gives with [`Mod::set_item_pick`]. The armory shows none of it. Needs mod SDK 23 and the `nightly` feature.
+        #[cfg(feature = "nightly")]
+        AMMUNITION ammunition: AttachmentId;
     }
     lists {
         /// Any other of its fields, by component: `set_fields! { WeaponWindUp { wind_up_seconds: Some(0.2) } }`, with
@@ -340,7 +346,11 @@ content! {
         /// The one it copies, such as [`projectile::LAS58_TALON`](crate::vanilla::projectile::LAS58_TALON).
         BASE base: ProjectileId;
     }
-    text {}
+    text {
+        /// Its name in HellForge's editor and for other tools, of less than 128 bytes. Players do not see it. HellForge
+        /// before mod SDK 23 leaves it out.
+        TITLE title;
+    }
     uses {
         /// What a hit deals.
         DAMAGE damage: DamageId;
@@ -383,7 +393,10 @@ content! {
         /// The speed it must have to bounce, in metres a second.
         RICOCHET_MIN_SPEED ricochet_min_speed: f32 = ProjectileSettings::RICOCHET_MIN_SPEED;
     }
-    check(T) { check_name_of(T::NAME, NAME); }
+    check(T) {
+        check_name_of(T::NAME, NAME);
+        check_projectile_title(T::TITLE);
+    }
 }
 
 content! {

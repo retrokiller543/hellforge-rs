@@ -2902,6 +2902,52 @@ pub mod status {
     pub const FLAMER_SLOWED: StatusId = StatusId(sys::HF_STATUS_FLAMER_SLOWED);
 }
 
+/// Boosters.
+pub mod booster {
+    use crate::{id::BoosterId, sys};
+
+    #[doc = "Vitality Enhancement - the game's Booster Vitality"]
+    pub const VITALITY_ENHANCEMENT: BoosterId = BoosterId(sys::HF_BOOSTER_VITALITY_ENHANCEMENT);
+    #[doc = "Stamina Enhancement - the game's Booster Stamina"]
+    pub const STAMINA_ENHANCEMENT: BoosterId = BoosterId(sys::HF_BOOSTER_STAMINA_ENHANCEMENT);
+    #[doc = "Muscle Enhancement - the game's Booster MuscleEnhancement"]
+    pub const MUSCLE_ENHANCEMENT: BoosterId = BoosterId(sys::HF_BOOSTER_MUSCLE_ENHANCEMENT);
+    #[doc = "UAV Recon Booster - the game's Booster UAVRecon"]
+    pub const UAV_RECON_BOOSTER: BoosterId = BoosterId(sys::HF_BOOSTER_UAV_RECON_BOOSTER);
+    #[doc = "Increased Reinforcement Budget - the game's Booster IncreasedReinforcementBudget"]
+    pub const INCREASED_REINFORCEMENT_BUDGET: BoosterId = BoosterId(sys::HF_BOOSTER_INCREASED_REINFORCEMENT_BUDGET);
+    #[doc = "Flexible Reinforcement Budget - the game's Booster FlexibleReinforcementBudget"]
+    pub const FLEXIBLE_REINFORCEMENT_BUDGET: BoosterId = BoosterId(sys::HF_BOOSTER_FLEXIBLE_REINFORCEMENT_BUDGET);
+    #[doc = "Hellpod Space Optimization - the game's Booster HellpodSpaceOptimization"]
+    pub const HELLPOD_SPACE_OPTIMIZATION: BoosterId = BoosterId(sys::HF_BOOSTER_HELLPOD_SPACE_OPTIMIZATION);
+    #[doc = "Localization Confusion - the game's Booster LocalizationConfusion"]
+    pub const LOCALIZATION_CONFUSION: BoosterId = BoosterId(sys::HF_BOOSTER_LOCALIZATION_CONFUSION);
+    #[doc = "Expert Extraction Pilot - the game's Booster FastExtraction"]
+    pub const EXPERT_EXTRACTION_PILOT: BoosterId = BoosterId(sys::HF_BOOSTER_EXPERT_EXTRACTION_PILOT);
+    #[doc = "Motivational Shocks - the game's Booster SlowStunResistance"]
+    pub const MOTIVATIONAL_SHOCKS: BoosterId = BoosterId(sys::HF_BOOSTER_MOTIVATIONAL_SHOCKS);
+    #[doc = "Experimental Infusion - the game's Booster CombatDrugs"]
+    pub const EXPERIMENTAL_INFUSION: BoosterId = BoosterId(sys::HF_BOOSTER_EXPERIMENTAL_INFUSION);
+    #[doc = "Firebomb Hellpods - the game's Booster FieryDrop"]
+    pub const FIREBOMB_HELLPODS: BoosterId = BoosterId(sys::HF_BOOSTER_FIREBOMB_HELLPODS);
+    #[doc = "Sample Scanner - the game's Booster DoubleSampleChance"]
+    pub const SAMPLE_SCANNER: BoosterId = BoosterId(sys::HF_BOOSTER_SAMPLE_SCANNER);
+    #[doc = "Dead Sprint - the game's Booster DeathMarch"]
+    pub const DEAD_SPRINT: BoosterId = BoosterId(sys::HF_BOOSTER_DEAD_SPRINT);
+    #[doc = "Armed Resupply Pods - the game's Booster DefensiveAmmoPod"]
+    pub const ARMED_RESUPPLY_PODS: BoosterId = BoosterId(sys::HF_BOOSTER_ARMED_RESUPPLY_PODS);
+    #[doc = "Sample Extricator - the game's Booster BigEnemiesDropSamples"]
+    pub const SAMPLE_EXTRICATOR: BoosterId = BoosterId(sys::HF_BOOSTER_SAMPLE_EXTRICATOR);
+    #[doc = "Stun Pods - the game's Booster ShockPods"]
+    pub const STUN_PODS: BoosterId = BoosterId(sys::HF_BOOSTER_STUN_PODS);
+    #[doc = "Concealed Insertion - the game's Booster SmokePods"]
+    pub const CONCEALED_INSERTION: BoosterId = BoosterId(sys::HF_BOOSTER_CONCEALED_INSERTION);
+    #[doc = "Integrated Extinguishers - the game's Booster FireExtinguish"]
+    pub const INTEGRATED_EXTINGUISHERS: BoosterId = BoosterId(sys::HF_BOOSTER_INTEGRATED_EXTINGUISHERS);
+    #[doc = "Surplus EAT Allocation - the game's Booster FreeEAT"]
+    pub const SURPLUS_EAT_ALLOCATION: BoosterId = BoosterId(sys::HF_BOOSTER_SURPLUS_EAT_ALLOCATION);
+}
+
 /// Packages of resources.
 pub mod package {
     use crate::{id::PackageId, sys};

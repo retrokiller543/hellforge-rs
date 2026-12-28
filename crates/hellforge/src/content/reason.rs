@@ -1,7 +1,7 @@
 /// Every reason with its text, which is a literal because the build shows it for a constant that is wrong.
 macro_rules! reasons {
     ($($reason:ident = $text:tt;)*) => {
-        /// What is wrong with new content, a rule for shots or a screen, that is [`Invalid`](crate::Error::Invalid).
+        /// What is wrong with new content, a rule for shots, a screen or another call, that is [`Invalid`](crate::Error::Invalid).
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
         #[non_exhaustive]
         pub enum InvalidReason {
@@ -111,5 +111,10 @@ reasons! {
     HomingRange = "a homing shot looks for targets within 1 to 500 metres";
     HomingArmDistance = "a homing shot steers after 0 to 100 metres";
     HomingAimHeight = "a homing shot aims -5 to 10 metres over the feet";
+    NotABooster = "a booster copies one of the game's boosters: 1 to 20";
+    AttachmentValues = "an attachment sets at most 16 values";
+    PlacedOwnStratagem = "a stratagem of the mod's own says its heading itself";
+    FindRadius = "entities are found within a radius above 0";
+    TextKey = "a text has a key and at least one character";
     ScreenXaml = "XAML starts with `<`: another text is an `Xaml::File`";
 }

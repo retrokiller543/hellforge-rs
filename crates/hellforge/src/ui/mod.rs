@@ -32,6 +32,8 @@
 //! A [menu](Mod::open_menu) has the cursor and takes clicks. An [overlay](Mod::open_overlay) is over the game, for a counter
 //! or a timer. Only this machine's player sees them.
 //!
+//! With the `nightly` feature, [`Mod::add_menu_tab`] puts a tab on one of the game's own menus, for a mod to show a screen while it is picked.
+//!
 //! Every call here can come from any thread, and the game does it in a later update. So what the game does not know, such as
 //! a style, is not an error here: the mod's log says it.
 //!
@@ -51,8 +53,12 @@ use crate::module::api_fn;
 use crate::{Context, Error, Game, Mod};
 
 pub mod property;
+#[cfg(feature = "nightly")]
+mod tab;
 
 use property::{Property, Value};
+#[cfg(feature = "nightly")]
+pub use tab::TabBar;
 
 /// The first mod SDK with screens.
 const NEEDS: u32 = 19;

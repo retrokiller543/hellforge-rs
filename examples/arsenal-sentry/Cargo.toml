@@ -9,6 +9,7 @@ publish.workspace = true
 [package.metadata.hellforge]
 author = "retrokiller543"
 name = "Arsenal: Sentry (Rust)"
+requires = { "retrokiller543.arsenal-core" = {} }
 
 [lib]
 crate-type = ["cdylib"]
