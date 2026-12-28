@@ -7,7 +7,8 @@ use std::time::Duration;
 
 use hellforge_sys as sys;
 
-pub(super) use super::customization::{attachment, paint, skin};
+pub(super) use super::boosters::booster;
+pub(super) use super::customization::{attachment, attachment_id, paint, skin};
 pub(super) use super::difficulty::difficulty;
 pub(super) use super::enemies::{enemy, enemy_squad, enemy_swap};
 use super::reason::InvalidReason;
@@ -121,7 +122,7 @@ pub(super) fn c_text(text: &str) -> CString {
 }
 
 /// Text that HellForge copies during the call, or null.
-fn pointer(text: &Option<CString>) -> *const c_char {
+pub(super) fn pointer(text: &Option<CString>) -> *const c_char {
     text.as_deref().map_or(ptr::null(), CStr::as_ptr)
 }
 
@@ -179,6 +180,15 @@ pub(super) const fn check_title(title: Option<&str>) -> Result<(), InvalidReason
     match title {
         Some(title) if title.is_empty() => Err(InvalidReason::TitleEmpty),
         Some(title) if title.len() >= UNIT_NAME => Err(InvalidReason::TitleTooLong),
+        _ => Ok(()),
+    }
+}
+
+/// HellForge refuses a longer one.
+pub(super) const fn check_projectile_title(title: Option<&str>) -> Result<(), InvalidReason> {
+    match title {
+        Some(title) if title.is_empty() => Err(InvalidReason::TitleEmpty),
+        Some(title) if title.len() >= 128 => Err(InvalidReason::TitleTooLong),
         _ => Ok(()),
     }
 }
@@ -491,12 +501,12 @@ fn row(id: u64) -> u32 {
 }
 
 /// The same as [`part`], for content other than an entity. 0 is the base's.
-fn used<Id: Copy + Into<u64>>(hf: &Mod<Init>, content: Option<Use<Id>>) -> Result<u32, Error> {
+pub(super) fn used<Id: Copy + Into<u64>>(hf: &Mod<Init>, content: Option<Use<Id>>) -> Result<u32, Error> {
     Ok(part(hf, content)?.map_or(0, row))
 }
 
 /// The first SDK that has all the settings in use. An older HellForge ignores what it does not know, without a word.
-fn needs(first: u32, settings: &[(bool, u32)]) -> u32 {
+pub(super) fn needs(first: u32, settings: &[(bool, u32)]) -> u32 {
     settings.iter().filter(|(used, _)| *used).fold(first, |needs, (_, sdk)| needs.max(*sdk))
 }
 
@@ -576,7 +586,10 @@ pub(super) fn damage(hf: &Mod<Init>, damage: &(impl Damage + ?Sized)) -> Result<
 }
 
 pub(super) fn projectile(hf: &Mod<Init>, projectile: &(impl Projectile + ?Sized)) -> Result<ProjectileId, Error> {
-    let name = c_name(hf, name_or(projectile.name(), projectile.type_name()), NAME)?;
+    let name = name_or(projectile.name(), projectile.type_name());
+    valid(name, check_projectile_title(projectile.title()))?;
+    let name = c_name(hf, name, NAME)?;
+    let title = projectile.title().map(c_text);
     let explodes = projectile.impact().is_some() || projectile.expiry().is_some();
     let needs = needs(3, &[(projectile.has_fields(), 6), (explodes, 17)]);
     // Before anything that it uses is added, here and below.
@@ -594,6 +607,7 @@ pub(super) fn projectile(hf: &Mod<Init>, projectile: &(impl Projectile + ?Sized)
             flight_effect: projectile.flight_effect().map_or(0, Resource::hash),
             impact_explosion: used(hf, projectile.impact())?,
             expiry_explosion: used(hf, projectile.expiry())?,
+            title: pointer(&title),
         }
     )?);
     projectile.fields(id)(hf)?;
@@ -681,6 +695,7 @@ pub(super) fn weapon(hf: &Mod<Init>, weapon: &(impl Weapon + ?Sized)) -> Result<
             (own_records, 16),
             (weapon.beam().is_some() || weapon.arc().is_some(), 17),
             (weapon.spray_damage().is_some(), 20),
+            (weapon.ammunition().is_some(), 23),
         ],
     );
     hf.require("add_weapon", needs, api_fn!(hf, add_weapon))?;
@@ -705,11 +720,19 @@ pub(super) fn weapon(hf: &Mod<Init>, weapon: &(impl Weapon + ?Sized)) -> Result<
             beam: used(hf, weapon.beam())?,
             arc: used(hf, weapon.arc())?,
             spray_damage: used(hf, weapon.spray_damage())?,
+            // It is for this weapon, so it can only be added after.
+            ammunition: weapon.ammunition().map_or(Ok(0), |ammunition| ammunition.id_ahead(hf).map(|id| id.0))?,
         }
     )?;
     let id = WeaponId { item: ItemId(item), entity: ResourceId::new(unit.hash()) };
     set_weapon(hf, id.entity, weapon)?;
     weapon.tune(hf, id.entity)?;
+    if let Some(ammunition) = weapon.ammunition() {
+        if let Some(definition) = weapon.definition() {
+            super::keep(hf, definition, id);
+        }
+        ammunition.add_after(hf)?;
+    }
     Ok(id)
 }
 

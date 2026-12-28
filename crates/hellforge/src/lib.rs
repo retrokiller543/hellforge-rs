@@ -35,9 +35,10 @@
 //! [`StratagemDef`](content::StratagemDef), which [`#[register]`](macro@register) adds: see [`content`].
 //!
 //! On the game's thread, a mod can also act on the player's [Helldiver](helldiver), such as heal it, on any [`entity`], and
-//! put explosions, projectiles and Pelicans into [the mission](world). Its rules for [`shots`] change how the player's fly.
+//! find what is near a point, and
+//! put explosions, projectiles, effects and Pelicans into [the mission](world). Its rules for [`shots`] change how the player's fly.
 //!
-//! A mod can also open [screens](ui) in the game's own UI.
+//! A mod can also open [screens](ui) in the game's own UI, and change what the player has on a weapon in the [`armory`].
 //!
 //! Several mods can use what one of them adds: see [`provided`].
 //!
@@ -76,6 +77,7 @@
 #![warn(missing_docs)]
 
 mod act;
+pub mod armory;
 mod color;
 pub mod content;
 mod context;

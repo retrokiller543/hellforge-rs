@@ -8,7 +8,7 @@ use std::ops::Deref;
 use hellforge_sys::{self as sys, HfEventInfo};
 
 use self::stat::StatType;
-use crate::id::{EntityId, ExplosionId, NetworkId, PeerId, ResourceId, StratagemId};
+use crate::id::{AnimationId, EntityId, ExplosionId, NetworkId, PeerId, ResourceId, StratagemId};
 
 /// A kind of game event.
 pub(crate) trait GameEvent: Sized {
@@ -44,7 +44,7 @@ macro_rules! raw_events {
 }
 raw_events! {
     HfStateEvent HfPlayerEvent HfDamageEvent HfDamagePreEvent HfStratagemEvent HfKillEvent HfSpawnEvent HfHealEvent
-    HfStatEvent HfWeaponEvent HfExplosionEvent HfBugholeEvent HfMessageEvent HfShareEvent
+    HfStatEvent HfWeaponEvent HfExplosionEvent HfBugholeEvent HfMessageEvent HfShareEvent HfAnimationEvent
 }
 
 /// Copies an event. What an older loader's shorter event lacks is zero.
@@ -760,6 +760,37 @@ impl GameEvent for BugholeClosed {
             stage: raw.stage,
             is_owned: raw.owned != 0,
             position: (raw.has_position != 0).then_some(raw.position),
+        }
+    }
+}
+
+/// The game sent an entity's animations an event, such as to start one.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct Animation {
+    /// The entity.
+    pub entity: EntityId,
+    /// The event's name, to compare with [`AnimationId::named`].
+    pub event: AnimationId,
+    /// Whether this machine also sent it to the others of the lobby.
+    pub is_shared: bool,
+    /// Whether the entity's behaviour got it too.
+    pub reaches_behaviour: bool,
+}
+
+impl GameEvent for Animation {
+    type Raw = sys::HfAnimationEvent;
+    const KIND: u32 = sys::HF_ON_ANIMATION;
+    // HellForge gives the event no version of its own. This is that of the first release with it.
+    const NEEDS: u32 = 23;
+    const LISTENER: &'static str = "on_animation";
+
+    fn from_raw(raw: &Self::Raw) -> Self {
+        Self {
+            entity: EntityId(raw.entity),
+            event: AnimationId(raw.event),
+            is_shared: raw.mode != 0,
+            reaches_behaviour: raw.behaviour != 0,
         }
     }
 }

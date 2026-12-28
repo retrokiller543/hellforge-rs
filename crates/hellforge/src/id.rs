@@ -90,13 +90,18 @@ ids! {
     SoundId(u32), "{:08x}";
     /// A status effect, such as [`HF_STATUS_FIRE`](sys::HF_STATUS_FIRE).
     StatusId(u32), "{}";
-    /// A booster: one of `sys::HF_BOOSTER_...`.
+    /// A booster: one of [`vanilla::booster`](crate::vanilla::booster), or a mod's.
     BoosterId(u32), "{}";
     /// A passive of an armor: one of [`vanilla::passive`](crate::vanilla::passive).
     PassiveId(u32), "{}";
     /// A package of resources that the game loads together, such as
     /// [`vanilla::package::PELICAN_GUNSHIP`](crate::vanilla::package::PELICAN_GUNSHIP).
     PackageId(u64), "{:016x}";
+    /// A text of the game's, which its widgets take in place of the words. [`Mod::add_text`](crate::Mod::add_text) makes one
+    /// of a mod's own.
+    TextId(u32), "{:08x}";
+    /// The name of an animation's event, as the game has it. [`named`](Self::named) makes one of the name.
+    AnimationId(u32), "{:08x}";
     /// A difficulty level, from 1.
     DifficultyLevel(u32), "{}";
     /// A row of a settings table that has no id type of its own. The table's [record](crate::fields) says how its rows
@@ -200,7 +205,7 @@ macro_rules! shared_ids {
 shared_ids! {
     NetworkId ResourceId SentryId PelicanId PelicanTurretId EnemyId TagId PeerId StratagemId ExplosionId ProjectileId ItemId
     DamageId ArcId BeamId StatusId BoosterId PassiveId AttachmentId PaintId SkinId DifficultyLevel RowId
-    SiloId SiloMissileId SiloRemoteId AbilityId CountdownId SoundId PackageId
+    SiloId SiloMissileId SiloRemoteId AbilityId CountdownId SoundId PackageId AnimationId
 }
 
 impl EntityId {
@@ -245,6 +250,26 @@ impl PackageId {
     /// `hellforge-data.json`.
     pub const fn named(name: &str) -> Self {
         Self(hash(name))
+    }
+}
+
+/// The upper half of a name's hash, which is what the game has for many names.
+pub(crate) const fn thin_hash(name: &str) -> u32 {
+    (hash(name) >> 32) as u32
+}
+
+impl AnimationId {
+    /// The one with this name, such as `reload`.
+    pub const fn named(name: &str) -> Self {
+        Self(thin_hash(name))
+    }
+}
+
+impl AttachmentId {
+    /// The mod's own [attachment](crate::content::AttachmentDef) with this name, before it is added. The name is the whole one:
+    /// a short one has the mod's id before it, as in `yourname.my-mod:drum`.
+    pub const fn named(name: &str) -> Self {
+        Self(thin_hash(name))
     }
 }
 

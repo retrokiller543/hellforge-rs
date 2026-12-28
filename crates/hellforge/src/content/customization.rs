@@ -4,15 +4,17 @@ use std::any::{TypeId, type_name};
 use std::borrow::Cow;
 use std::ffi::CStr;
 use std::fmt;
+use std::mem::MaybeUninit;
 use std::ptr;
 
 use hellforge_sys as sys;
 
-use super::add::{c_text, call, check_name_of, check_title, name_or, own_name, valid};
+use super::add::{c_text, call, check_name_of, check_title, name_or, needs, own_name, valid};
 use super::kinds::content;
 use super::reason::InvalidReason;
 use super::{Resource, Texture, Unit, Use, WeaponId};
-use crate::id::{AttachmentId, ItemId, PaintId, SkinId};
+use crate::fields::{ProjectileWeapon, Settings};
+use crate::id::{AttachmentId, ItemId, PaintId, ProjectileId, ResourceId, SkinId, thin_hash};
 use crate::module::api_fn;
 use crate::vanilla::paint;
 use crate::{Color, Error, Init, Mod};
@@ -123,9 +125,9 @@ content! {
     /// ```
     ///
     /// The player has it from the start on each of its weapons. It changes the weapon as its base does, such as by the same
-    /// magazine size. To have it otherwise, set the weapon's own fields.
+    /// magazine size, but for its [projectile](Self::PROJECTILE) and its [`FIELDS`](Self::FIELDS).
     ///
-    /// Needs mod SDK 17.
+    /// Needs mod SDK 17, or what its settings need.
     def AttachmentDef;
     /// An [`Attachment`] whose settings are worked out in the init function: `AttachmentBuilder::new(name, base, weapons)`.
     builder AttachmentBuilder(base: AttachmentId, weapons: Weapons<WeaponId>);
@@ -147,7 +149,17 @@ content! {
         /// The text in the armory.
         DESCRIPTION description;
     }
-    uses {}
+    uses {
+        /// What the weapon fires with it, for a copy of one of the game's ammunitions, such as the Liberator's
+        /// `AttachmentId(0x5F6938E0)`. Needs mod SDK 23.
+        PROJECTILE projectile: ProjectileId;
+    }
+    lists {
+        /// The fields of the weapon that it sets, by component, in place of what its base sets or as well:
+        /// `set_fields! { WeaponMagazine { capacity: Some(20) } }`, with [`set_fields!`](crate::set_fields). They are at most 16
+        /// values, with the projectile. Needs mod SDK 23.
+        FIELDS fields: &'static dyn Settings<ResourceId>;
+    }
     settings {
         /// The model of a magazine, a muzzle or an optic. The mod's data provides it, in the package of the weapon or one that
         /// is loaded for the session. The weapon's own model needs the joint for it, such as `attach_mag`. The others cannot
@@ -161,17 +173,49 @@ content! {
     }
 }
 
+/// HellForge makes it of the name.
+pub(super) fn attachment_id(hf: &Mod<Init>, it: &(impl Attachment + ?Sized)) -> Result<AttachmentId, Error> {
+    let name = own_name(hf, name_or(it.name(), it.type_name()), NAME)?;
+    // `own_name` makes it of a `str`.
+    Ok(AttachmentId(thin_hash(name.to_str().unwrap_or_default())))
+}
+
+/// What it sets on its weapons, with HellForge's end of the list. Empty when it is all as its base has it.
+fn values(hf: &Mod<Init>, name: &str, it: &(impl Attachment + ?Sized)) -> Result<Vec<sys::HfSet>, Error> {
+    let mut values = Vec::new();
+    it.fields().unwrap_or_default().iter().for_each(|settings| settings.list(&mut values));
+    if let Some(projectile) = it.projectile() {
+        let projectile = ProjectileWeapon::PROJECTILE.with(projectile.id(hf)?.0);
+        // Each record has one name in the crate, but it can have several addresses.
+        // SAFETY: both are the names of records, which are C strings that last.
+        let component = |set: &sys::HfSet| unsafe { CStr::from_ptr(set.field.component) };
+        let same =
+            |set: &sys::HfSet| set.field.offset == projectile.field.offset && component(set) == component(&projectile);
+        valid(name, if values.iter().any(same) { Err(InvalidReason::ProjectileTwice) } else { Ok(()) })?;
+        values.push(projectile);
+    }
+    let too_many = values.len() > sys::HF_ATTACHMENT_SETS as usize;
+    valid(name, if too_many { Err(InvalidReason::AttachmentValues) } else { Ok(()) })?;
+    if !values.is_empty() {
+        // SAFETY: every part of it may be 0, and no component ends the list.
+        values.push(unsafe { MaybeUninit::zeroed().assume_init() });
+    }
+    Ok(values)
+}
+
 pub(super) fn attachment(hf: &Mod<Init>, it: &(impl Attachment + ?Sized)) -> Result<AttachmentId, Error> {
     let name = name_or(it.name(), it.type_name());
     let c_name = own_name(hf, name, NAME)?;
     valid(name, check_title(it.title()))?;
-    let _ = hf.require("add_attachment", 17, api_fn!(hf, add_attachment))?;
+    let needs = needs(17, &[(it.projectile().is_some() || it.fields().is_some(), 23)]);
+    let _ = hf.require("add_attachment", needs, api_fn!(hf, add_attachment))?;
+    let set = values(hf, name, it)?;
     let weapons = it.weapons().items(hf, |weapon| weapon.item)?;
     let [title, description] = [it.title(), it.description()].map(|text| text.map(c_text));
     call!(
         hf,
         add_attachment,
-        17,
+        needs,
         HfAttachment {
             base: it.base().0,
             name: c_name.as_ptr(),
@@ -180,6 +224,7 @@ pub(super) fn attachment(hf: &Mod<Init>, it: &(impl Attachment + ?Sized)) -> Res
             description: description.as_deref().map_or(ptr::null(), CStr::as_ptr),
             weapons: weapons.as_ptr(),
             weapon_count: weapons.len() as u32,
+            set: if set.is_empty() { ptr::null() } else { set.as_ptr() },
         }
     )
     .map(AttachmentId)

@@ -6,13 +6,13 @@ use std::mem::{MaybeUninit, offset_of};
 use std::num::NonZeroU32;
 use std::time::Duration;
 
-use hellforge::content::InvalidReason;
+use hellforge::content::{InvalidReason, Particles, Resource};
 use hellforge::helldiver::{Limb, Passives};
-use hellforge::id::{EntityId, PassiveId, ProjectileId, ResourceId};
+use hellforge::id::{BoosterId, EntityId, PassiveId, ProjectileId, ResourceId};
 use hellforge::shots::{Homing, HomingTarget, ShotRule};
 use hellforge::sys::{self, HfApi, HfMod};
 use hellforge::vanilla::{entity, explosion, passive, projectile, status};
-use hellforge::world::{PelicanCall, SpawnState};
+use hellforge::world::{Effect, EffectPlace, EntityQuery, PelicanCall, Side, Sides, SpawnState};
 use hellforge::{__private::run, Error, Game, Init, Mod, Result};
 
 thread_local! {
@@ -155,6 +155,57 @@ unsafe extern "C" fn get_passives(_: *mut HfMod, out: *mut sys::HfPassives) -> c
     ANSWER.get() as c_int
 }
 
+unsafe extern "C" fn find_entities(
+    _: *mut HfMod,
+    query: *const sys::HfEntityQuery,
+    out: *mut sys::HfFoundEntity,
+    capacity: u32,
+) -> u32 {
+    // SAFETY: the crate passes one.
+    let it = unsafe { &*query };
+    assert_eq!(it.size as usize, size_of::<sys::HfEntityQuery>());
+    call(format!(
+        "find {capacity} within {} of {:?} sides {} resource {:x} faction {} flags {}",
+        it.radius, it.centre, it.sides, it.resource, it.faction, it.flags
+    ));
+    let found = sys::HfFoundEntity {
+        entity: 9,
+        unit: 4,
+        resource: 7,
+        position: [1.0, 2.0, 3.0],
+        distance: 2.5,
+        health: 80,
+        max_health: 100,
+        faction: 2,
+        flags: sys::HF_FOUND_HOSTILE | sys::HF_FOUND_AUTHORITY,
+    };
+    let downed = sys::HfFoundEntity {
+        entity: 10,
+        resource: 0,
+        max_health: -1,
+        faction: 1,
+        flags: sys::HF_FOUND_FRIENDLY | sys::HF_FOUND_DOWNED,
+        ..found
+    };
+    let both = [found, downed];
+    let count = both.len().min(capacity as usize);
+    // SAFETY: the crate passes room for `capacity`.
+    unsafe { out.copy_from_nonoverlapping(both.as_ptr(), count) };
+    count as u32
+}
+unsafe extern "C" fn play_effect(_: *mut HfMod, effect: *const sys::HfEffect) -> u32 {
+    // SAFETY: the crate passes one, whose node is null or a C string.
+    let (it, node) = unsafe { (&*effect, (*effect).node.as_ref().map(|node| CStr::from_ptr(node))) };
+    assert_eq!((it.size as usize, it.reserved), (size_of::<sys::HfEffect>(), 0));
+    call(format!("play {:x} on {} {node:?} at {:?} flags {}", it.particles, it.entity, it.position, it.flags)) as u32
+}
+unsafe extern "C" fn stop_effect(_: *mut HfMod, handle: u32, how: u32) -> c_int {
+    call(format!("stop {handle} {how}"))
+}
+unsafe extern "C" fn booster_active(_: *mut HfMod, booster: u32) -> c_int {
+    (booster == 22).into()
+}
+
 fn load_with(version: u32, size: usize, init: impl FnOnce(&Mod<Init>) -> Result) {
     let table = Box::into_raw(Box::new(MaybeUninit::<HfApi>::zeroed())).cast::<HfApi>();
     let module = Box::into_raw(Box::new(0u64)).cast::<HfMod>();
@@ -185,6 +236,10 @@ fn load_with(version: u32, size: usize, init: impl FnOnce(&Mod<Init>) -> Result)
         (*table).stop_shots = Some(stop_shots);
         (*table).set_passives = Some(set_passives);
         (*table).get_passives = Some(get_passives);
+        (*table).find_entities = Some(find_entities);
+        (*table).play_effect = Some(play_effect);
+        (*table).stop_effect = Some(stop_effect);
+        (*table).booster_active = Some(booster_active);
         run(table, module, init)
     };
     assert_eq!((code, LOG.take()), (0, vec![]));
@@ -402,4 +457,95 @@ fn a_rule_that_hellforge_would_refuse_says_what_is_wrong() {
         Ok(())
     });
     assert_eq!(CALLS.take(), [""; 0]);
+}
+
+#[test]
+fn entities_are_found_near_a_point() {
+    load(|hf| {
+        let near = EntityQuery::enemies([1.0, 2.0, 3.0], 30.0);
+        let found = hf.find_entities(near, 10)?;
+        assert_eq!(found.len(), 2);
+        let [enemy, friend] = [found[0], found[1]];
+        assert_eq!((enemy.entity, enemy.resource), (EntityId(9), Some(ResourceId::new(7))));
+        assert_eq!((enemy.position, enemy.distance), ([1.0, 2.0, 3.0], 2.5));
+        assert_eq!((enemy.health, enemy.max_health, enemy.factions), (80, Some(100), 2));
+        assert_eq!((enemy.side, enemy.is_downed, enemy.is_authority, enemy.unit), (Side::Enemy, false, true, 4));
+        assert_eq!((friend.resource, friend.max_health, friend.side), (None, None, Side::Friend));
+        assert_eq!((friend.is_downed, friend.is_authority), (true, false));
+
+        let narrow = EntityQuery {
+            sides: Sides::FRIENDS.and(Sides::NEITHER),
+            resource: Some(ResourceId::new(0xA)),
+            factions: NonZeroU32::new(1),
+            with_downed: false,
+            ..near
+        };
+        assert_eq!(hf.find_entities(narrow, 1)?.len(), 1);
+        hf.find_entities(near, usize::MAX)?;
+        assert_eq!(hf.find_entities(near, 0)?, []);
+        for radius in [0.0, -1.0, f32::NAN] {
+            let error = hf.find_entities(EntityQuery { radius, ..near }, 1).unwrap_err();
+            assert!(matches!(error, Error::Invalid { reason: InvalidReason::FindRadius, .. }), "{error}");
+        }
+        Ok(())
+    });
+    let expected = [
+        "find 10 within 30 of [1.0, 2.0, 3.0] sides 1 resource 0 faction 0 flags 0",
+        "find 1 within 30 of [1.0, 2.0, 3.0] sides 6 resource a faction 1 flags 1",
+        "find 2048 within 30 of [1.0, 2.0, 3.0] sides 1 resource 0 faction 0 flags 0",
+    ];
+    assert_eq!(CALLS.take(), expected);
+}
+
+#[test]
+fn an_effect_plays_until_it_is_stopped() {
+    in_game(|game| {
+        const SPARKS: Resource<Particles> = Resource::new("me/mod/sparks");
+        ANSWER.set(6);
+        let sparks = game.play_effect(Effect::at(SPARKS, [1.0, 2.0, 3.0])).unwrap();
+        sparks.stop(game).unwrap();
+        sparks.remove(game).unwrap();
+        game.play_effect(Effect::on_node(SPARKS, EntityId(9), "muzzle").shared()).unwrap();
+        let place = EffectPlace::Entity { entity: EntityId(9), node: None, offset: [0.0, 0.0, 1.0] };
+        game.play_effect(Effect { at: place, ..Effect::on(SPARKS, EntityId(9)) }).unwrap();
+        for wrong in [Effect::on(SPARKS, EntityId(0)), Effect::on_node(SPARKS, EntityId(9), "a\0b")] {
+            assert!(matches!(game.play_effect(wrong), Err(Error::Refused { call: "play_effect", .. })));
+        }
+        ANSWER.set(0);
+        assert!(matches!(sparks.stop(game), Err(Error::Refused { call: "stop_effect", .. })));
+        assert!(game.play_effect(Effect::on(SPARKS, EntityId(9))).is_err());
+    });
+    let particles = Resource::<Particles>::new("me/mod/sparks").hash();
+    let expected = [
+        format!("play {particles:x} on 0 None at [1.0, 2.0, 3.0] flags 0"),
+        "stop 6 0".to_owned(),
+        "stop 6 1".to_owned(),
+        format!("play {particles:x} on 9 Some(\"muzzle\") at [0.0, 0.0, 0.0] flags 1"),
+        format!("play {particles:x} on 9 None at [0.0, 0.0, 1.0] flags 0"),
+        "stop 6 0".to_owned(),
+        format!("play {particles:x} on 9 None at [0.0, 0.0, 0.0] flags 0"),
+    ];
+    assert_eq!(CALLS.take(), expected);
+}
+
+#[test]
+fn a_booster_is_active_or_not() {
+    in_game(|game| {
+        assert_eq!(game.booster_active(BoosterId(22)), Ok(true));
+        assert_eq!(game.booster_active(BoosterId(1)), Ok(false));
+    });
+}
+
+/// That of HellForge 0.5.0, which has nothing after its last function.
+#[test]
+fn the_released_hellforge_has_neither_boosters_nor_queries() {
+    in_game_with(20, offset_of!(HfApi, add_booster), |game| {
+        let old = |call, needs| Error::Unsupported { call, needs, has: 20 };
+        assert_eq!(game.booster_active(BoosterId(1)), Err(old("booster_active", 21)));
+        let near = EntityQuery::enemies([0.0; 3], 1.0);
+        assert_eq!(game.find_entities(near, 1), Err(old("find_entities", 22)));
+        let effect = Effect::at(Resource::new("me/mod/sparks"), [0.0; 3]);
+        assert_eq!(game.play_effect(effect), Err(old("play_effect", 22)));
+        assert_eq!(game.helldiver().heal(1.0), Ok(()));
+    });
 }

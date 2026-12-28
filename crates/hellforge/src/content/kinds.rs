@@ -7,8 +7,9 @@ use std::time::Duration;
 use super::add::{
     Fields, Fires, InField, NAME, SetFields, check_ability, check_blast, check_burst, check_capacity, check_code,
     check_cooldown, check_count, check_editor, check_flight, check_gun, check_health, check_hold, check_magazine,
-    check_model, check_mounts, check_name_of, check_parts, check_payload, check_recoil, check_scale, check_size,
-    check_slots, check_spray, check_spread, check_status, check_text, check_title, check_turret, check_weapon,
+    check_model, check_mounts, check_name_of, check_parts, check_payload, check_projectile_title, check_recoil,
+    check_scale, check_size, check_slots, check_spray, check_spread, check_status, check_text, check_title,
+    check_turret, check_weapon,
 };
 use super::family::*;
 use super::resource::{UNIT_NAME, check_name};
@@ -286,6 +287,10 @@ content! {
         ARC arc: ArcId;
         /// What its spray deals, for a base that sprays, such as a flamethrower. Needs mod SDK 20.
         SPRAY_DAMAGE spray_damage: DamageId;
+        /// The ammunition that it has at first, which wins over its projectile: an
+        /// [attachment](super::AttachmentDef) with a vanilla ammunition as its base. The player can then have another, which
+        /// a mod's screen gives with [`Mod::set_item_pick`]. The armory shows none of it. Needs mod SDK 23.
+        AMMUNITION ammunition: AttachmentId;
     }
     lists {
         /// Any other of its fields, by component: `set_fields! { WeaponWindUp { wind_up_seconds: Some(0.2) } }`, with
@@ -340,7 +345,11 @@ content! {
         /// The one it copies, such as [`projectile::LAS58_TALON`](crate::vanilla::projectile::LAS58_TALON).
         BASE base: ProjectileId;
     }
-    text {}
+    text {
+        /// Its name in HellForge's editor and for other tools, of less than 128 bytes. Players do not see it. HellForge
+        /// before mod SDK 23 leaves it out.
+        TITLE title;
+    }
     uses {
         /// What a hit deals.
         DAMAGE damage: DamageId;
@@ -383,7 +392,10 @@ content! {
         /// The speed it must have to bounce, in metres a second.
         RICOCHET_MIN_SPEED ricochet_min_speed: f32 = ProjectileSettings::RICOCHET_MIN_SPEED;
     }
-    check(T) { check_name_of(T::NAME, NAME); }
+    check(T) {
+        check_name_of(T::NAME, NAME);
+        check_projectile_title(T::TITLE);
+    }
 }
 
 content! {

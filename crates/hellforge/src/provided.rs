@@ -86,7 +86,7 @@
 //!
 //! What has a [`ProvidedId`]:
 //!
-//! - Projectiles, damage types, explosions, beams, arcs, stratagems, entities and weapons, which [`Mod::find`] finds.
+//! - Projectiles, damage types, explosions, beams, arcs, stratagems, boosters, entities and weapons, which [`Mod::find`] finds.
 //! - Attachments, paints and skins. HellForge makes their ids of their names and has no way to look one up, so for a name that the
 //!   other mod does not have there is an id too, and no error.
 //!
@@ -141,7 +141,6 @@
 use std::any::TypeId;
 use std::marker::PhantomData;
 
-use crate::content::resource::hash;
 use crate::id::*;
 use crate::session::ModKind;
 use crate::{Context, Error, Init, Mod};
@@ -200,7 +199,7 @@ impl<Id> Provided<Id> {
     }
 
     /// The name that HellForge has it under. It puts the mod's id before a short one.
-    fn full_name(self) -> String {
+    pub(crate) fn full_name(self) -> String {
         if self.name.contains(['/', ':']) { self.name.to_owned() } else { format!("{}:{}", self.by.id, self.name) }
     }
 }
@@ -252,6 +251,7 @@ found_ids! {
     BeamId "beam";
     ArcId "arc";
     StratagemId "stratagem";
+    BoosterId "booster";
     ResourceId "entity";
 }
 
@@ -279,7 +279,7 @@ macro_rules! ids_of_names {
             const OF_NAME: bool = true;
 
             fn find(_: &Mod<impl Context>, name: &str) -> Result<Option<Self>, Error> {
-                Ok(Some(Self((hash(name) >> 32) as u32)))
+                Ok(Some(Self(thin_hash(name))))
             }
         }
     )*};
@@ -395,8 +395,10 @@ impl Mod<Init> {
     /// # fn main() {}
     /// ```
     ///
-    /// HellForge itself knows nothing of this: it does not switch the other mod on, or load it first. The other mod's id
-    /// [must come before](crate::provided#the-order-of-the-mods) this mod's.
+    /// HellForge does not switch the other mod on, or set it up first. The other mod's id
+    /// [must come before](crate::provided#the-order-of-the-mods) this mod's. With the other mod in the `requires` of this one's
+    /// `[package.metadata.hellforge]`, the launcher of HellForge 0.6.0 warns the player before the game starts. An older one
+    /// only shows what this method says.
     ///
     /// Needs mod SDK 10, and 16 for the line on the Mods page.
     pub fn needs(&self, other: OtherMod) -> Result<(), Error> {

@@ -7,9 +7,10 @@ use std::panic::catch_unwind;
 use std::sync::Arc;
 
 use hellforge::content::InvalidReason;
+use hellforge::id::TextId;
 use hellforge::sys::{self, HfApi, HfMod};
 use hellforge::ui::property::{self, Property, Visibility};
-use hellforge::ui::{Button, Element, Xaml};
+use hellforge::ui::{Button, Element, TabBar, Xaml};
 use hellforge::{__private::run, Color, Error, Init, Mod, Result};
 
 mod shop {
@@ -22,6 +23,7 @@ thread_local! {
     static CALLS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
     static LOG: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
     static LISTENERS: RefCell<Vec<Listener>> = const { RefCell::new(Vec::new()) };
+    static TABS: RefCell<Vec<(sys::HfMenuTabCallback, *mut c_void)>> = const { RefCell::new(Vec::new()) };
     static REFUSES: Cell<bool> = const { Cell::new(false) };
 }
 
@@ -85,6 +87,26 @@ unsafe extern "C" fn ui_close(_: *mut HfMod, screen: c_int) -> c_int {
     call(format!("close {screen}"))
 }
 
+unsafe extern "C" fn add_menu_tab(
+    _: *mut HfMod,
+    bar: u32,
+    label: *const c_char,
+    callback: sys::HfMenuTabCallback,
+    user: *mut c_void,
+) -> u32 {
+    if call(format!("tab {bar} {}", text(label))) != 0 {
+        return 0;
+    }
+    TABS.with_borrow_mut(|tabs| tabs.push((callback, user)));
+    1
+}
+unsafe extern "C" fn add_text(_: *mut HfMod, key: *const c_char, words: *const c_char) -> u32 {
+    if call(format!("text {} {}", text(key), text(words))) == 0 { 0xAB } else { 0 }
+}
+unsafe extern "C" fn set_text(_: *mut HfMod, id: u32, words: *const c_char) -> c_int {
+    call(format!("set text {id:x} {}", text(words)))
+}
+
 fn load_with(version: u32, size: usize, init: impl FnOnce(&Mod<Init>) -> Result) {
     let table = Box::into_raw(Box::new(MaybeUninit::<HfApi>::zeroed())).cast::<HfApi>();
     let module = Box::into_raw(Box::new(0u64)).cast::<HfMod>();
@@ -102,6 +124,9 @@ fn load_with(version: u32, size: usize, init: impl FnOnce(&Mod<Init>) -> Result)
         (*table).ui_set = Some(ui_set);
         (*table).ui_on = Some(ui_on);
         (*table).ui_close = Some(ui_close);
+        (*table).add_menu_tab = Some(add_menu_tab);
+        (*table).add_text = Some(add_text);
+        (*table).set_text = Some(set_text);
         run(table, module, init)
     };
     assert_eq!((code, LOG.take()), (0, vec![]));
@@ -222,4 +247,44 @@ fn a_name_that_hellforge_would_cut_is_no_name() {
 fn a_mod_has_a_status() {
     load(|hf| Ok(hf.set_status(format_args!("{} kills", 3))?));
     assert_eq!(CALLS.take(), ["status 3 kills"]);
+}
+
+#[test]
+fn a_tab_tells_when_it_is_picked_and_left() {
+    let kept = Arc::new(());
+    let in_listener = kept.clone();
+    load(move |hf| {
+        hf.add_menu_tab(TabBar::ArmoryWeapons, "SUPPORT", |hf, picked| hf.log(picked))?;
+        REFUSES.set(true);
+        let refused = hf.add_menu_tab(TabBar::Loadout, "FULL", move |_, _| {
+            let _ = &in_listener;
+        });
+        REFUSES.set(false);
+        assert!(matches!(refused, Err(Error::Refused { call: "add_menu_tab", .. })));
+        Ok(())
+    });
+    assert_eq!(Arc::strong_count(&kept), 1, "a listener that is refused is dropped");
+    for (callback, user) in TABS.take() {
+        for selected in [1, 0] {
+            // SAFETY: the crate's callback with its own `user`.
+            unsafe { callback.unwrap()(std::ptr::null_mut(), 1, selected, user) }
+        }
+    }
+    assert_eq!(LOG.take(), ["true", "false"]);
+    assert_eq!(CALLS.take(), ["tab 1 SUPPORT", "tab 4 FULL"]);
+}
+
+#[test]
+fn texts_have_ids() {
+    load(|hf| {
+        assert_eq!(hf.add_text("label", "Support"), Ok(TextId(0xAB)));
+        assert_eq!(hf.set_text(TextId(0x12), "Weapons"), Ok(()));
+        let empty = hf.add_text("label", "").unwrap_err();
+        assert!(matches!(empty, Error::Invalid { reason: InvalidReason::TextKey, .. }), "{empty}");
+        REFUSES.set(true);
+        assert!(matches!(hf.add_text("label", "Support"), Err(Error::Refused { call: "add_text", .. })));
+        assert!(matches!(hf.set_text(TextId(0x12), "Weapons"), Err(Error::Refused { call: "set_text", .. })));
+        REFUSES.set(false);
+        Ok(())
+    });
 }

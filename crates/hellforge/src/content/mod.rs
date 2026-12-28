@@ -1,9 +1,9 @@
 //! New weapons, projectiles and what they do, new stratagems and the entities they call in, new enemies, new looks,
-//! and a new difficulty level.
+//! boosters, and a new difficulty level.
 //!
 //! Each is a type that implements a trait: [`WeaponDef`], [`ProjectileDef`], [`DamageDef`], [`ExplosionDef`], [`BeamDef`],
 //! [`ArcDef`], [`EntityDef`], [`StratagemDef`], [`HeadingDef`], [`CountdownDef`], [`AbilityDef`], [`EnemyDef`],
-//! [`EnemySquadDef`], [`EnemySwapDef`], [`AttachmentDef`], [`PaintDef`], [`SkinDef`] or [`DifficultyDef`]. Most are a copy of something of the game's, and the trait's constants say what is
+//! [`EnemySquadDef`], [`EnemySwapDef`], [`AttachmentDef`], [`PaintDef`], [`SkinDef`], [`BoosterDef`] or [`DifficultyDef`]. Most are a copy of something of the game's, and the trait's constants say what is
 //! different. One that is left out is `None`, which keeps the base's.
 //!
 //! ```
@@ -152,6 +152,19 @@
 //! An [`AttachmentDef`] is a magazine, a muzzle or another part that players put on the mod's weapons in the armory. A
 //! [`PaintDef`] is a look for weapons, and a [`SkinDef`] one for vehicles, the hellpod and the Pelican.
 //!
+//! An attachment can also be [ammunition](WeaponDef::AMMUNITION), which has the weapon fire a projectile of the mod's. The
+//! armory has no place to choose it, so a screen of the mod's does, with [`Mod::set_item_pick`].
+//!
+//! # Boosters
+//!
+//! A [`BoosterDef`] is a booster for the loadout. It does what its base does, or what the mod does while
+//! [`Mod::booster_active`] says that the mission has it.
+//!
+//! # Where stratagems are listed
+//!
+//! A mod's own stratagem has a [`HEADING`](StratagemDef::HEADING). [`Mod::place_stratagem`] puts the game's own and those of
+//! other mods under one too, and [`Mod::set_stratagem_icon`] gives the game's own another icon.
+//!
 //! # Values from the init function
 //!
 //! What HellForge gets is a [`Weapon`], [`Projectile`], [`Entity`], [`Stratagem`] and so on: the trait's name without `Def`.
@@ -212,15 +225,18 @@ use crate::provided::{Provided, ProvidedId};
 use crate::{Context, Error, Init, Mod};
 
 mod add;
+mod boosters;
 mod customization;
 mod difficulty;
 mod enemies;
 mod family;
 mod kinds;
+mod placing;
 mod reason;
 pub(crate) mod resource;
 mod values;
 
+pub use boosters::{Booster, BoosterBuilder, BoosterDef};
 pub use customization::{
     Attachment, AttachmentBuilder, AttachmentDef, Paint, PaintBuilder, PaintDef, Skin, SkinBuilder, SkinDef,
     TextureSwap, Weapons,
@@ -289,6 +305,22 @@ impl<Id: Copy> Use<Id> {
             Used::Id(id) => Ok(id),
             Used::Own(definition) => definition.define(hf),
             Used::Provided(content, find) => find(hf, content),
+        }
+    }
+
+    /// The id of what is only added after the content that uses it, with [`add_after`](Self::add_after).
+    fn id_ahead(self, hf: &Mod<Init>) -> Result<Id, Error> {
+        match self.0 {
+            Used::Own(definition) => definition.id_ahead(hf),
+            _ => self.id(hf),
+        }
+    }
+
+    /// Nothing is left to do when it is what brought the content that uses it.
+    fn add_after(self, hf: &Mod<Init>) -> Result<(), Error> {
+        match self.0 {
+            Used::Own(definition) if !definition.is_being_added(hf) => definition.define(hf).map(drop),
+            _ => Ok(()),
         }
     }
 }
@@ -382,6 +414,15 @@ pub trait Definition<Id>: Sync + 'static {
     /// Adds it, when it has not been yet.
     #[doc(hidden)]
     fn define(&self, hf: &Mod<Init>) -> Result<Id, Error>;
+    /// The id that it has once it is added, for a kind where that is known before.
+    #[doc(hidden)]
+    fn id_ahead(&self, hf: &Mod<Init>) -> Result<Id, Error> {
+        self.define(hf)
+    }
+    #[doc(hidden)]
+    fn is_being_added(&self, _: &Mod<Init>) -> bool {
+        false
+    }
     #[doc(hidden)]
     fn type_name(&self) -> &'static str {
         std::any::type_name::<Self>()
@@ -390,7 +431,7 @@ pub trait Definition<Id>: Sync + 'static {
 
 /// Makes what has a kind's trait content.
 macro_rules! kinds {
-    ($($trait:ident $def:ident $add:ident($Id:ty);)*) => {$(
+    ($($trait:ident $def:ident $add:ident($Id:ty) $(ahead $ahead:ident)?;)*) => {$(
         impl<T: $trait + ?Sized> Content<$Id> for T {
             fn add_to(&self, hf: &Mod<Init>) -> Result<$Id, Error> {
                 let Some(definition) = self.definition() else { return add::$add(hf, self) };
@@ -400,7 +441,7 @@ macro_rules! kinds {
                 let key = key(hf, definition, TypeId::of::<$Id>());
                 let _adding = Adding::start(key, self.type_name())?;
                 let id = add::$add(hf, self)?;
-                ADDED.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert_default().insert(key, Box::new(id));
+                keep(hf, definition, id);
                 Ok(id)
             }
         }
@@ -409,6 +450,14 @@ macro_rules! kinds {
             fn define(&self, hf: &Mod<Init>) -> Result<$Id, Error> {
                 self.add_to(hf)
             }
+
+            $(fn id_ahead(&self, hf: &Mod<Init>) -> Result<$Id, Error> {
+                add::$ahead(hf, self)
+            }
+
+            fn is_being_added(&self, hf: &Mod<Init>) -> bool {
+                Adding::has(key(hf, TypeId::of::<T>(), TypeId::of::<$Id>()))
+            })?
         }
     )*};
 }
@@ -427,9 +476,10 @@ kinds! {
     Enemy EnemyDef enemy(EnemyId);
     EnemySquad EnemySquadDef enemy_squad(EnemySquadId);
     EnemySwap EnemySwapDef enemy_swap(EnemySwapId);
-    Attachment AttachmentDef attachment(AttachmentId);
+    Attachment AttachmentDef attachment(AttachmentId) ahead attachment_id;
     Paint PaintDef paint(PaintId);
     Skin SkinDef skin(SkinId);
+    Booster BoosterDef booster(BoosterId);
     Difficulty DifficultyDef difficulty(DifficultyLevel);
 }
 
@@ -519,6 +569,11 @@ fn added<Id: Copy + 'static>(hf: &Mod<impl Context>, definition: TypeId) -> Opti
     added.as_ref()?.get(&key(hf, definition, TypeId::of::<Id>()))?.downcast_ref().copied()
 }
 
+fn keep<Id: Send + 'static>(hf: &Mod<impl Context>, definition: TypeId, id: Id) {
+    let key = key(hf, definition, TypeId::of::<Id>());
+    ADDED.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert_default().insert(key, Box::new(id));
+}
+
 /// A definition that is being added, until this is dropped.
 struct Adding;
 
@@ -537,6 +592,10 @@ impl Adding {
             adding.push(key);
             Ok(Self)
         })
+    }
+
+    fn has(key: Key) -> bool {
+        ADDING.with_borrow(|adding| adding.contains(&key))
     }
 }
 

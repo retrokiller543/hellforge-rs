@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use hellforge::event::{DamageKind, GameState, Selection, Stat, StatGrowth, stat};
-use hellforge::id::{EntityId, NetworkId, PeerId, ResourceId};
+use hellforge::id::{AnimationId, EntityId, NetworkId, PeerId, ResourceId};
 use hellforge::sys::{self, HfApi, HfEvent, HfEventInfo, HfMod};
 use hellforge::{__private::run, Error, Init, Mod, Result};
 
@@ -230,6 +230,11 @@ fn every_game_event_is_read_from_its_own_struct() {
             assert_eq!((e.is_owned, e.position), (true, None));
             hf.log("bughole");
         })?;
+        hf.on_animation(|hf, e| {
+            assert_eq!((e.entity, e.event), (EntityId(1), AnimationId::named("reload")));
+            assert_eq!((e.is_shared, e.reaches_behaviour), (true, false));
+            hf.log("animation");
+        })?;
         Ok(())
     });
 
@@ -264,6 +269,8 @@ fn every_game_event_is_read_from_its_own_struct() {
         sys::HF_ON_BUGHOLE,
         &mut sys::HfBugholeEvent { entity: 1, resource: 7, stage: 3, owned: 1, position, ..zeroed() },
     );
+    let event = AnimationId::named("reload").0;
+    raise(sys::HF_ON_ANIMATION, &mut sys::HfAnimationEvent { entity: 1, event, mode: 2, ..zeroed() });
     let heard = [
         "state",
         "start",
@@ -280,6 +287,7 @@ fn every_game_event_is_read_from_its_own_struct() {
         "weapon",
         "explosion",
         "bughole",
+        "animation",
     ];
     assert_eq!(LOG.take(), heard);
 }
