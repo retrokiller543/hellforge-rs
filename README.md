@@ -405,7 +405,7 @@ What only the nightlies have is behind the feature `nightly`, and HellForge can 
 hellforge = { git = "https://github.com/retrokiller543/hellforge-rs", features = ["nightly"] }
 ```
 
-A mod that is built with it still loads in 0.5.0. What that does not have is an `Error::Unsupported` there, so a mod can go on
+A mod that is built with it can still load in 0.5.0. What that does not have is an `Error::Unsupported` there, so a mod can go on
 without it:
 
 ```rust
@@ -414,6 +414,9 @@ let near = match hf.find_entities(EntityQuery::enemies(at, 30.0), 64) {
     found => found?,
 };
 ```
+
+What the mod registers must not need it either: `#[register(optional)]` lets a mod load without a booster, and `init` can call
+`hf.on_animation(...)` and go on after the error, which `#[on(animation)]` cannot.
 
 The docs of a function say which mod SDK it needs: 0.5.0 has SDK 20, and the nightlies have 23. A mod that is nothing without
 those functions also says `sdk = 23` in its `[package.metadata.hellforge]`. HellForge 0.5.0 then does not load it, and tells the

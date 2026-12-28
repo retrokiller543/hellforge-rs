@@ -69,8 +69,8 @@
 //! # The nightly builds of HellForge
 //!
 //! The feature `nightly` has what only the nightly builds of HellForge 0.6.0 have, such as boosters, entities near a point and
-//! the [`armory`]. HellForge can still change it. A mod with it still loads in HellForge 0.5.0, where each of those calls is an
-//! [`Error::Unsupported`].
+//! the [`armory`]. HellForge can still change it. A mod with it can still load in HellForge 0.5.0, where each of those calls is an
+//! [`Error::Unsupported`]: use `#[register(optional)]` for such content, and no `#[on(animation)]`.
 //!
 //! # What is not covered
 //!

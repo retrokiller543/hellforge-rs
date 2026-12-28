@@ -321,11 +321,12 @@ impl<Id: Copy> Use<Id> {
         }
     }
 
-    /// Nothing is left to do when it is what brought the content that uses it.
-    fn add_after(self, hf: &Mod<Init>) -> Result<(), Error> {
-        match self.0 {
-            Used::Own(definition) if !definition.is_being_added(hf) => definition.define(hf).map(drop),
-            _ => Ok(()),
+    /// When it is what brought the content that uses it, that is still to be added, and this is its key.
+    fn add_after(self, hf: &Mod<Init>) -> Result<Option<Key>, Error> {
+        let Used::Own(definition) = self.0 else { return Ok(None) };
+        match definition.being_added(hf) {
+            None => definition.define(hf).map(|_| None),
+            awaited => Ok(awaited),
         }
     }
 }
@@ -425,8 +426,8 @@ pub trait Definition<Id>: Sync + 'static {
         self.define(hf)
     }
     #[doc(hidden)]
-    fn is_being_added(&self, _: &Mod<Init>) -> bool {
-        false
+    fn being_added(&self, _: &Mod<Init>) -> Option<Key> {
+        None
     }
     #[doc(hidden)]
     fn type_name(&self) -> &'static str {
@@ -446,7 +447,8 @@ macro_rules! kinds {
                 }
                 let key = key(hf, definition, TypeId::of::<$Id>());
                 let _adding = Adding::start(key, self.type_name())?;
-                let id = add::$add(hf, self)?;
+                let id = add::$add(hf, self).inspect_err(|_| forget_waiting(key))?;
+                WAITING.with_borrow_mut(|waiting| waiting.retain(|(awaited, _)| *awaited != key));
                 keep(hf, definition, id);
                 Ok(id)
             }
@@ -462,8 +464,8 @@ macro_rules! kinds {
                 add::$ahead(hf, self)
             }
 
-            fn is_being_added(&self, hf: &Mod<Init>) -> bool {
-                Adding::has(key(hf, TypeId::of::<T>(), TypeId::of::<$Id>()))
+            fn being_added(&self, hf: &Mod<Init>) -> Option<Key> {
+                Some(key(hf, TypeId::of::<T>(), TypeId::of::<$Id>())).filter(Adding::has)
             })?
         }
     )*};
@@ -582,11 +584,22 @@ fn keep<Id: Send + 'static>(hf: &Mod<impl Context>, definition: TypeId, id: Id) 
     ADDED.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert_default().insert(key, Box::new(id));
 }
 
-fn forget<Id: 'static>(hf: &Mod<impl Context>, definition: TypeId) {
-    let key = key(hf, definition, TypeId::of::<Id>());
+fn forget(key: Key) {
     if let Some(added) = ADDED.lock().unwrap_or_else(PoisonError::into_inner).as_mut() {
         added.remove(&key);
     }
+}
+
+/// Has a definition that was kept wait for one that is still being added.
+fn wait(awaited: Key, kept: Key) {
+    WAITING.with_borrow_mut(|waiting| waiting.push((awaited, kept)));
+}
+
+/// Forgets what is only whole with a definition that could not be added.
+fn forget_waiting(key: Key) {
+    WAITING.with_borrow_mut(|waiting| {
+        waiting.extract_if(.., |(awaited, _)| *awaited == key).for_each(|(_, it)| forget(it))
+    });
 }
 
 /// A definition that is being added, until this is dropped.
@@ -595,6 +608,8 @@ struct Adding;
 thread_local! {
     /// The definitions that are being added, each for the one before it.
     static ADDING: RefCell<Vec<Key>> = const { RefCell::new(Vec::new()) };
+    /// What is being added, each with a definition that was kept but needs it.
+    static WAITING: RefCell<Vec<(Key, Key)>> = const { RefCell::new(Vec::new()) };
 }
 
 impl Adding {
@@ -609,8 +624,8 @@ impl Adding {
         })
     }
 
-    fn has(key: Key) -> bool {
-        ADDING.with_borrow(|adding| adding.contains(&key))
+    fn has(key: &Key) -> bool {
+        ADDING.with_borrow(|adding| adding.contains(key))
     }
 }
 

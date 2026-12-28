@@ -733,16 +733,19 @@ pub(super) fn weapon(hf: &Mod<Init>, weapon: &(impl Weapon + ?Sized)) -> Result<
     set_weapon(hf, id.entity, weapon)?;
     weapon.tune(hf, id.entity)?;
     if let Some(ammunition) = ammunition {
-        let definition = weapon.definition();
-        if let Some(definition) = definition {
+        // The ammunition is for the weapon, and asks for it.
+        let kept = weapon.definition().map(|definition| {
             super::keep(hf, definition, id);
-        }
-        if let Err(error) = ammunition.add_after(hf) {
-            // Adding it again must not pass for a weapon that has its ammunition.
-            if let Some(definition) = definition {
-                super::forget::<WeaponId>(hf, definition);
+            super::key(hf, definition, std::any::TypeId::of::<WeaponId>())
+        });
+        // Adding the weapon again must not pass for one that has its ammunition, when that was refused.
+        match (ammunition.add_after(hf), kept) {
+            (Ok(Some(awaited)), Some(kept)) => super::wait(awaited, kept),
+            (Ok(_), _) => {}
+            (Err(error), kept) => {
+                kept.into_iter().for_each(super::forget);
+                return Err(error);
             }
-            return Err(error);
         }
     }
     Ok(id)

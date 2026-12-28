@@ -1838,6 +1838,16 @@ fn a_weapon_without_its_ammunition_is_not_added() {
         hf.add(&Loaded).unwrap();
         assert!(hf.id_of(&loaded::Heavy).is_some());
     });
+    // The same when the ammunition is what brings the weapon.
+    in_init(|hf| {
+        REFUSED.set("add_attachment");
+        assert!(matches!(hf.add(&loaded::Heavy), Err(Error::Refused { call: "add_attachment", .. })));
+        assert_eq!(hf.id_of::<WeaponId, _>(&Loaded), None);
+        assert!(hf.add(&Loaded).is_err());
+        REFUSED.set("");
+        hf.add(&loaded::Heavy).unwrap();
+        assert!(hf.id_of::<WeaponId, _>(&Loaded).is_some());
+    });
 }
 
 #[cfg(feature = "nightly")]
