@@ -1,0 +1,21 @@
+[package]
+name = "heavy-loads"
+description = "A Liberator with two kinds of ammunition, chosen on a tab of its own in the armory. Needs HellForge 0.6.0."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[package.metadata.hellforge]
+author = "retrokiller543"
+name = "Heavy Loads (Rust)"
+sdk = 23
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+hellforge.workspace = true
+
+[lints]
+workspace = true
