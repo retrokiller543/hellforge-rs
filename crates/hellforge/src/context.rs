@@ -75,6 +75,7 @@ impl Mod<Game> {
     /// The entity that a network id names on this machine now, if any.
     ///
     /// Needs mod SDK 16.
+    #[crate::since(16)]
     pub fn entity_of_network(&self, network: NetworkId) -> Result<Option<EntityId>, Error> {
         let entity_of_network = self.require("entity_of_network", 16, api_fn!(self, entity_of_network))?;
         // SAFETY: the loader's function, with this mod, on the game thread. It takes any number for the network id.
@@ -109,6 +110,7 @@ impl<C: Context> Mod<C> {
     /// The game's state now, [`None`](GameState::None) before it has one.
     ///
     /// Needs mod SDK 7.
+    #[crate::since(7)]
     pub fn game_state(&self) -> Result<GameState, Error> {
         let game_state = self.require("game_state", 7, api_fn!(self, game_state))?;
         // SAFETY: the loader's function, with this mod. It checks each read, so any thread may call it.
@@ -118,6 +120,7 @@ impl<C: Context> Mod<C> {
     /// This machine's part in the co-op session now.
     ///
     /// Needs mod SDK 6.
+    #[crate::since(6)]
     pub fn session(&self) -> Result<Session, Error> {
         let session = self.require("session", 6, api_fn!(self, session))?;
         let mut out = MaybeUninit::<sys::HfSession>::zeroed();

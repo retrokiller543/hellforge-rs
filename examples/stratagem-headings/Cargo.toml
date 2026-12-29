@@ -9,7 +9,6 @@ publish.workspace = true
 [package.metadata.hellforge]
 author = "retrokiller543"
 name = "Stratagem Headings (Rust)"
-sdk = 23
 gameplay = false
 load-after = ["retrokiller543.stratagem-compendium"]
 
@@ -17,7 +16,7 @@ load-after = ["retrokiller543.stratagem-compendium"]
 crate-type = ["cdylib"]
 
 [dependencies]
-hellforge = { workspace = true, features = ["nightly"] }
+hellforge = { workspace = true, features = ["sdk-23", "tracing"] }
 
 [lints]
 workspace = true

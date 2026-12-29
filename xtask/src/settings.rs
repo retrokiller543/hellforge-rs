@@ -54,7 +54,7 @@ pub fn generate(sources: &str) -> Result<String> {
             continue;
         }
         let line = line.trim();
-        if line.is_empty() || line.starts_with("//") || line.starts_with("#[") {
+        if line.is_empty() || line.starts_with("//") {
             continue;
         }
         if !section.is_empty() {
@@ -95,6 +95,8 @@ fn setting<'a>(definition: &mut Definition<'a>, section: &str, line: &'a str) ->
         "settings" | "fields" => "Setting",
         _ => anyhow::bail!("an unknown section: {section}"),
     };
+    // The feature that it needs.
+    let line = line.strip_prefix('@').and_then(|line| line.split_once(' ')).map_or(line, |(_, setting)| setting);
     let line = line.trim_end_matches(';');
     let line = line.split(" =").next().unwrap_or(line);
     let (names, of) = line.split_once(": ").unwrap_or((line, ""));

@@ -10,13 +10,12 @@ publish.workspace = true
 author = "retrokiller543"
 name = "Hello World (Rust)"
 gameplay = false
-sdk = 1
 
 [lib]
 crate-type = ["cdylib"]
 
 [dependencies]
-hellforge.workspace = true
+hellforge = { workspace = true, features = ["sdk-1", "tracing"] }
 
 [lints]
 workspace = true

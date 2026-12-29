@@ -16,7 +16,7 @@
 //! Only the host of a mission can do these, or a player who is alone. Positions are in metres, with z up, like those of
 //! the [events](crate::event).
 //!
-//! With the `nightly` feature, every machine can also look for [entities near a point](Mod::find_entities) and play
+//! From mod SDK 22 on, every machine can also look for [entities near a point](Mod::find_entities) and play
 //! [effects](Mod::play_effect).
 
 use std::time::Duration;
@@ -27,14 +27,14 @@ use crate::act::{act, answer};
 use crate::id::{EntityId, ExplosionId, ProjectileId};
 use crate::{Error, Game, Mod};
 
-#[cfg(feature = "nightly")]
+#[cfg(feature = "sdk-22")]
 mod effect;
-#[cfg(feature = "nightly")]
+#[cfg(feature = "sdk-22")]
 mod find;
 
-#[cfg(feature = "nightly")]
+#[cfg(feature = "sdk-22")]
 pub use effect::{Effect, EffectPlace, PlayingEffect};
-#[cfg(feature = "nightly")]
+#[cfg(feature = "sdk-22")]
 pub use find::{EntityQuery, FoundEntity, Side, Sides};
 
 /// Whether an explosion or a projectile is there.
@@ -109,6 +109,7 @@ impl Mod<Game> {
     /// this machine's player.
     ///
     /// The first of a kind can be [`Loading`](SpawnState::Loading). Needs mod SDK 11.
+    #[crate::since(11)]
     pub fn spawn_explosion(&self, explosion: ExplosionId, position: [f32; 3]) -> Result<SpawnState, Error> {
         answer!(self, spawn_explosion(explosion.0, position.as_ptr())).map(SpawnState::new)
     }
@@ -126,6 +127,7 @@ impl Mod<Game> {
     /// hf.spawn_projectile(projectile::LAS58_TALON, [x, y, z + 50.0], [0.0, 0.0, -1.0])
     /// # }
     /// ```
+    #[crate::since(11)]
     pub fn spawn_projectile(
         &self,
         projectile: ProjectileId,
@@ -138,6 +140,7 @@ impl Mod<Game> {
     /// Calls in a transport Pelican, and returns its entity. At most four can be out at once.
     ///
     /// Needs mod SDK 11.
+    #[crate::since(11)]
     pub fn call_pelican(&self, call: PelicanCall) -> Result<EntityId, Error> {
         let mut pelican = 0;
         act!(self, spawn_pelican(&call.to_raw(), &mut pelican))?;
@@ -147,6 +150,7 @@ impl Mod<Game> {
     /// Stops the mission's timer, until [`resume_mission_timer`](Self::resume_mission_timer) or the next mission.
     ///
     /// Needs mod SDK 11.
+    #[crate::since(11)]
     pub fn pause_mission_timer(&self) -> Result<(), Error> {
         act!(self, freeze_mission_timer(1))
     }
@@ -154,6 +158,7 @@ impl Mod<Game> {
     /// Lets the mission's timer go on.
     ///
     /// Needs mod SDK 11.
+    #[crate::since(11)]
     pub fn resume_mission_timer(&self) -> Result<(), Error> {
         act!(self, freeze_mission_timer(0))
     }

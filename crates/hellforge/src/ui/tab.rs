@@ -51,7 +51,7 @@ impl<C: Context> Mod<C> {
     /// # }
     /// ```
     ///
-    /// Any thread can call it. A tab stays for the session. HellForge refuses it when the bar is full. Needs mod SDK 23 and the `nightly` feature.
+    /// Any thread can call it. A tab stays for the session. HellForge refuses it when the bar is full. Needs mod SDK 23.
     pub fn add_menu_tab(
         &self,
         bar: TabBar,
@@ -73,7 +73,7 @@ impl<C: Context> Mod<C> {
     /// Makes a text for what of the game's takes a [`TextId`] and not the words, such as a field of its data.
     ///
     /// The key is the mod's own name for it, and gives the same id in every session. The same key with another text changes
-    /// it. A mod can have 128 keys. Any thread can call it. Needs mod SDK 23 and the `nightly` feature.
+    /// it. A mod can have 128 keys. Any thread can call it. Needs mod SDK 23.
     pub fn add_text(&self, key: &str, text: &str) -> Result<TextId, Error> {
         let add_text = self.require("add_text", 23, api_fn!(self, add_text))?;
         if key.is_empty() || text.is_empty() {
@@ -90,7 +90,7 @@ impl<C: Context> Mod<C> {
     /// Has the game show this in place of one of its own texts, in every language.
     ///
     /// It takes one of the mod's 128 [keys](Self::add_text). A later mod's text for the same id takes its place. Any thread can
-    /// call it. Needs mod SDK 23 and the `nightly` feature.
+    /// call it. Needs mod SDK 23.
     pub fn set_text(&self, id: TextId, text: &str) -> Result<(), Error> {
         let set_text = self.require("set_text", 23, api_fn!(self, set_text))?;
         let text = c_text(text);

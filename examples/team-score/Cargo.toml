@@ -9,13 +9,12 @@ publish.workspace = true
 [package.metadata.hellforge]
 author = "retrokiller543"
 name = "Team Score (Rust)"
-sdk = 16
 
 [lib]
 crate-type = ["cdylib"]
 
 [dependencies]
-hellforge.workspace = true
+hellforge = { workspace = true, features = ["sdk-16", "tracing"] }
 serde = { workspace = true, features = ["derive"] }
 
 [lints]

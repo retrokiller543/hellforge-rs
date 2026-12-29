@@ -20,7 +20,8 @@ tracing-appender = "0.2"
 tracing-log = { version = "0.2", default-features = false, features = ["log-tracer", "std"] }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std", "tracing-log"] }
 arsenal = { path = "examples/arsenal" }
-hellforge = { path = "crates/hellforge" }
+# Each mod says which SDK it is for.
+hellforge = { path = "crates/hellforge", default-features = false }
 hellforge-macros = { path = "crates/hellforge-macros" }
 hellforge-manifest = { path = "crates/hellforge-manifest" }
 hellforge-sys = { path = "crates/hellforge-sys" }

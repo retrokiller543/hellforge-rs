@@ -12,6 +12,7 @@ mod on;
 mod register;
 mod resources;
 mod settings;
+mod since;
 mod xaml;
 
 /// Makes the function the mod's entry point, `hellforge_mod_init`.
@@ -346,4 +347,12 @@ pub fn xaml(arguments: TokenStream) -> TokenStream {
 #[proc_macro]
 pub fn define(input: TokenStream) -> TokenStream {
     define::expand(input.into()).unwrap_or_else(syn::Error::into_compile_error).into()
+}
+
+/// For the `hellforge` crate itself: the function needs this version of HellForge's mod SDK, so it is only public with the
+/// feature of that version, such as `sdk-6` for `#[since(6)]`. The crate can use it without.
+#[doc(hidden)]
+#[proc_macro_attribute]
+pub fn since(arguments: TokenStream, item: TokenStream) -> TokenStream {
+    since::expand(arguments.into(), item.into()).unwrap_or_else(syn::Error::into_compile_error).into()
 }

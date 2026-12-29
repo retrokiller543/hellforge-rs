@@ -9,13 +9,12 @@ publish.workspace = true
 [package.metadata.hellforge]
 author = "retrokiller543"
 name = "A/MG-101 Heavy Sentry (Rust)"
-sdk = 7
 
 [lib]
 crate-type = ["cdylib"]
 
 [dependencies]
-hellforge.workspace = true
+hellforge = { workspace = true, features = ["sdk-7", "tracing"] }
 
 [lints]
 workspace = true

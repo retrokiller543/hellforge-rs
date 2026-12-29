@@ -104,6 +104,7 @@ impl Mod<Game> {
     /// The players of the session, with this machine's too. There are none before the game has a session.
     ///
     /// Their order can change when one leaves, so tell them apart by [`peer`](Player::peer). Needs mod SDK 16.
+    #[crate::since(16)]
     pub fn players(&self) -> Result<Vec<Player>, Error> {
         let memory = self.memory()?;
         let Some(manager) = memory.global(c"PlayerManager")? else { return Ok(Vec::new()) };
@@ -131,6 +132,7 @@ impl Mod<Game> {
     /// Who plays on this machine. `None` before the game knows.
     ///
     /// Needs mod SDK 16.
+    #[crate::since(16)]
     pub fn local_player(&self) -> Result<Option<PeerId>, Error> {
         let memory = self.memory()?;
         let Some(user) = memory.global(c"LocalUser")? else { return Ok(None) };
@@ -152,6 +154,7 @@ impl Helldiver<'_> {
     /// # Ok(())
     /// # }
     /// ```
+    #[crate::since(16)]
     pub fn entity(self) -> Result<Option<EntityId>, Error> {
         let players = self.hf().players()?;
         Ok(players.into_iter().find(|player| player.is_local).and_then(|player| player.helldiver))

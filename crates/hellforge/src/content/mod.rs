@@ -153,19 +153,19 @@
 //! [`PaintDef`] is a look for weapons, and a [`SkinDef`] one for vehicles, the hellpod and the Pelican.
 //!
 //! An attachment can also be [ammunition](WeaponDef::AMMUNITION), which has the weapon fire a projectile of the mod's. The
-//! armory has no place to choose it, so a screen of the mod's does, with [`Mod::set_item_pick`]. All of that needs the
-//! `nightly` feature.
+//! armory has no place to choose it, so a screen of the mod's does, with [`Mod::set_item_pick`]. All of that needs
+//! mod SDK 23.
 //!
 //! # Boosters
 //!
 //! A [`BoosterDef`] is a booster for the loadout. It does what its base does, or what the mod does while
-//! [`Mod::booster_active`] says that the mission has it. Boosters need the `nightly` feature.
+//! [`Mod::booster_active`] says that the mission has it. Boosters need mod SDK 21.
 //!
 //! # Where stratagems are listed
 //!
 //! A mod's own stratagem has a [`HEADING`](StratagemDef::HEADING). [`Mod::place_stratagem`] puts the game's own and those of
 //! other mods under one too, and [`Mod::set_stratagem_icon`] gives the game's own another icon. Both need
-//! the `nightly` feature.
+//! mod SDK 23.
 //!
 //! # Values from the init function
 //!
@@ -227,52 +227,81 @@ use crate::provided::{Provided, ProvidedId};
 use crate::{Context, Error, Init, Mod};
 
 mod add;
-#[cfg(feature = "nightly")]
+#[cfg(feature = "sdk-21")]
 mod boosters;
 mod customization;
 mod difficulty;
 mod enemies;
 mod family;
 mod kinds;
-#[cfg(feature = "nightly")]
+#[cfg(feature = "sdk-23")]
 mod placing;
 mod reason;
 pub(crate) mod resource;
 mod values;
 
-#[cfg(feature = "nightly")]
+#[cfg(feature = "sdk-21")]
 pub use boosters::{Booster, BoosterBuilder, BoosterDef};
-pub use customization::{
-    Attachment, AttachmentBuilder, AttachmentDef, Paint, PaintBuilder, PaintDef, Skin, SkinBuilder, SkinDef,
-    TextureSwap, Weapons,
-};
+#[cfg(feature = "sdk-17")]
+pub use customization::{Attachment, AttachmentBuilder, AttachmentDef, Weapons};
+#[cfg(feature = "sdk-18")]
+pub use customization::{Paint, PaintBuilder, PaintDef, Skin, SkinBuilder, SkinDef, TextureSwap};
+#[cfg(feature = "sdk-5")]
 pub use difficulty::{Difficulty, DifficultyBuilder, DifficultyDef, MissionRule};
+#[cfg(feature = "sdk-17")]
 pub use enemies::{
     DirectorTag, Enemy, EnemyBuilder, EnemyDef, EnemySquad, EnemySquadBuilder, EnemySquadDef, EnemySquadId, EnemySwap,
     EnemySwapBuilder, EnemySwapDef, EnemySwapId, Factions, Group, Levels, Members, Players, Size, SquadKind,
 };
 pub use family::{
     EntityKind, EntityKindId, EntityKindOf, EntityView, StratagemKind, StratagemKindOf, StratagemView, WeaponKind,
-    WeaponKindOf, WeaponView, kind,
+    WeaponKindOf, WeaponView,
 };
+#[cfg(feature = "sdk-7")]
+pub use kinds::{Ability, AbilityBuilder, AbilityDef, Countdown, CountdownBuilder, CountdownDef};
+#[cfg(feature = "sdk-17")]
 pub use kinds::{
-    Ability, AbilityBuilder, AbilityDef, Arc, ArcBuilder, ArcDef, ArcWeapon, ArcWeaponBuilder, ArcWeaponDef, Beam,
-    BeamBuilder, BeamDef, BeamWeapon, BeamWeaponBuilder, BeamWeaponDef, Countdown, CountdownBuilder, CountdownDef,
-    Damage, DamageBuilder, DamageDef, Entity, EntityBuilder, EntityBuilderOf, EntityDef, Explosion, ExplosionBuilder,
-    ExplosionDef, Gun, GunBuilder, GunDef, Heading, HeadingBuilder, HeadingDef, MeleeWeapon, MeleeWeaponBuilder,
-    MeleeWeaponDef, PartsBuilder, Pelican, PelicanBuilder, PelicanDef, PelicanStratagem, PelicanStratagemBuilder,
-    PelicanStratagemDef, PelicanTurret, PelicanTurretBuilder, PelicanTurretDef, Projectile, ProjectileBuilder,
-    ProjectileDef, Sentry, SentryBuilder, SentryDef, SentryStratagem, SentryStratagemBuilder, SentryStratagemDef, Silo,
-    SiloBuilder, SiloDef, SiloMissile, SiloMissileBuilder, SiloMissileDef, SiloRemote, SiloRemoteBuilder,
-    SiloRemoteDef, SiloStratagem, SiloStratagemBuilder, SiloStratagemDef, SprayWeapon, SprayWeaponBuilder,
-    SprayWeaponDef, Stratagem, StratagemBuilder, StratagemBuilderOf, StratagemDef, Throwable, ThrowableBuilder,
-    ThrowableDef, Weapon, WeaponBuilder, WeaponBuilderOf, WeaponDef,
+    Arc, ArcBuilder, ArcDef, Beam, BeamBuilder, BeamDef, Explosion, ExplosionBuilder, ExplosionDef, PartsBuilder,
 };
+#[cfg(feature = "sdk-6")]
+pub use kinds::{
+    ArcWeapon, ArcWeaponBuilder, ArcWeaponDef, BeamWeapon, BeamWeaponBuilder, BeamWeaponDef, Gun, GunBuilder, GunDef,
+    MeleeWeapon, MeleeWeaponBuilder, MeleeWeaponDef, Pelican, PelicanBuilder, PelicanDef, PelicanStratagem,
+    PelicanStratagemBuilder, PelicanStratagemDef, PelicanTurret, PelicanTurretBuilder, PelicanTurretDef, Sentry,
+    SentryBuilder, SentryDef, SentryStratagem, SentryStratagemBuilder, SentryStratagemDef, Silo, SiloBuilder, SiloDef,
+    SiloMissile, SiloMissileBuilder, SiloMissileDef, SiloRemote, SiloRemoteBuilder, SiloRemoteDef, SiloStratagem,
+    SiloStratagemBuilder, SiloStratagemDef, SprayWeapon, SprayWeaponBuilder, SprayWeaponDef, Throwable,
+    ThrowableBuilder, ThrowableDef,
+};
+#[cfg(feature = "sdk-3")]
+pub use kinds::{Damage, DamageBuilder, DamageDef, Projectile, ProjectileBuilder, ProjectileDef};
+#[cfg(feature = "sdk-4")]
+pub use kinds::{
+    Entity, EntityBuilder, EntityBuilderOf, EntityDef, Stratagem, StratagemBuilder, StratagemBuilderOf, StratagemDef,
+};
+#[cfg(feature = "sdk-8")]
+pub use kinds::{Heading, HeadingBuilder, HeadingDef};
+#[cfg(feature = "sdk-2")]
+pub use kinds::{Weapon, WeaponBuilder, WeaponBuilderOf, WeaponDef};
 pub use reason::InvalidReason;
 pub use resource::{Icon, Material, Other, Particles, Resource, SoundBank, Texture, Unit};
 pub use values::{
     Beacon, Burst, Category, Direction, EditorEntity, Mount, NoBase, Orbit, Package, Part, Payload, Traits, Uses,
 };
+
+/// What a definition is: `type Kind = kind::Sentry;`.
+///
+/// Each kind but [`Any`](kind::Any) and [`Parts`](kind::Parts) has a trait with the settings that only it has, which the type
+/// must implement too.
+pub mod kind {
+    pub use super::family::kind::Any;
+    #[cfg(feature = "sdk-17")]
+    pub use super::family::kind::Parts;
+    #[cfg(feature = "sdk-6")]
+    pub use super::family::kind::{
+        Arc, Beam, Gun, Melee, Pelican, PelicanTurret, Sentry, Silo, SiloMissile, SiloRemote, Spray, Throwable,
+    };
+}
 
 /// Which damage type, projectile, entity or other content something uses.
 ///
@@ -385,6 +414,7 @@ pub struct WeaponId {
 /// }
 /// # fn main() {}
 /// ```
+#[cfg(feature = "sdk-2")]
 pub trait WeaponIds: WeaponDef {
     /// What its entities are, and what finds its [fields](crate::fields).
     const ENTITY: ResourceId = ResourceId::new(Self::UNIT.hash());
@@ -395,6 +425,7 @@ pub trait WeaponIds: WeaponDef {
     });
 }
 
+#[cfg(feature = "sdk-2")]
 impl<T: WeaponDef> WeaponIds for T {}
 
 /// What [`Mod::add`] takes: anything with one of the traits, such as a [`WeaponDef`], a [`WeaponBuilder`] or a
@@ -471,30 +502,49 @@ macro_rules! kinds {
     )*};
 }
 kinds! {
+    #[cfg(feature = "sdk-2")]
     Weapon WeaponDef weapon(WeaponId);
+    #[cfg(feature = "sdk-3")]
     Projectile ProjectileDef projectile(ProjectileId);
+    #[cfg(feature = "sdk-3")]
     Damage DamageDef damage(DamageId);
+    #[cfg(feature = "sdk-17")]
     Explosion ExplosionDef explosion(ExplosionId);
+    #[cfg(feature = "sdk-17")]
     Beam BeamDef beam(BeamId);
+    #[cfg(feature = "sdk-17")]
     Arc ArcDef arc(ArcId);
+    #[cfg(feature = "sdk-4")]
     Entity EntityDef entity(ResourceId);
+    #[cfg(feature = "sdk-4")]
     Stratagem StratagemDef stratagem(StratagemId);
+    #[cfg(feature = "sdk-8")]
     Heading HeadingDef heading(HeadingId);
+    #[cfg(feature = "sdk-7")]
     Countdown CountdownDef countdown(CountdownId);
+    #[cfg(feature = "sdk-7")]
     Ability AbilityDef ability(AbilityId);
+    #[cfg(feature = "sdk-17")]
     Enemy EnemyDef enemy(EnemyId);
+    #[cfg(feature = "sdk-17")]
     EnemySquad EnemySquadDef enemy_squad(EnemySquadId);
+    #[cfg(feature = "sdk-17")]
     EnemySwap EnemySwapDef enemy_swap(EnemySwapId);
+    #[cfg(feature = "sdk-17")]
     Attachment AttachmentDef attachment(AttachmentId) ahead attachment_id;
+    #[cfg(feature = "sdk-18")]
     Paint PaintDef paint(PaintId);
+    #[cfg(feature = "sdk-18")]
     Skin SkinDef skin(SkinId);
-    #[cfg(feature = "nightly")]
+    #[cfg(feature = "sdk-21")]
     Booster BoosterDef booster(BoosterId);
+    #[cfg(feature = "sdk-5")]
     Difficulty DifficultyDef difficulty(DifficultyLevel);
 }
 
 /// As one of the weapons in the armory, beside the game's.
-impl<T: WeaponDef> Definition<ItemId> for T {
+#[cfg(feature = "sdk-2")]
+impl<T: kinds::WeaponDef> Definition<ItemId> for T {
     fn define(&self, hf: &Mod<Init>) -> Result<ItemId, Error> {
         Content::<WeaponId>::add_to(self, hf).map(|id| id.item)
     }
@@ -506,14 +556,14 @@ impl<T: WeaponDef> Definition<ItemId> for T {
     message = "the type of `{Self}` does not say what kind of entity it is",
     label = "implement `EntityDef` for it, or use `Mod::add`, which returns a `ResourceId`"
 )]
-pub trait EntityOfKind: Entity {
+pub trait EntityOfKind: kinds::Entity {
     /// The id of its kind, such as a [`SentryId`]. It is a [`ResourceId`] for one of [`kind::Any`].
     type Id: Copy + Into<ResourceId>;
     #[doc(hidden)]
     fn of_kind(id: ResourceId) -> Self::Id;
 }
 
-impl<T: EntityDef<Kind: EntityKindId>> EntityOfKind for T {
+impl<T: kinds::EntityDef<Kind: EntityKindId>> EntityOfKind for T {
     type Id = <T::Kind as EntityKindId>::Id;
 
     fn of_kind(id: ResourceId) -> Self::Id {
@@ -521,7 +571,7 @@ impl<T: EntityDef<Kind: EntityKindId>> EntityOfKind for T {
     }
 }
 
-impl<K: EntityKindId> EntityOfKind for EntityBuilderOf<K> {
+impl<K: EntityKindId> EntityOfKind for kinds::EntityBuilderOf<K> {
     type Id = K::Id;
 
     fn of_kind(id: ResourceId) -> K::Id {
@@ -532,7 +582,7 @@ impl<K: EntityKindId> EntityOfKind for EntityBuilderOf<K> {
 /// Makes a kind of entity a definition of its own id too.
 macro_rules! kinds_of_entity {
     ($($kind:ident $def:ident($id:ident);)*) => {$(
-        impl EntityKindId for kind::$kind {
+        impl EntityKindId for family::kind::$kind {
             type Id = $id;
 
             fn of_kind(id: ResourceId) -> $id {
@@ -547,7 +597,8 @@ macro_rules! kinds_of_entity {
             }
         }
 
-        impl<T: $def> Definition<$id> for T {
+        #[cfg(feature = "sdk-6")]
+        impl<T: kinds::$def> Definition<$id> for T {
             fn define(&self, hf: &Mod<Init>) -> Result<$id, Error> {
                 hf.add_entity(self)
             }
@@ -674,7 +725,8 @@ impl Mod<Init> {
     /// # }
     /// ```
     ///
-    /// Its [fields](crate::fields) are found by the [`ResourceId`], which is `turret.into()`.
+    /// Its [fields](crate::fields) are found by the [`ResourceId`], which is `turret.into()`. Needs mod SDK 4.
+    #[cfg(feature = "sdk-4")]
     pub fn add_entity<T: EntityOfKind>(&self, entity: &T) -> Result<T::Id, Error> {
         Content::<ResourceId>::add_to(entity, self).map(T::of_kind)
     }
@@ -696,6 +748,7 @@ impl Mod<Init> {
     ///     }
     /// }
     /// ```
+    #[crate::since(6)]
     pub fn set_projectile(&self, entity: ResourceId, projectile: impl Into<Use<ProjectileId>>) -> Result<(), Error> {
         let projectile = projectile.into().id(self)?;
         add::set_projectile(self, entity, projectile)

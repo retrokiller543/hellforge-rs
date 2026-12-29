@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use hellforge::event::{DamageKind, GameState, Selection, Stat, StatGrowth, stat};
-#[cfg(feature = "nightly")]
+#[cfg(feature = "sdk-23")]
 use hellforge::id::AnimationId;
 use hellforge::id::{EntityId, NetworkId, PeerId, ResourceId};
 use hellforge::sys::{self, HfApi, HfEvent, HfEventInfo, HfMod};
@@ -232,7 +232,7 @@ fn every_game_event_is_read_from_its_own_struct() {
             assert_eq!((e.is_owned, e.position), (true, None));
             hf.log("bughole");
         })?;
-        #[cfg(feature = "nightly")]
+        #[cfg(feature = "sdk-23")]
         hf.on_animation(|hf, e| {
             assert_eq!((e.entity, e.event), (EntityId(1), AnimationId::named("reload")));
             assert_eq!((e.is_shared, e.reaches_behaviour), (true, false));
@@ -272,7 +272,7 @@ fn every_game_event_is_read_from_its_own_struct() {
         sys::HF_ON_BUGHOLE,
         &mut sys::HfBugholeEvent { entity: 1, resource: 7, stage: 3, owned: 1, position, ..zeroed() },
     );
-    #[cfg(feature = "nightly")]
+    #[cfg(feature = "sdk-23")]
     raise(
         sys::HF_ON_ANIMATION,
         &mut sys::HfAnimationEvent { entity: 1, event: AnimationId::named("reload").0, mode: 2, ..zeroed() },
@@ -293,7 +293,7 @@ fn every_game_event_is_read_from_its_own_struct() {
         "weapon",
         "explosion",
         "bughole",
-        #[cfg(feature = "nightly")]
+        #[cfg(feature = "sdk-23")]
         "animation",
     ];
     assert_eq!(LOG.take(), heard);

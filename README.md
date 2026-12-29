@@ -6,7 +6,7 @@ entities, enemies, looks and a difficulty level, act on the player's Helldiver a
 and talk to its copies on the other players' machines.
 
 They are for the released HellForge 0.5.0 and for the nightly builds of 0.6.0. What only the nightlies have is marked with
-"0.6.0" below: [HellForge 0.6.0](#hellforge-060) says how a mod uses that.
+"0.6.0" below: [The SDK version](#the-sdk-version) says how a mod uses that.
 
 ```rust
 use hellforge::event::Kill;
@@ -414,16 +414,40 @@ there, and `game_fn!(hf, HfFn_UnitFromHandle)` one of the game's functions. An a
 crash. This is all for one build of the game, so on another it is an error until the mod is built again with a newer version of this
 crate. `examples/squad-report` uses it. The docs of `hellforge::memory` have the rest.
 
-## HellForge 0.6.0
+## The SDK version
 
-What only the nightlies have is behind the feature `nightly`, and HellForge can still change it before 0.6.0:
+Each HellForge has a version of its mod SDK, and a later one has all of the earlier. `hellforge` has a feature for each, and each
+turns on the one before it:
+
+| Feature | What a mod can use |
+|---|---|
+| `sdk-15` | what HellForge 0.3.0 has |
+| `sdk-16` | what HellForge 0.4.0 has |
+| `sdk-20` | what the released HellForge 0.5.0 has. This is the default |
+| `sdk-23` | what the nightly builds of 0.6.0 have now |
+| `nightly` | the latest that this crate knows, now `sdk-23`. HellForge can still change it |
+
+There is one for every version from `sdk-1` to `sdk-23`. The docs of a function say which it needs. Without that feature
+the compiler calls the function private, and content such as an `EnemyDef` "gated behind the `sdk-17` feature":
 
 ```toml
-hellforge = { git = "https://github.com/retrokiller543/hellforge-rs", features = ["nightly"] }
+# For HellForge 0.6.0.
+hellforge = { git = "https://github.com/retrokiller543/hellforge-rs", features = ["sdk-23"] }
+# For HellForge 0.4.0 and later. The default is off, because it has sdk-20.
+hellforge = { git = "https://github.com/retrokiller543/hellforge-rs", default-features = false, features = ["sdk-16", "tracing"] }
 ```
 
-A mod that is built with it can still load in 0.5.0. What that does not have is an `Error::Unsupported` there, so a mod can go on
-without it:
+`cargo hellforge` writes that version into the mod's manifest. An older HellForge then does not load the mod, and tells the player
+why.
+
+A mod can also use what is new and go on without it where HellForge is older. It says so with a lower `sdk`:
+
+```toml
+[package.metadata.hellforge]
+sdk = 20
+```
+
+There, what HellForge does not have is an `Error::Unsupported`:
 
 ```rust
 let near = match hf.find_entities(EntityQuery::enemies(at, 30.0), 64) {
@@ -432,12 +456,10 @@ let near = match hf.find_entities(EntityQuery::enemies(at, 30.0), 64) {
 };
 ```
 
-What the mod registers must not need it either: `#[register(optional)]` lets a mod load without a booster, and `init` can call
+What such a mod registers must not need it either: `#[register(optional)]` lets a mod load without a booster, and `init` can call
 `hf.on_animation(...)` and go on after the error, which `#[on(animation)]` cannot.
 
-The docs of a function say which mod SDK it needs: 0.5.0 has SDK 20, and the nightlies have 23. A mod that is nothing without
-those functions also says `sdk = 23` in its `[package.metadata.hellforge]`. HellForge 0.5.0 then does not load it, and tells the
-player why.
+A library for mods turns the default off and names what it needs itself, or every mod that uses it gets `sdk-20`.
 
 ## What is not covered
 
@@ -483,7 +505,7 @@ look out for.
 | `tests/loader` | loads a mod through HellForge's real mod loader and plays it a short mission, without the game |
 
 `tracing`'s macros write to the mod's log, with their spans and fields, and so do the `log` crate's. For a smaller DLL with
-only `log`, use `default-features = false, features = ["log"]`.
+only `log`, use `default-features = false, features = ["log", "sdk-20"]`.
 
 ## Make a mod
 
@@ -534,7 +556,7 @@ Only `author` is needed: the mod's id is that and the package's name, `yourname.
 | `id` | the whole id, in place of `author`, for a mod whose package has another name | made of `author` |
 | `name` | the name that players see | the package's, as a title |
 | `gameplay` | whether friends need the mod too | `true` |
-| `sdk` | the oldest SDK version that the mod works with | 20, that of the released HellForge |
+| `sdk` | the oldest SDK version that the mod works with | that of its [`sdk-` feature](#the-sdk-version), 20 by default |
 | `requires` | the mods that this one needs, each with a `version`, or a `min-version` and `max-version`, or `{}` for any (0.6.0) | none |
 | `load-after`, `load-before` | the ids of mods whose changes this one's win over, or give way to (0.6.0) | the player's order |
 | `icon` | the mod's own picture | none |
