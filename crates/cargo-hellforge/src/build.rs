@@ -34,7 +34,7 @@ pub fn build(project: &Project, package: &Package, profile: &str) -> Result<Buil
     let spec = if spec.exists() { Some(read_json(&spec)?) } else { None };
     let data = metadata.data(source, spec).map_err(anyhow::Error::msg).with_context(|| package.name.clone())?;
 
-    let dll = build_dll(package, profile)?;
+    let (dll, sdk) = build_dll(package, profile)?;
     let dll_name = dll.file_name().and_then(OsStr::to_str).context("the DLL has no name")?;
     let manifest = metadata
         .manifest(Described {
@@ -42,7 +42,7 @@ pub fn build(project: &Project, package: &Package, profile: &str) -> Result<Buil
             version: &package.version,
             description: package.description.as_deref(),
             dll: dll_name,
-            sdk: metadata.sdk.map_or_else(|| project.sdk(), Ok)?,
+            sdk: sdk.map_or_else(|| project.sdk(), Ok)?,
         })
         .map_err(anyhow::Error::msg)?;
 
@@ -65,8 +65,8 @@ pub fn build(project: &Project, package: &Package, profile: &str) -> Result<Buil
     Ok(Built { id: metadata.id().to_owned(), package: package.name.clone(), version: package.version.clone(), folder })
 }
 
-/// Builds the package's `cdylib`, and returns where Cargo put it.
-fn build_dll(package: &Package, profile: &str) -> Result<PathBuf> {
+/// Builds the package's `cdylib`, and returns where Cargo put it, and the SDK version that `hellforge` was built for.
+fn build_dll(package: &Package, profile: &str) -> Result<(PathBuf, Option<u32>)> {
     let is_dll = |types: &[String]| types.iter().any(|kind| kind == "cdylib");
     ensure!(
         package.targets.iter().any(|target| is_dll(&target.crate_types)),
@@ -80,14 +80,30 @@ fn build_dll(package: &Package, profile: &str) -> Result<PathBuf> {
         .output()?;
     ensure!(output.status.success(), "{} did not build", package.name);
     let messages = String::from_utf8(output.stdout)?;
-    let dll = messages
+    let artifacts: Vec<Value> = messages
         .lines()
-        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
-        .filter(|message| message["reason"] == "compiler-artifact" && message["package_id"] == *package.id)
-        .flat_map(|message| message["filenames"].as_array().cloned().unwrap_or_default())
+        .filter_map(|line| serde_json::from_str(line).ok())
+        .filter(|message: &Value| message["reason"] == "compiler-artifact")
+        .collect();
+    let dll = artifacts
+        .iter()
+        .filter(|artifact| artifact["package_id"] == *package.id)
+        .flat_map(|artifact| artifact["filenames"].as_array().cloned().unwrap_or_default())
         .filter_map(|file| file.as_str().map(PathBuf::from))
         .find(|file| file.extension().is_some_and(|extension| extension == "dll"));
-    dll.with_context(|| format!("the build of {} made no DLL", package.name))
+    let dll = dll.with_context(|| format!("the build of {} made no DLL", package.name))?;
+    Ok((dll, sdk_of(&artifacts)))
+}
+
+/// The latest `sdk-N` feature of `hellforge` in the build. Those of the mod and of the libraries it uses are together there.
+/// None for a `hellforge` from before it had them.
+fn sdk_of(artifacts: &[Value]) -> Option<u32> {
+    artifacts
+        .iter()
+        .filter(|artifact| artifact["target"]["name"] == "hellforge")
+        .flat_map(|artifact| artifact["features"].as_array().into_iter().flatten())
+        .filter_map(|feature| feature.as_str()?.strip_prefix("sdk-")?.parse().ok())
+        .max()
 }
 
 /// What else HellForge reads in a mod's folder: its other `hellforge-*.json` files, such as stats, and the patches in `data`.
@@ -141,7 +157,17 @@ pub fn read_json(path: &Path) -> Result<Value> {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
+
+    #[test]
+    fn the_sdk_is_that_of_the_features_of_hellforge() {
+        let artifact = |name: &str, features: &[&str]| json!({ "target": { "name": name }, "features": features });
+        let hellforge = artifact("hellforge", &["default", "log", "sdk-1", "sdk-10", "sdk-9", "tracing"]);
+        assert_eq!(sdk_of(&[artifact("other", &["sdk-30"]), hellforge]), Some(10));
+        assert_eq!(sdk_of(&[artifact("hellforge", &["log"])]), None);
+    }
 
     #[test]
     fn only_files_in_the_folder_are_the_mods() {

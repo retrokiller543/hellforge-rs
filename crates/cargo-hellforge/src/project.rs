@@ -72,8 +72,9 @@ impl Project {
         Ok(mods)
     }
 
-    /// The SDK version for the manifest of a mod that names none: that of the HellForge that players have, or of the mod's
-    /// bindings when those are older. Their copy of the SDK's header says which they are for.
+    /// The SDK version for the manifest of a mod whose build does not say it, with bindings from before the `sdk-N` features:
+    /// that of the HellForge that players have, or of the bindings when those are older. Their copy of the SDK's header says
+    /// which they are for.
     pub fn sdk(&self) -> Result<u32> {
         let bindings = self.packages.iter().find(|package| package.name == "hellforge-sys");
         let header =
