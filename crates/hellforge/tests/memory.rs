@@ -300,6 +300,12 @@ fn memory_is_read_and_written_where_it_is() {
         // SAFETY: the test's own memory, on its own thread.
         assert_eq!(unsafe { memory.write(now, 7_u64) }, Ok(()));
         assert_eq!(memory.pointer(now), Ok(Some(7)));
+        let mut halves = [0_u32; 2];
+        assert_eq!(memory.read_into(now, &mut halves), Ok(()));
+        assert_eq!(halves, [7, 0]);
+        assert_eq!(memory.read_into::<u32>(8, &mut []), Ok(()));
+        // The first is there, and the rest is not.
+        assert_eq!(memory.read_into(now, &mut [0_u64; 2]), Err(Error::Unreadable { address: now }));
         assert_eq!(memory.read::<u8>(8), Err(Error::Unreadable { address: 8 }));
         // SAFETY: nothing is there.
         assert_eq!(unsafe { memory.write(8, 1_u8) }, Err(Error::Unreadable { address: 8 }));

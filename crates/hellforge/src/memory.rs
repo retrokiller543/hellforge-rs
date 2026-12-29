@@ -79,6 +79,29 @@ impl Memory<'_> {
         Ok(unsafe { value.assume_init() })
     }
 
+    /// Fills `into` with what is from this address on, in one call: a list of the game's whose length is known only as the mod runs.
+    ///
+    /// ```
+    /// # use hellforge::{Error, memory::Memory};
+    /// # fn example(memory: &Memory, list: usize, count: usize) -> Result<(), Error> {
+    /// let mut positions = vec![[0.0_f32; 3]; count];
+    /// memory.read_into(list, &mut positions)?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    ///
+    /// It is [`Unreadable`](Error::Unreadable) when part of it is not there, and what `into` then has is of no use.
+    pub fn read_into<T: Plain>(&self, address: usize, into: &mut [T]) -> Result<(), Error> {
+        if into.is_empty() {
+            return Ok(());
+        }
+        // SAFETY: the loader's function checks the address, and `into` has this size. Any bits that it writes are a `T`.
+        match unsafe { (self.read)(address, into.as_mut_ptr().cast(), size_of_val(into)) } {
+            0 => Ok(()),
+            _ => Err(Error::Unreadable { address }),
+        }
+    }
+
     /// The address at this address, or `None` for null.
     pub fn pointer(&self, address: usize) -> Result<Option<usize>, Error> {
         self.read(address).map(|pointer| (pointer != 0).then_some(pointer))
@@ -192,6 +215,10 @@ impl Mod<Game> {
 /// ```
 ///
 /// Needs mod SDK 16. The errors are those of [`Memory::function`](crate::memory::Memory::function).
+///
+/// HellForge knows a function's name since the version whose SDK has it, and gives [`Unmapped`](crate::Error::Unmapped) before. 0.5.0
+/// (mod SDK 20) also leaves out the last names of its own SDK, for which it has no room. Among them are
+/// `UnitWorldPose`, `UnitLocalPose`, `UnitHasNode` and `UnitNode`.
 #[cfg_attr(feature = "sdk-16", macro_export)]
 macro_rules! game_fn {
     ($hf:expr, $function:ident) => {{
