@@ -15,8 +15,8 @@ pub const DATA_FILE: &str = "hellforge-data.json";
 /// The manifest that HellForge reads.
 pub const MANIFEST_FILE: &str = "hellforge-mod.json";
 
-/// The SDK version of the latest HellForge that is not a nightly, 0.5.0. The bindings can be for a later one: they ask for
-/// each call whether it is there. HellForge does not load a mod whose manifest names a later version than its own.
+/// The SDK version of the latest HellForge that is not a nightly, 0.5.0, which is the default feature of `hellforge` too.
+/// HellForge does not load a mod whose manifest names a later version than its own.
 pub const RELEASED_SDK: u32 = 20;
 
 /// The archive that the game always has loaded for its UI, which HellForge's docs name for icons.
@@ -35,7 +35,7 @@ pub struct Metadata {
     /// Whether friends must have the mod too.
     #[serde(default = "yes")]
     pub gameplay: bool,
-    /// The SDK version that the mod needs.
+    /// The SDK version that the mod needs, where that is not the one it is built for.
     pub sdk: Option<u32>,
     /// The mod's own picture.
     pub icon: Option<String>,
@@ -100,7 +100,7 @@ pub struct Package<'a> {
     pub description: Option<&'a str>,
     /// The DLL's file name.
     pub dll: &'a str,
-    /// The SDK version of the bindings, for a mod that names none.
+    /// The SDK version that the mod is built for, for one that names none.
     pub sdk: u32,
 }
 
@@ -134,10 +134,14 @@ impl Metadata {
         if let Some(url) = self.url.as_ref().filter(|url| !url.starts_with("https://") || url.len() > 200) {
             return Err(format!("url must start with https:// and have at most 200 characters, not {url:?}"));
         }
-        if self.live && self.sdk.is_some_and(|sdk| sdk < 16) {
-            return Err("live needs sdk = 16 or higher".to_owned());
+        if let Some(sdk) = self.sdk {
+            self.check_sdk(sdk)?;
         }
         self.check_others()
+    }
+
+    fn check_sdk(&self, sdk: u32) -> Result<(), String> {
+        if self.live && sdk < 16 { Err(format!("live needs SDK 16 or higher, not {sdk}")) } else { Ok(()) }
     }
 
     /// HellForge refuses a mod with a mistake in one of these.
@@ -187,6 +191,8 @@ impl Metadata {
                 package.version
             ));
         }
+        let sdk = self.sdk.unwrap_or(package.sdk);
+        self.check_sdk(sdk)?;
         let manifest = Manifest {
             format: 1,
             id: self.id(),
@@ -198,13 +204,7 @@ impl Metadata {
             gameplay: self.gameplay,
             coop: self.coop,
             coop_level: self.coop_level,
-            code: Code {
-                dll: package.dll,
-                sdk: self.sdk.unwrap_or(package.sdk),
-                prebuilt: true,
-                live: self.live,
-                game: self.game.as_deref(),
-            },
+            code: Code { dll: package.dll, sdk, prebuilt: true, live: self.live, game: self.game.as_deref() },
             requires: &self.requires,
             load_after: &self.load_after,
             load_before: &self.load_before,

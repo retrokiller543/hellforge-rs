@@ -35,6 +35,7 @@ impl<C: Context> Mod<C> {
     /// there after 90 seconds, and a 65th one, counting all mods.
     ///
     /// Needs mod SDK 6.
+    #[crate::since(6)]
     pub fn load_package(&self, package: PackageId) -> Result<PackageState, Error> {
         let load_package = self.require("load_package", 6, api_fn!(self, load_package))?;
         // SAFETY: the loader's function, with this mod. It has a lock of its own, so any thread may call it.

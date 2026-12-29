@@ -112,6 +112,15 @@ crate-type = ["cdylib"]
         assert_eq!(PUBLISHED, published, "is hellforge on crates.io now?");
     }
 
+    #[test]
+    fn a_new_mod_is_for_the_released_hellforge() {
+        let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("../hellforge/Cargo.toml");
+        let manifest = fs::read_to_string(manifest).unwrap().parse::<DocumentMut>().unwrap();
+        let released = format!("sdk-{}", hellforge_manifest::RELEASED_SDK);
+        let default = manifest["features"]["default"].as_array().unwrap();
+        assert!(default.iter().any(|feature| feature.as_str() == Some(&released)), "{default}");
+    }
+
     /// The examples are built as new mods are.
     #[test]
     fn this_repository_links_as_the_template_does() {

@@ -7,18 +7,19 @@ use std::time::Duration;
 
 use hellforge_sys as sys;
 
-#[cfg(feature = "nightly")]
+#[cfg(feature = "sdk-21")]
 pub(super) use super::boosters::booster;
 pub(super) use super::customization::{attachment, attachment_id, paint, skin};
 pub(super) use super::difficulty::difficulty;
 pub(super) use super::enemies::{enemy, enemy_squad, enemy_swap};
+use super::kinds::{
+    Ability, Arc, Beam, Countdown, Damage, Entity, Explosion, Heading, Pelican, PelicanTurret, Projectile, Sentry,
+    Stratagem, Weapon,
+};
 use super::reason::InvalidReason;
 use super::resource::{UNIT_NAME, check_name};
 use super::values::{Burst, Component, Direction, EditorEntity, Mount, Orbit, Package, Part, Payload, Traits, Uses};
-use super::{
-    Ability, Arc, Beam, Countdown, Damage, Entity, EntityView, Explosion, Heading, Pelican, PelicanTurret, Projectile,
-    Resource, Sentry, Stratagem, StratagemView, Use, Weapon, WeaponId, WeaponView,
-};
+use super::{EntityView, Resource, StratagemView, Use, WeaponId, WeaponView};
 use crate::fields::{
     self, DamageInfo, Field, Health, ProjectileWeapon, Record, Settings, Value, WeaponData, WeaponMagazine, settings,
 };
@@ -688,10 +689,7 @@ pub(super) fn weapon(hf: &Mod<Init>, weapon: &(impl Weapon + ?Sized)) -> Result<
         || weapon.customization().is_some()
         || Weapon::fields(weapon).is_some();
     let own_records = weapon.own_records().unwrap_or(false);
-    #[cfg(feature = "nightly")]
     let ammunition = weapon.ammunition();
-    #[cfg(not(feature = "nightly"))]
-    let ammunition = None::<Use<AttachmentId>>;
     let needs = needs(
         2,
         &[

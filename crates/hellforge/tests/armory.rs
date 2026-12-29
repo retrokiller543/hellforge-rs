@@ -1,6 +1,6 @@
 //! The armory, against a stand-in for the loader's table.
 
-#![cfg(feature = "nightly")]
+#![cfg(feature = "sdk-23")]
 
 use std::cell::{Cell, RefCell};
 use std::ffi::{c_char, c_int};

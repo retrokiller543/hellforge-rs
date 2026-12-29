@@ -15,7 +15,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 arsenal.workspace = true
-hellforge.workspace = true
+hellforge = { workspace = true, features = ["sdk-20", "tracing"] }
 
 [lints]
 workspace = true

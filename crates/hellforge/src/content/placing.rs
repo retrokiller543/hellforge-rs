@@ -36,7 +36,7 @@ impl Mod<Init> {
     /// happens when that mod is not there. So it needs no [`needs`](Self::needs), and no order of the mods.
     ///
     /// A section of the game's with nothing left in it is hidden. HellForge refuses a stratagem that another mod has placed
-    /// elsewhere, and calls this experimental. Needs mod SDK 23 and the `nightly` feature.
+    /// elsewhere, and calls this experimental. Needs mod SDK 23.
     pub fn place_stratagem(
         &self,
         stratagem: impl Into<Use<StratagemId>>,
@@ -61,7 +61,7 @@ impl Mod<Init> {
     /// Gives a stratagem of the game's another icon, one that the mod's data has. The selection screen and the HUD show it.
     ///
     /// The game crashes when there is no such icon, so take it from [`resources!`](macro@crate::resources). HellForge refuses
-    /// it when another mod has given the stratagem one, and calls this experimental. Needs mod SDK 23 and the `nightly` feature.
+    /// it when another mod has given the stratagem one, and calls this experimental. Needs mod SDK 23.
     pub fn set_stratagem_icon(&self, stratagem: StratagemId, icon: Resource<Icon>) -> Result<(), Error> {
         let set_stratagem_icon = self.require("set_stratagem_icon", 23, api_fn!(self, set_stratagem_icon))?;
         let icon = c_text(icon.name());

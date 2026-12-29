@@ -9,13 +9,12 @@ publish.workspace = true
 [package.metadata.hellforge]
 author = "retrokiller543"
 name = "Heavy Loads (Rust)"
-sdk = 23
 
 [lib]
 crate-type = ["cdylib"]
 
 [dependencies]
-hellforge = { workspace = true, features = ["nightly"] }
+hellforge = { workspace = true, features = ["sdk-23", "tracing"] }
 
 [lints]
 workspace = true

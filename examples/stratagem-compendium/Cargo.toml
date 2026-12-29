@@ -9,7 +9,6 @@ publish.workspace = true
 [package.metadata.hellforge]
 author = "retrokiller543"
 name = "Stratagem Compendium (Rust)"
-sdk = 8
 icon = "icon.png"
 icons = "images"
 
@@ -17,7 +16,7 @@ icons = "images"
 crate-type = ["cdylib"]
 
 [dependencies]
-hellforge.workspace = true
+hellforge = { workspace = true, features = ["sdk-17", "tracing"] }
 
 [lints]
 workspace = true

@@ -450,6 +450,7 @@ impl Mod<Init> {
     /// Sets a field.
     ///
     /// Needs mod SDK 6.
+    #[crate::since(6)]
     #[track_caller]
     pub fn set<R: Record, T: Value>(&self, id: R::Id, field: Field<R, T>, value: T) -> Result<(), Error> {
         self.set_field(id, field, value)
@@ -466,6 +467,7 @@ impl Mod<Init> {
     /// ```
     ///
     /// Needs mod SDK 6.
+    #[crate::since(6)]
     pub fn set_all<Id>(&self, id: Id, settings: &(impl Settings<Id> + ?Sized)) -> Result<(), Error> {
         settings.set(self, id)
     }
@@ -473,6 +475,7 @@ impl Mod<Init> {
     /// Gives a field, which may be a whole array, the value it has in another record of the same kind.
     ///
     /// Needs mod SDK 6.
+    #[crate::since(6)]
     #[track_caller]
     pub fn copy<R: Record, T: FieldType>(&self, to: R::Id, from: R::Id, field: Field<R, T>) -> Result<(), Error> {
         self.copy_field(to, from, &field.to_raw(Location::caller().line()))
@@ -489,6 +492,7 @@ impl Mod<Init> {
     /// ```
     ///
     /// It stops at the first field that is refused. Needs mod SDK 6.
+    #[crate::since(6)]
     #[track_caller]
     pub fn copy_all<R: Record>(&self, to: R::Id, from: R::Id, group: FieldGroup<R>) -> Result<(), Error> {
         let line = Location::caller().line();
@@ -523,6 +527,7 @@ impl Mod<Game> {
     /// Reads a field.
     ///
     /// Needs mod SDK 6.
+    #[crate::since(6)]
     #[track_caller]
     pub fn get<R: Record, T: LiveValue>(&self, id: R::Id, field: Field<R, T>) -> Result<Live<T>, Error> {
         let get_live = self.require("get_live", 6, api_fn!(self, get_live))?;
@@ -548,6 +553,7 @@ impl Mod<Game> {
     /// It is refused when other entities share the record. [`shared`](Self::shared) changes it for all of them.
     ///
     /// Needs mod SDK 6.
+    #[crate::since(6)]
     #[track_caller]
     pub fn set<R: Record, T: Value>(&self, id: R::Id, field: Field<R, T>, value: T) -> Result<Applies, Error> {
         self.change_live(id, field, Some(value), 0)
@@ -561,6 +567,7 @@ impl Mod<Game> {
     /// Undoes this mod's live change of a field, if it has made one.
     ///
     /// Needs mod SDK 6.
+    #[crate::since(6)]
     #[track_caller]
     pub fn undo<R: Record, T: Value>(&self, id: R::Id, field: Field<R, T>) -> Result<Applies, Error> {
         self.change_live(id, field, None, 0)
@@ -592,6 +599,7 @@ impl Shared<'_> {
     /// Changes a field for every entity that shares the record, and says when the change shows.
     ///
     /// Needs mod SDK 6.
+    #[crate::since(6)]
     #[track_caller]
     pub fn set<R: Record, T: Value>(&self, id: R::Id, field: Field<R, T>, value: T) -> Result<Applies, Error> {
         self.0.change_live(id, field, Some(value), sys::HF_LIVE_SHARED)

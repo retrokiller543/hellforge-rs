@@ -115,7 +115,6 @@ unsafe extern "C" fn screen_event<F: Fn(&Mod<Game>) + Send + Sync>(
 /// # Safety
 ///
 /// As `screen_event`.
-#[cfg(feature = "nightly")]
 unsafe extern "C" fn tab_event<F: Fn(&Mod<Game>, bool) + Send + Sync>(
     _: *mut HfMod,
     _: u32,
@@ -128,7 +127,6 @@ unsafe extern "C" fn tab_event<F: Fn(&Mod<Game>, bool) + Send + Sync>(
 }
 
 /// Has HellForge call the listener when the player picks a menu tab or leaves it. `register` is as for [`on_screen`].
-#[cfg(feature = "nightly")]
 pub(crate) fn on_tab<F: Fn(&Mod<Game>, bool) + Send + Sync + 'static>(
     hf: &Mod<impl Context>,
     name: &'static str,
@@ -235,6 +233,7 @@ impl Mod<Init> {
     /// runs every frame.
     ///
     /// Needs mod SDK 6.
+    #[crate::since(6)]
     pub fn on_update(&self, listener: impl Fn(&Mod<Game>, f32) + Send + Sync + 'static) -> Result<(), Error> {
         self.listen_to_updates("on_update", listener)
     }
@@ -269,6 +268,7 @@ impl Mod<Init> {
     /// order does not matter.
     ///
     /// Needs mod SDK 11.
+    #[crate::since(11)]
     pub fn on_damage_pre(
         &self,
         priority: i32,
@@ -283,6 +283,7 @@ impl Mod<Init> {
     /// `hf.on_stat(|hf, kills: &StatGrowth<Kills>| ...)`.
     ///
     /// Needs mod SDK 11.
+    #[crate::since(11)]
     pub fn on_stat<S: event::stat::StatType>(
         &self,
         listener: impl Fn(&Mod<Game>, &event::StatGrowth<S>) + Send + Sync + 'static,
@@ -322,6 +323,7 @@ load_events! {
     /// Calls the listener when the game's projectile and damage lists are loaded, with what mods added.
     ///
     /// Needs mod SDK 3.
+    #[crate::since(3)]
     on_projectiles_ready: HF_EVENT_PROJECTILES_READY, 3;
     /// Calls the listener when mods came or went while the game runs, so that [`mods`](Mod::mods) and
     /// [`added_content`](Mod::added_content) answer anew. HellForge has one such change at a time, on a thread of its own.
@@ -329,6 +331,7 @@ load_events! {
     /// It is not called as the game starts, nor for a change from before it was registered.
     ///
     /// Needs mod SDK 16.
+    #[crate::since(16)]
     on_mods_changed: HF_EVENT_MODS_CHANGED, 16;
     /// Calls the listener once when the session ends, to save files.
     ///
@@ -338,6 +341,7 @@ load_events! {
     /// It is not called after a crash, so do not leave work that matters for it.
     ///
     /// Needs mod SDK 16.
+    #[crate::since(16)]
     on_session_end: HF_EVENT_SESSION_END, 16;
 }
 
@@ -364,59 +368,72 @@ game_events! {
     /// Calls the listener when the game goes from one state to another, such as from the ship to a mission.
     ///
     /// Needs mod SDK 7.
+    #[crate::since(7)]
     on_state: StateChange;
     /// Calls the listener when a mission starts.
     ///
     /// Needs mod SDK 7.
+    #[crate::since(7)]
     on_mission_start: MissionStart;
     /// Calls the listener when a mission ends.
     ///
     /// Needs mod SDK 7.
+    #[crate::since(7)]
     on_mission_end: MissionEnd;
     /// Calls the listener when a player is on the ground, dropped in or reinforced.
     ///
     /// Needs mod SDK 7.
+    #[crate::since(7)]
     on_player_spawn: PlayerSpawn;
     /// Calls the listener when a player died and waits to be reinforced.
     ///
     /// Needs mod SDK 7.
+    #[crate::since(7)]
     on_player_down: PlayerDown;
     /// Calls the listener when damage applies, on the machine that applies it: the target's owner.
     ///
     /// Needs mod SDK 7.
+    #[crate::since(7)]
     on_damage: Damage;
     /// Calls the listener when a stratagem's beacon activates, on the thrower's machine.
     ///
     /// Needs mod SDK 7.
+    #[crate::since(7)]
     on_stratagem: Stratagem;
     /// Calls the listener when something is killed.
     ///
     /// Needs mod SDK 7.
+    #[crate::since(7)]
     on_kill: Kill;
     /// Calls the listener when an entity spawns in this machine's world, also one another machine spawned.
     ///
     /// Needs mod SDK 7.
+    #[crate::since(7)]
     on_spawn: Spawn;
     /// Calls the listener when any player's Helldiver gains health.
     ///
     /// Needs mod SDK 11.
+    #[crate::since(11)]
     on_heal: Heal;
     /// Calls the listener when what the local Helldiver holds changes. HellForge checks 10 times a second.
     ///
     /// Needs mod SDK 11.
+    #[crate::since(11)]
     on_weapon: WeaponChange;
     /// Calls the listener when an explosion is requested in this machine's world.
     ///
     /// Needs mod SDK 11.
+    #[crate::since(11)]
     on_explosion: Explosion;
     /// Calls the listener when a bug hole is closed, on every machine.
     ///
     /// Needs mod SDK 11.
+    #[crate::since(11)]
     on_bughole: BugholeClosed;
     /// Calls the listener after the game has sent an entity's animations an event, on each machine that does.
     ///
     /// It comes also for an event that the entity has no animation for. Some do not come, among them the Helldiver's reloads
-    /// and draws. Needs mod SDK 23 and the `nightly` feature.
-    #[cfg(feature = "nightly")]
+    /// and draws. Needs mod SDK 23.
+    #[crate::since(23)]
     on_animation: Animation;
 }

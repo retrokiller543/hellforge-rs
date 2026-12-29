@@ -27,10 +27,14 @@ use std::mem::{MaybeUninit, offset_of};
 use hellforge_sys as sys;
 
 use crate::act::{NEEDS, act};
+#[cfg(feature = "sdk-16")]
+use crate::game_fn;
 use crate::helldiver::{Limb, LimbState};
 use crate::id::{EntityId, ResourceId, StatusId};
+#[cfg(not(feature = "sdk-16"))]
+use crate::memory::game_fn;
 use crate::module::api_fn;
-use crate::{Error, Game, Mod, game_fn};
+use crate::{Error, Game, Mod};
 
 /// An entity in the running game, from [`Mod::entity`].
 ///
@@ -97,6 +101,7 @@ impl Entity<'_> {
     /// Whether this machine simulates it. `None` when there is no such entity, or HellForge cannot tell on this game build.
     ///
     /// Needs mod SDK 16.
+    #[crate::since(16)]
     pub fn is_authority(self) -> Result<Option<bool>, Error> {
         let is_authority = self.hf.require("is_authority", 16, api_fn!(self.hf, is_authority))?;
         // SAFETY: the loader's function, with this mod, on the game thread. It takes any number for the entity.
@@ -121,6 +126,7 @@ impl Entity<'_> {
     /// # Ok(())
     /// # }
     /// ```
+    #[crate::since(11)]
     pub fn limb_state(self, limb: Limb) -> Result<Option<LimbState>, Error> {
         let limb_state = self.hf.require("limb_state", NEEDS, api_fn!(self.hf, limb_state))?;
         let mut out = MaybeUninit::<sys::HfLimbState>::zeroed();
@@ -146,6 +152,7 @@ impl Entity<'_> {
     /// # Ok(())
     /// # }
     /// ```
+    #[crate::since(16)]
     pub fn kind(self) -> Result<Option<ResourceId>, Error> {
         Ok(self.descriptor()?.and_then(|descriptor| descriptor.kind))
     }
@@ -153,6 +160,7 @@ impl Entity<'_> {
     /// Where it is, in metres with z up, or `None` when it is gone or has no body.
     ///
     /// Needs mod SDK 16.
+    #[crate::since(16)]
     pub fn position(self) -> Result<Option<[f32; 3]>, Error> {
         let Some(Descriptor { unit, .. }) = self.descriptor()? else { return Ok(None) };
         let unit_from_handle = game_fn!(self.hf, HfFn_UnitFromHandle)?;
@@ -172,6 +180,7 @@ impl Entity<'_> {
     /// Its health, or `None` when it is gone or has none.
     ///
     /// Needs mod SDK 16.
+    #[crate::since(16)]
     pub fn health(self) -> Result<Option<HealthState>, Error> {
         let memory = self.hf.memory()?;
         let Some(manager) = memory.global(c"HealthManager")? else { return Ok(None) };
@@ -215,6 +224,7 @@ impl Entity<'_> {
     ///     Ok(hf.entity(backpack).kind()? == Some(kind))
     /// }
     /// ```
+    #[crate::since(16)]
     pub fn backpack(self) -> Result<Option<EntityId>, Error> {
         let memory = self.hf.memory()?;
         let Some(manager) = memory.global(c"InventoryManager")? else { return Ok(None) };
@@ -249,6 +259,7 @@ impl Entity<'_> {
     /// `buildup` is above 0 and at most 1000, and 100 is a full hit. HellForge takes the effects in
     /// [`vanilla::status`](crate::vanilla::status) and refuses others. Only the host of a mission can do it. Needs mod SDK
     /// 11.
+    #[crate::since(11)]
     pub fn apply_status(self, status: StatusId, buildup: f32) -> Result<(), Error> {
         act!(self.hf, apply_status(self.id.0, status.0, buildup))
     }
@@ -256,6 +267,7 @@ impl Entity<'_> {
     /// Credits its kills to its owner, when that is this machine's player. It can be a turret, for example.
     ///
     /// It works only while the player is alone in the game. Needs mod SDK 11.
+    #[crate::since(11)]
     pub fn credit_to_player(self) -> Result<(), Error> {
         act!(self.hf, credit_to_player(self.id.0))
     }

@@ -68,6 +68,7 @@ impl Mod<Init> {
     /// Makes a queue whose tasks run on the game thread. One is enough for a mod: clone it to where it is needed.
     ///
     /// Needs mod SDK 6.
+    #[crate::since(6)]
     pub fn game_queue(&self) -> Result<GameQueue, Error> {
         let queue = GameQueue::default();
         let running = queue.clone();

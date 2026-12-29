@@ -354,6 +354,7 @@ impl<C: Context> Mod<C> {
     /// Nothing tells whether the other mod has an attachment, a paint or a skin of that name.
     ///
     /// Needs mod SDK 6, and 10 for those three.
+    #[crate::since(6)]
     pub fn provided<Id: ProvidedId>(&self, content: Provided<Id>) -> Result<Id, Error> {
         let Provided { by: other, name, id: _ } = content;
         // An id made of a name is there without the mod.
@@ -401,6 +402,7 @@ impl Mod<Init> {
     /// only shows what this method says.
     ///
     /// Needs mod SDK 10, and 16 for the line on the Mods page.
+    #[crate::since(10)]
     pub fn needs(&self, other: OtherMod) -> Result<(), Error> {
         let Some(reason) = self.problem_with(other)? else { return Ok(()) };
         let error = Error::Needs { other, reason };
