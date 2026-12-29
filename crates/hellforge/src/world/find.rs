@@ -64,7 +64,23 @@ pub struct EntityQuery {
 }
 
 impl EntityQuery {
-    /// All enemies within this many metres.
+    /// All enemies within this many metres, with their buildings and guns.
+    ///
+    /// HellForge goes by whose side something is on, not by whether it walks. What moves by itself should have
+    /// an [`AiEnemy`](crate::fields::AiEnemy) component, which is there when one of its fields can be read. That is a guess from
+    /// the game's data:
+    ///
+    /// ```
+    /// use hellforge::fields::AiEnemy;
+    /// use hellforge::world::{EntityQuery, FoundEntity};
+    /// use hellforge::{Error, Game, Mod};
+    ///
+    /// fn walking(hf: &Mod<Game>, near: [f32; 3]) -> Result<Vec<FoundEntity>, Error> {
+    ///     let mut found = hf.find_entities(EntityQuery::enemies(near, 30.0), 64)?;
+    ///     found.retain(|enemy| enemy.resource.is_some_and(|kind| hf.get(kind, AiEnemy::COMBAT_SPEED).is_ok()));
+    ///     Ok(found)
+    /// }
+    /// ```
     pub const fn enemies(centre: [f32; 3], radius: f32) -> Self {
         Self { centre, radius, sides: Sides::ENEMIES, resource: None, factions: None, with_downed: true }
     }
