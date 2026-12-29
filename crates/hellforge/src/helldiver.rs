@@ -89,6 +89,7 @@ impl<'a> Helldiver<'a> {
     /// Heals this much health, above 0, up to the most it can have. Each limb gets the same share.
     ///
     /// Needs mod SDK 11.
+    #[crate::since(11)]
     pub fn heal(self, health: f32) -> Result<(), Error> {
         act!(self.0, heal(health))
     }
@@ -109,6 +110,7 @@ impl<'a> Helldiver<'a> {
     /// hf.helldiver().push([0.0, 0.0, 12.0])
     /// # }
     /// ```
+    #[crate::since(11)]
     pub fn push(self, velocity: [f32; 3]) -> Result<(), Error> {
         act!(self.0, add_velocity(velocity.as_ptr()))
     }
@@ -116,6 +118,7 @@ impl<'a> Helldiver<'a> {
     /// Uses a supply of the B-1 Supply Pack that it wears on itself, as the player can.
     ///
     /// It needs a mission. Needs mod SDK 11.
+    #[crate::since(11)]
     pub fn resupply_from_pack(self) -> Result<(), Error> {
         act!(self.0, resupply_from_pack())
     }
@@ -125,6 +128,7 @@ impl PlayerLimb<'_> {
     /// Heals it in full, and its injury.
     ///
     /// Needs mod SDK 11.
+    #[crate::since(11)]
     pub fn heal(self) -> Result<(), Error> {
         act!(self.hf, heal_limb(self.limb as u32))
     }
@@ -140,6 +144,7 @@ impl PlayerLimb<'_> {
     /// hf.helldiver().limb(Limb::LeftLeg).injure(const { NonZeroU32::new(20).unwrap() })
     /// # }
     /// ```
+    #[crate::since(11)]
     pub fn injure(self, damage: NonZeroU32) -> Result<(), Error> {
         // HellForge refuses what is above a limb's health, so also this.
         let damage = i32::try_from(damage.get()).unwrap_or(i32::MAX);
@@ -221,6 +226,7 @@ impl<C: Context> Mod<C> {
     /// }
     /// # fn main() {}
     /// ```
+    #[crate::since(6)]
     pub fn set_passives(&self, passives: Passives) -> Result<(), Error> {
         let set_passives = self.require("set_passives", 6, api_fn!(self, set_passives))?;
         let [armor, second] = [passives.armor, passives.second].map(|id| id.map_or(sys::HF_PASSIVE_KIT, |id| id.0));
@@ -234,6 +240,7 @@ impl<C: Context> Mod<C> {
     /// The player's passives now, and how it goes with those that were [set](Self::set_passives).
     ///
     /// Needs mod SDK 6.
+    #[crate::since(6)]
     pub fn passives(&self) -> Result<PassivesState, Error> {
         let get_passives = self.require("get_passives", 6, api_fn!(self, get_passives))?;
         let mut out = MaybeUninit::<sys::HfPassives>::zeroed();

@@ -8,14 +8,39 @@ repository.workspace = true
 publish.workspace = true
 
 [features]
-default = ["tracing"]
+# The SDK is that of the released HellForge, 0.5.0.
+default = ["tracing", "sdk-20"]
 # Installs a logger, so that the `log` macros write to the mod's log.
 log = ["dep:log", "dep:tracing-appender"]
 # Installs a `tracing` subscriber instead, for its macros and `log`'s.
 tracing = ["log", "dep:tracing", "dep:tracing-log", "dep:tracing-subscriber"]
 
-# What only the nightly builds of HellForge have, which it can still change before 0.6.0.
-nightly = []
+# The latest SDK here, which can be that of HellForge's nightly builds.
+nightly = ["sdk-23"]
+# The version of HellForge's mod SDK that the mod is for. Each has all of the earlier ones.
+sdk-1 = []
+sdk-2 = ["sdk-1"]
+sdk-3 = ["sdk-2"]
+sdk-4 = ["sdk-3"]
+sdk-5 = ["sdk-4"]
+sdk-6 = ["sdk-5"]
+sdk-7 = ["sdk-6"]
+sdk-8 = ["sdk-7"]
+sdk-9 = ["sdk-8"]
+sdk-10 = ["sdk-9"]
+sdk-11 = ["sdk-10"]
+sdk-12 = ["sdk-11"]
+sdk-13 = ["sdk-12"]
+sdk-14 = ["sdk-13"]
+sdk-15 = ["sdk-14"]
+sdk-16 = ["sdk-15"]
+sdk-17 = ["sdk-16"]
+sdk-18 = ["sdk-17"]
+sdk-19 = ["sdk-18"]
+sdk-20 = ["sdk-19"]
+sdk-21 = ["sdk-20"]
+sdk-22 = ["sdk-21"]
+sdk-23 = ["sdk-22"]
 
 [dependencies]
 hellforge-macros.workspace = true

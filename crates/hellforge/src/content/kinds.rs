@@ -24,7 +24,8 @@ use crate::{Context, Error, Init, Mod};
 /// A setting is `CONSTANT method: Type`. `required` has no default, nor does the text of an `identity`, and the others are an `Option` in both traits. `text`
 /// is borrowed by the traits and owned by the builder. `uses` is other content, by its id. `lists` have any number of
 /// values. `fields` are written to the new row, which has this type of id, and the rest goes to HellForge's own `add_...`
-/// function. With `kinds`, a definition says its `Kind`, which has the type of the base and can have settings of its own:
+/// function, with SDK 6. A setting that needs a later SDK than its content has `@"sdk-N"` before it, the feature without
+/// which neither a definition nor a builder can set it. With `kinds`, a definition says its `Kind`, which has the type of the base and can have settings of its own:
 /// [`kind_of!`] makes those.
 macro_rules! content {
     (
@@ -38,10 +39,10 @@ macro_rules! content {
         $(name { $(#[$name_doc:meta])* $NAME:ident $name:ident })?
         $(identity { $(#[$identity_doc:meta])* $IDENTITY:ident $identity:ident })*
         required { $($(#[$required_doc:meta])* $REQUIRED:ident $required:ident: $Required:ty;)* }
-        text { $($(#[$text_doc:meta])* $TEXT:ident $text:ident;)* }
-        uses { $($(#[$uses_doc:meta])* $USES:ident $uses:ident: $Uses:ty;)* }
-        $(lists { $($(#[$list_doc:meta])* $LIST:ident $list:ident: $List:ty;)* })?
-        settings { $($(#[$setting_doc:meta])* $SETTING:ident $setting:ident: $Setting:ty;)* }
+        text { $($(#[$text_doc:meta])* $(@$text_sdk:tt)? $TEXT:ident $text:ident;)* }
+        uses { $($(#[$uses_doc:meta])* $(@$uses_sdk:tt)? $USES:ident $uses:ident: $Uses:ty;)* }
+        $(lists { $($(#[$list_doc:meta])* $(@$list_sdk:tt)? $LIST:ident $list:ident: $List:ty;)* })?
+        settings { $($(#[$setting_doc:meta])* $(@$setting_sdk:tt)? $SETTING:ident $setting:ident: $Setting:ty;)* }
         fields $(($Row:ty))? { $($(#[$field_doc:meta])* $FIELD:ident $field:ident: $Field:ty = $record:expr;)* }
         $($(#[$tune_doc:meta])* tune($id:ident: $Id:ty);)?
         check($T:ident) { $($check:expr;)* }
@@ -90,11 +91,11 @@ macro_rules! content {
             $($(#[$required_doc])* const $REQUIRED: $Required;)*
             $($(#[$name_doc])* const $NAME: Option<&'static str> = None;)?
             $($(#[$identity_doc])* const $IDENTITY: &'static str;)*
-            $($(#[$text_doc])* const $TEXT: Option<&'static str> = None;)*
-            $($(#[$uses_doc])* const $USES: Option<Use<$Uses>> = None;)*
-            $($($(#[$list_doc])* const $LIST: Option<&'static [$List]> = None;)*)?
-            $($(#[$setting_doc])* const $SETTING: Option<$Setting> = None;)*
-            $($(#[$field_doc])* const $FIELD: Option<$Field> = None;)*
+            $($(#[$text_doc])* $(#[cfg(feature = $text_sdk)])? const $TEXT: Option<&'static str> = None;)*
+            $($(#[$uses_doc])* $(#[cfg(feature = $uses_sdk)])? const $USES: Option<Use<$Uses>> = None;)*
+            $($($(#[$list_doc])* $(#[cfg(feature = $list_sdk)])? const $LIST: Option<&'static [$List]> = None;)*)?
+            $($(#[$setting_doc])* $(#[cfg(feature = $setting_sdk)])? const $SETTING: Option<$Setting> = None;)*
+            $($(#[$field_doc])* #[cfg(feature = "sdk-6")] const $FIELD: Option<$Field> = None;)*
 
             $($(#[$tune_doc])*
             fn tune(hf: &Mod<Init>, $id: $Id) -> Result<(), Error> {
@@ -103,33 +104,43 @@ macro_rules! content {
             })?
         }
 
-        impl<$T: $def> $trait for $T {
-            $(
-                #[inline(always)]
-                fn $base(&self) -> $Base { $T::$BASE.into() }
-                #[inline(always)]
-                fn kind(&self) -> $View<'_> { <$T::Kind as $KindOf<$T>>::of(self) }
-            )?
-            $(#[inline(always)] fn $required(&self) -> $Required { $T::$REQUIRED })*
-            $(#[inline(always)] fn $name(&self) -> Option<&str> { $T::$NAME })?
-            $(#[inline(always)] fn $identity(&self) -> &str { $T::$IDENTITY })*
-            $(#[inline(always)] fn $text(&self) -> Option<&str> { $T::$TEXT })*
-            $($(#[$uses_doc])* #[inline(always)] fn $uses(&self) -> Option<Use<$Uses>> { $T::$USES })*
-            $($($(#[$list_doc])* #[inline(always)] fn $list(&self) -> Option<&[$List]> { $T::$LIST })*)?
-            $(#[inline(always)] fn $setting(&self) -> Option<$Setting> { $T::$SETTING })*
-            $(#[inline(always)] fn $field(&self) -> Option<$Field> { $T::$FIELD })*
+        const _: () = {
+            // A setting that needs a later SDK is not in the trait, and is `None` here. The trait and the constant can have one
+            // name.
+            $($(content!(@off $def $text_sdk $TEXT: Option<&'static str>);)?)*
+            $($(content!(@off $def $uses_sdk $USES: Option<Use<$Uses>>);)?)*
+            $($($(content!(@off $def $list_sdk $LIST: Option<&'static [$List]>);)?)*)?
+            $($(content!(@off $def $setting_sdk $SETTING: Option<$Setting>);)?)*
+            $(content!(@off $def "sdk-6" $FIELD: Option<$Field>);)*
 
-            $(#[inline(always)]
-            fn tune(&self, hf: &Mod<Init>, $id: $Id) -> Result<(), Error> {
-                <$T as $def>::tune(hf, $id)
-            })?
+            impl<$T: $def> $trait for $T {
+                $(
+                    #[inline(always)]
+                    fn $base(&self) -> $Base { $T::$BASE.into() }
+                    #[inline(always)]
+                    fn kind(&self) -> $View<'_> { <$T::Kind as $KindOf<$T>>::of(self) }
+                )?
+                $(#[inline(always)] fn $required(&self) -> $Required { $T::$REQUIRED })*
+                $(#[inline(always)] fn $name(&self) -> Option<&str> { $T::$NAME })?
+                $(#[inline(always)] fn $identity(&self) -> &str { $T::$IDENTITY })*
+                $(#[inline(always)] fn $text(&self) -> Option<&str> { $T::$TEXT })*
+                $(#[inline(always)] fn $uses(&self) -> Option<Use<$Uses>> { $T::$USES })*
+                $($(#[inline(always)] fn $list(&self) -> Option<&[$List]> { $T::$LIST })*)?
+                $(#[inline(always)] fn $setting(&self) -> Option<$Setting> { $T::$SETTING })*
+                $(#[inline(always)] fn $field(&self) -> Option<$Field> { $T::$FIELD })*
 
-            fn definition(&self) -> Option<TypeId> {
-                // What HellForge would refuse fails the build.
-                const { $(if let Err(reason) = $check { panic!("{}", reason.text()) })* }
-                Some(TypeId::of::<$T>())
+                $(#[inline(always)]
+                fn tune(&self, hf: &Mod<Init>, $id: $Id) -> Result<(), Error> {
+                    <$T as $def>::tune(hf, $id)
+                })?
+
+                fn definition(&self) -> Option<TypeId> {
+                    // What HellForge would refuse fails the build.
+                    const { $(if let Err(reason) = $check { panic!("{}", reason.text()) })* }
+                    Some(TypeId::of::<$T>())
+                }
             }
-        }
+        };
 
         $(#[$builder_doc])*
         #[derive(Debug, Clone)]
@@ -140,8 +151,8 @@ macro_rules! content {
             $($name: Cow<'static, str>,)?
             $($identity: Cow<'static, str>,)*
             $($text: Option<Cow<'static, str>>,)*
-            $(#[allow(dead_code, reason = "a setting can need a feature")] $uses: Option<Use<$Uses>>,)*
-            $($(#[allow(dead_code, reason = "as above")] $list: Option<Vec<$List>>,)*)?
+            $($uses: Option<Use<$Uses>>,)*
+            $($($list: Option<Vec<$List>>,)*)?
             $($setting: Option<$Setting>,)*
             $($field: Option<$Field>,)*
         }
@@ -167,23 +178,23 @@ macro_rules! content {
                 }
             }
 
-            $($(#[$text_doc])* pub fn $text(mut self, $text: impl Into<Cow<'static, str>>) -> Self {
+            $($(#[$text_doc])* $(#[cfg(feature = $text_sdk)])? pub fn $text(mut self, $text: impl Into<Cow<'static, str>>) -> Self {
                 self.$text = Some($text.into());
                 self
             })*
-            $($(#[$uses_doc])* pub fn $uses(mut self, $uses: impl Into<Use<$Uses>>) -> Self {
+            $($(#[$uses_doc])* $(#[cfg(feature = $uses_sdk)])? pub fn $uses(mut self, $uses: impl Into<Use<$Uses>>) -> Self {
                 self.$uses = Some($uses.into());
                 self
             })*
-            $($($(#[$list_doc])* pub fn $list(mut self, $list: impl Into<Vec<$List>>) -> Self {
+            $($($(#[$list_doc])* $(#[cfg(feature = $list_sdk)])? pub fn $list(mut self, $list: impl Into<Vec<$List>>) -> Self {
                 self.$list = Some($list.into());
                 self
             })*)?
-            $($(#[$setting_doc])* pub fn $setting(mut self, $setting: $Setting) -> Self {
+            $($(#[$setting_doc])* $(#[cfg(feature = $setting_sdk)])? pub fn $setting(mut self, $setting: $Setting) -> Self {
                 self.$setting = Some($setting);
                 self
             })*
-            $($(#[$field_doc])* pub fn $field(mut self, $field: $Field) -> Self {
+            $($(#[$field_doc])* #[cfg(feature = "sdk-6")] pub fn $field(mut self, $field: $Field) -> Self {
                 self.$field = Some($field);
                 self
             })*
@@ -198,14 +209,23 @@ macro_rules! content {
             $(fn $name(&self) -> Option<&str> { Some(&self.$name) })?
             $(fn $identity(&self) -> &str { &self.$identity })*
             $(fn $text(&self) -> Option<&str> { self.$text.as_deref() })*
-            $($(#[$uses_doc])* fn $uses(&self) -> Option<Use<$Uses>> { self.$uses })*
-            $($($(#[$list_doc])* fn $list(&self) -> Option<&[$List]> { self.$list.as_deref() })*)?
+            $(fn $uses(&self) -> Option<Use<$Uses>> { self.$uses })*
+            $($(fn $list(&self) -> Option<&[$List]> { self.$list.as_deref() })*)?
             $(fn $setting(&self) -> Option<$Setting> { self.$setting })*
             $(fn $field(&self) -> Option<$Field> { self.$field })*
         }
 
         content!(@new $builder [$($name)? $($identity)*] $(($($new: $New),*))?);
         content!(@fields $trait $(($Row))? { $($field = $record;)* });
+    };
+    (@off $def:ident $sdk:tt $SETTING:ident: $Setting:ty) => {
+        #[cfg(not(feature = $sdk))]
+        #[allow(non_camel_case_types, clippy::upper_case_acronyms)]
+        trait $SETTING: $def {
+            const $SETTING: $Setting = None;
+        }
+        #[cfg(not(feature = $sdk))]
+        impl<T: $def> $SETTING for T {}
     };
     (@new $builder:ident [$($name:ident)*]) => {};
     (@new $builder:ident [$($name:ident)*] ($($new:ident: $New:ty),*)) => {
@@ -280,42 +300,41 @@ content! {
     }
     uses {
         /// What it fires, for a base that fires projectiles. Needs mod SDK 3.
-        PROJECTILE projectile: ProjectileId;
+        @"sdk-3" PROJECTILE projectile: ProjectileId;
         /// The beam it fires, for a base that fires one. Needs mod SDK 17.
-        BEAM beam: BeamId;
+        @"sdk-17" BEAM beam: BeamId;
         /// The arc it fires, for a base that fires one. Needs mod SDK 17.
-        ARC arc: ArcId;
+        @"sdk-17" ARC arc: ArcId;
         /// What its spray deals, for a base that sprays, such as a flamethrower. Needs mod SDK 20.
-        SPRAY_DAMAGE spray_damage: DamageId;
+        @"sdk-20" SPRAY_DAMAGE spray_damage: DamageId;
         /// The ammunition that it has at first, which wins over its projectile: an
         /// [attachment](super::AttachmentDef) with a vanilla ammunition as its base. The player can then have another, which
-        /// a mod's screen gives with [`Mod::set_item_pick`]. The armory shows none of it. Needs mod SDK 23 and the `nightly` feature.
-        #[cfg(feature = "nightly")]
-        AMMUNITION ammunition: AttachmentId;
+        /// a mod's screen gives with [`Mod::set_item_pick`]. The armory shows none of it. Needs mod SDK 23.
+        @"sdk-23" AMMUNITION ammunition: AttachmentId;
     }
     lists {
         /// Any other of its fields, by component: `set_fields! { WeaponWindUp { wind_up_seconds: Some(0.2) } }`, with
         /// [`set_fields!`](crate::set_fields). They are set after the
         /// other settings, so they win over those. Needs mod SDK 6.
-        FIELDS fields: &'static dyn Settings<ResourceId>;
+        @"sdk-6" FIELDS fields: &'static dyn Settings<ResourceId>;
     }
     settings {
         /// Another of the game's weapons whose firing sounds it makes. The mod's data must load them. Needs mod SDK 3.
-        SOUNDS sounds: ItemId;
+        @"sdk-3" SOUNDS sounds: ItemId;
         /// Whether it shares no records with its base. Otherwise a change to the base, such as by a stats mod, also changes
         /// this weapon where it has no record of its own. Setting a field in the init function gives it one. The running
         /// game cannot, so a weapon that a `Mod<Game>` changes needs this. Needs mod SDK 16.
-        OWN_RECORDS own_records: bool;
+        @"sdk-16" OWN_RECORDS own_records: bool;
         /// How it handles: its ergonomics, sway, recoil, spread and fire modes.
-        HANDLING handling: settings::WeaponData;
+        @"sdk-6" HANDLING handling: settings::WeaponData;
         /// How it is held, holstered and dropped.
-        EQUIPMENT equipment: settings::Equipment;
+        @"sdk-6" EQUIPMENT equipment: settings::Equipment;
         /// Aiming down its sights, and taking it in hand.
-        WIELDING wielding: settings::Wieldable;
+        @"sdk-6" WIELDING wielding: settings::Wieldable;
         /// How it attaches to a Helldiver.
-        ATTACHING attaching: settings::Attachable;
+        @"sdk-6" ATTACHING attaching: settings::Attachable;
         /// What players can change on it in the armory, and what it has there at first.
-        CUSTOMIZATION customization: settings::WeaponCustomization;
+        @"sdk-6" CUSTOMIZATION customization: settings::WeaponCustomization;
     }
     fields {}
     /// Changes more of it, with [`Mod::set`] and the [fields](crate::fields) of an entity's components. It runs last, after
@@ -355,9 +374,9 @@ content! {
         /// What a hit deals.
         DAMAGE damage: DamageId;
         /// The explosion where it hits. Needs mod SDK 17.
-        IMPACT impact: ExplosionId;
+        @"sdk-17" IMPACT impact: ExplosionId;
         /// The explosion at the end of its flight. Needs mod SDK 17.
-        EXPIRY expiry: ExplosionId;
+        @"sdk-17" EXPIRY expiry: ExplosionId;
     }
     settings {
         /// Another of the game's whose look it takes.
@@ -453,25 +472,25 @@ content! {
         /// Multiplies the base's damage to ordinary and to durable parts: above 0, at most 1000.
         SCALE scale: f32;
         /// The damage to ordinary parts, in place of the base's.
-        STANDARD_DAMAGE standard_damage: i32;
+        @"sdk-6" STANDARD_DAMAGE standard_damage: i32;
         /// The damage to durable parts, in place of the base's.
-        DURABLE_DAMAGE durable_damage: i32;
+        @"sdk-6" DURABLE_DAMAGE durable_damage: i32;
         /// Which armour it goes through when it hits straight on, and at a slight, a large and an extreme angle.
-        ARMOR_PENETRATION armor_penetration: [u32; 4];
+        @"sdk-6" ARMOR_PENETRATION armor_penetration: [u32; 4];
         /// The force against structures.
-        DEMOLITION demolition: u32;
+        @"sdk-6" DEMOLITION demolition: u32;
         /// The force that staggers what it hits.
-        STAGGER stagger: u32;
+        @"sdk-6" STAGGER stagger: u32;
         /// The force that pushes what it hits.
-        PUSH_FORCE push_force: u32;
+        @"sdk-6" PUSH_FORCE push_force: u32;
         /// A status effect, and how strongly a hit applies it. The game stops at the first one that is empty.
-        STATUS_1 status_1: (StatusId, f32);
+        @"sdk-6" STATUS_1 status_1: (StatusId, f32);
         /// A second status effect.
-        STATUS_2 status_2: (StatusId, f32);
+        @"sdk-6" STATUS_2 status_2: (StatusId, f32);
         /// A third status effect.
-        STATUS_3 status_3: (StatusId, f32);
+        @"sdk-6" STATUS_3 status_3: (StatusId, f32);
         /// A fourth status effect.
-        STATUS_4 status_4: (StatusId, f32);
+        @"sdk-6" STATUS_4 status_4: (StatusId, f32);
     }
     fields {}
     check(T) {
@@ -620,6 +639,29 @@ content! {
 
 pub(super) use content;
 
+/// Whether the weapon has a projectile, a beam, an arc and a spray's damage.
+#[cfg_attr(not(feature = "sdk-3"), allow(clippy::extra_unused_type_parameters))]
+const fn fires<T: WeaponDef>() -> [bool; 4] {
+    [
+        #[cfg(feature = "sdk-3")]
+        T::PROJECTILE.is_some(),
+        #[cfg(not(feature = "sdk-3"))]
+        false,
+        #[cfg(feature = "sdk-17")]
+        T::BEAM.is_some(),
+        #[cfg(not(feature = "sdk-17"))]
+        false,
+        #[cfg(feature = "sdk-17")]
+        T::ARC.is_some(),
+        #[cfg(not(feature = "sdk-17"))]
+        false,
+        #[cfg(feature = "sdk-20")]
+        T::SPRAY_DAMAGE.is_some(),
+        #[cfg(not(feature = "sdk-20"))]
+        false,
+    ]
+}
+
 /// Writes the two traits and the builder of a kind of content that extends those of its family, which [`content!`] made
 /// with `kinds`. The settings are written as there.
 macro_rules! kind_of {
@@ -631,7 +673,7 @@ macro_rules! kind_of {
         $(#[$builder_doc:meta])* builder $builder:ident;
         more $more:ident;
         required { $($(#[$required_doc:meta])* $REQUIRED:ident $required:ident: $Required:ty;)* }
-        uses { $($(#[$uses_doc:meta])* $USES:ident $uses:ident: $Uses:ty;)* }
+        uses { $($(#[$uses_doc:meta])* $(@$uses_sdk:tt)? $USES:ident $uses:ident: $Uses:ty;)* }
         settings { $($(#[$setting_doc:meta])* $SETTING:ident $setting:ident: $Setting:ty;)* }
         check($T:ident) { $($check:expr;)* }
     ) => {
@@ -645,19 +687,20 @@ macro_rules! kind_of {
         $(#[$kind_def_doc])*
         pub trait $kind_def: $def<Kind = kind::$kind> {
             $($(#[$required_doc])* const $REQUIRED: $Required;)*
-            $($(#[$uses_doc])* const $USES: Option<Use<$Uses>> = None;)*
+            $($(#[$uses_doc])* $(#[cfg(feature = $uses_sdk)])? const $USES: Option<Use<$Uses>> = None;)*
             $($(#[$setting_doc])* const $SETTING: Option<$Setting> = None;)*
         }
 
         impl<$T: $kind_def> $kind_trait for $T {
             $(#[inline(always)] fn $required(&self) -> $Required { $T::$REQUIRED })*
-            $(#[inline(always)] fn $uses(&self) -> Option<Use<$Uses>> { $T::$USES })*
+            $($(#[cfg(feature = $uses_sdk)])? #[inline(always)] fn $uses(&self) -> Option<Use<$Uses>> { $T::$USES })*
             $(#[inline(always)] fn $setting(&self) -> Option<$Setting> { $T::$SETTING })*
         }
 
         impl<$T: $kind_def> $KindOf<$T> for kind::$kind {
             fn of(content: &$T) -> $View<'_> {
-                // What HellForge would refuse, or what is set twice, fails the build.
+                // What HellForge would refuse, or what is set twice, fails the build. No kind is there before this SDK.
+                #[cfg(feature = "sdk-6")]
                 const { $(if let Err(reason) = $check { panic!("{}", reason.text()) })* }
                 $View::$kind(content)
             }
@@ -699,7 +742,7 @@ macro_rules! kind_of {
                 Self::start($($name.into(),)? $base, more, $($start),*)
             }
 
-            $($(#[$uses_doc])* pub fn $uses(mut self, $uses: impl Into<Use<$Uses>>) -> Self {
+            $($(#[$uses_doc])* $(#[cfg(feature = $uses_sdk)])? pub fn $uses(mut self, $uses: impl Into<Use<$Uses>>) -> Self {
                 self.more.$uses = Some($uses.into());
                 self
             })*
@@ -818,7 +861,7 @@ kind_of! {
         CHARGE charge: settings::WeaponCharge;
     }
     check(T) {
-        check_weapon(Fires::Projectile, [T::PROJECTILE.is_some(), T::BEAM.is_some(), T::ARC.is_some(), T::SPRAY_DAMAGE.is_some()]);
+        check_weapon(Fires::Projectile, fires::<T>());
         check_gun(T::PROJECTILE.is_some(), T::FIRE_RATE.is_some(), T::GUN);
         check_capacity(T::MAGAZINE.is_some(), T::MAGAZINE_FIELDS);
         check_spread(T::SPREAD.is_some(), T::HANDLING);
@@ -882,7 +925,7 @@ kind_of! {
         CHARGE charge: settings::WeaponCharge;
     }
     check(T) {
-        check_weapon(Fires::Beam, [T::PROJECTILE.is_some(), T::BEAM.is_some(), T::ARC.is_some(), T::SPRAY_DAMAGE.is_some()]);
+        check_weapon(Fires::Beam, fires::<T>());
     }
 }
 
@@ -911,7 +954,7 @@ kind_of! {
         CHARGE charge: settings::WeaponCharge;
     }
     check(T) {
-        check_weapon(Fires::Arc, [T::PROJECTILE.is_some(), T::BEAM.is_some(), T::ARC.is_some(), T::SPRAY_DAMAGE.is_some()]);
+        check_weapon(Fires::Arc, fires::<T>());
     }
 }
 
@@ -945,9 +988,9 @@ kind_of! {
         RELOAD reload: settings::WeaponReload;
     }
     check(T) {
-        check_weapon(Fires::Spray, [T::PROJECTILE.is_some(), T::BEAM.is_some(), T::ARC.is_some(), T::SPRAY_DAMAGE.is_some()]);
+        check_weapon(Fires::Spray, fires::<T>());
         check_capacity(T::MAGAZINE.is_some(), T::MAGAZINE_FIELDS);
-        check_spray(T::SPRAY_DAMAGE.is_some(), T::SPRAY);
+        check_spray(fires::<T>()[3], T::SPRAY);
     }
 }
 
@@ -978,7 +1021,7 @@ kind_of! {
         THROWING throwing: settings::Throwable;
     }
     check(T) {
-        check_weapon(Fires::Nothing, [T::PROJECTILE.is_some(), T::BEAM.is_some(), T::ARC.is_some(), T::SPRAY_DAMAGE.is_some()]);
+        check_weapon(Fires::Nothing, fires::<T>());
         check_count(T::STARTING.is_some(), T::CAPACITY.is_some(), T::THROWING);
     }
 }
@@ -1007,7 +1050,7 @@ kind_of! {
         STAMINA_COST stamina_cost: f32;
     }
     check(T) {
-        check_weapon(Fires::Nothing, [T::PROJECTILE.is_some(), T::BEAM.is_some(), T::ARC.is_some(), T::SPRAY_DAMAGE.is_some()]);
+        check_weapon(Fires::Nothing, fires::<T>());
     }
 }
 
@@ -1054,17 +1097,17 @@ content! {
     required {}
     text {
         /// The name players see. Needs mod SDK 7.
-        TITLE title;
+        @"sdk-7" TITLE title;
         /// What stands before the title, such as `A/MG-101`. The game also puts it before the title of a stratagem that calls
         /// this in. Needs mod SDK 7.
-        DESIGNATION designation;
+        @"sdk-7" DESIGNATION designation;
         /// Its description. Needs mod SDK 7.
-        DESCRIPTION description;
+        @"sdk-7" DESCRIPTION description;
     }
     uses {}
     lists {
         /// The entities that it carries. Needs mod SDK 6.
-        MOUNTS mounts: Mount;
+        @"sdk-6" MOUNTS mounts: Mount;
         /// Components that it has as other entities have them, at most 128. One that its base has too takes the place of the
         /// base's, and any other is added to it.
         ///
@@ -1097,15 +1140,15 @@ content! {
         /// [`Unit`](crate::fields::Unit) and [`Health`](crate::fields::Health), from one entity.
         ///
         /// Needs mod SDK 17.
-        PARTS parts: Part;
+        @"sdk-17" PARTS parts: Part;
         /// The tags it has besides its base's. Needs mod SDK 6.
-        ADD_TAGS add_tags: TagId;
+        @"sdk-6" ADD_TAGS add_tags: TagId;
         /// The tags of its base that it does not have. Needs mod SDK 6.
-        REMOVE_TAGS remove_tags: TagId;
+        @"sdk-6" REMOVE_TAGS remove_tags: TagId;
         /// Any of its fields, by component: `set_fields! { Health { health: Some(900) } }`, with
         /// [`set_fields!`](crate::set_fields). They are set
         /// after the other settings, so they win over those. Needs mod SDK 6.
-        FIELDS fields: &'static dyn Settings<ResourceId>;
+        @"sdk-6" FIELDS fields: &'static dyn Settings<ResourceId>;
     }
     settings {
         /// Its model, which the mod's data provides.
@@ -1116,7 +1159,7 @@ content! {
         /// Whether it shares no records with its base. Otherwise a change to the base, such as by a stats mod, also changes
         /// this one where it has no record of its own. Setting a field in the init function gives it one, for at most 8
         /// components. The running game cannot, so an entity that a `Mod<Game>` changes needs this. Needs mod SDK 7.
-        OWN_RECORDS own_records: bool;
+        @"sdk-7" OWN_RECORDS own_records: bool;
     }
     fields {}
     /// Changes more of it, with [`Mod::set`] and the [fields](crate::fields) of its components. It runs last, after all the
@@ -1138,7 +1181,7 @@ pub type PartsBuilder = EntityBuilderOf<kind::Parts>;
 impl EntityBuilderOf<kind::Parts> {
     /// With all it must have. It has nothing else until it is set.
     pub fn new(name: impl Into<Cow<'static, str>>, parts: impl Into<Vec<Part>>) -> Self {
-        Self::start(name.into(), NoBase, ()).parts(parts)
+        Self { parts: Some(parts.into()), ..Self::start(name.into(), NoBase, ()) }
     }
 }
 
@@ -1530,7 +1573,7 @@ kind_of! {
     required {}
     uses {
         /// What it does before the missile launches. Without this the missile launches at once.
-        COUNTDOWN countdown: CountdownId;
+        @"sdk-7" COUNTDOWN countdown: CountdownId;
     }
     settings {}
     check(T) {}
@@ -1718,7 +1761,7 @@ content! {
     }
     uses {
         /// The heading it is under in the selection screen. Needs mod SDK 8.
-        HEADING heading: HeadingId;
+        @"sdk-8" HEADING heading: HeadingId;
     }
     lists {
         /// What players enter to call it: 1 to 9 directions. No other stratagem's code should be the same or start with it, and
@@ -1726,11 +1769,11 @@ content! {
         CODE code: Direction;
         /// The mod's entities that stand in for the game's on its page in the in-game editor, at most 8. Without these it is
         /// each entity of the payload, for the one it copies. Needs mod SDK 7.
-        EDITOR_ENTITIES editor_entities: EditorEntity;
+        @"sdk-7" EDITOR_ENTITIES editor_entities: EditorEntity;
         /// More of the game's packages that it needs, such as the one with the shell of another stratagem. They are loaded for
         /// the whole session, once the game's entities are. One that cannot be is written to the mod's log, and the
         /// stratagem stays. Needs mod SDK 6.
-        LOADS_PACKAGES loads_packages: PackageId;
+        @"sdk-6" LOADS_PACKAGES loads_packages: PackageId;
     }
     settings {
         /// What it calls in. A stratagem of a kind such as [`kind::Sentry`](super::kind::Sentry) has it from there, and cannot
@@ -1753,9 +1796,9 @@ content! {
         /// The package that the mission loads for it, in place of its payload's or its base's.
         PACKAGE package: Package;
         /// Its place under its [`HEADING`](StratagemDef::HEADING), the lowest first. Without one it is 0. Needs mod SDK 8.
-        ORDER order: i32;
+        @"sdk-8" ORDER order: i32;
         /// Another of the game's stratagems whose page it has in the in-game editor. Needs mod SDK 7.
-        EDITOR_PAGE editor_page: StratagemId;
+        @"sdk-7" EDITOR_PAGE editor_page: StratagemId;
     }
     fields {}
     check(T) {

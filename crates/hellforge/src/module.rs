@@ -134,6 +134,7 @@ impl<C: Context> Mod<C> {
     /// hf.set_status(format_args!("{kills} kills in this mission"))
     /// # }
     /// ```
+    #[crate::since(16)]
     pub fn set_status(&self, status: impl Display) -> Result<(), Error> {
         let set_status = self.require("set_status", 16, api_fn!(self, set_status))?;
         let status = CString::new(status.to_string().replace('\0', "\u{FFFD}")).expect("the NULs are replaced");

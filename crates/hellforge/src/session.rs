@@ -360,6 +360,7 @@ impl<C: Context> Mod<C> {
     ///     Ok(hf.mods()?.iter().any(|other| other.id == "skyeshade.vanilla-plus" && other.loaded))
     /// }
     /// ```
+    #[crate::since(10)]
     pub fn mods(&self) -> Result<Vec<ModInfo>, Error> {
         let mods = self.require("mods", 10, api_fn!(self, mods))?;
         let read = |index| {
@@ -404,6 +405,7 @@ impl<C: Context> Mod<C> {
     /// }
     /// # fn main() {}
     /// ```
+    #[crate::since(7)]
     pub fn added_content(&self) -> Result<Vec<AddedContent>, Error> {
         let content = self.require("content", 7, api_fn!(self, content))?;
         let read = |index| {
@@ -446,6 +448,7 @@ impl<C: Context> Mod<C> {
     /// ```
     ///
     /// Needs mod SDK 6.
+    #[crate::since(6)]
     pub fn find<T: Named>(&self, name: &str) -> Result<Option<T>, Error> {
         let find = self.require("find", 6, api_fn!(self, find))?;
         // No name has a NUL.
@@ -457,6 +460,7 @@ impl<C: Context> Mod<C> {
     /// HellForge's latest message for the player, or `None` before the first.
     ///
     /// Needs mod SDK 12.
+    #[crate::since(12)]
     pub fn notice(&self) -> Result<Option<Notice>, Error> {
         let notice = self.require("notice", 12, api_fn!(self, notice))?;
         // SAFETY: the loader's function, with this mod, copies the message in under a lock of its own. Every part of it
@@ -483,6 +487,7 @@ impl<C: Context> Mod<C> {
     /// has none.
     ///
     /// Needs mod SDK 6.
+    #[crate::since(6)]
     pub fn logs_folder(&self) -> Result<Option<PathBuf>, Error> {
         let logs_folder = self.require("logs_folder", 6, api_fn!(self, logs_folder))?;
         // SAFETY: the loader's function, with this mod. Its text lasts for the session.
@@ -493,6 +498,7 @@ impl<C: Context> Mod<C> {
     /// Whose changes to the game's data this machine plays with now.
     ///
     /// Needs mod SDK 15.
+    #[crate::since(15)]
     pub fn stats_source(&self) -> Result<StatsSource, Error> {
         let stats_source = self.require("stats_source", 15, api_fn!(self, stats_source))?;
         // SAFETY: the loader's function, with this mod.
@@ -506,6 +512,7 @@ impl<C: Context> Mod<C> {
     /// Whether this mod was loaded as the game started, or into the running game.
     ///
     /// Needs mod SDK 16.
+    #[crate::since(16)]
     pub fn load_phase(&self) -> Result<LoadPhase, Error> {
         let load_phase = self.require("load_phase", 16, api_fn!(self, load_phase))?;
         // SAFETY: the loader's function, with this mod.

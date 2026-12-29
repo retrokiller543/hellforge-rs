@@ -166,6 +166,7 @@ impl Mod<Game> {
     /// It is refused when HellForge has not read the stat for its own editors, such as before the game has loaded its data.
     ///
     /// Needs mod SDK 6.
+    #[crate::since(6)]
     pub fn get_stat<T: StatValue>(&self, stat: Stat<T>) -> Result<Live<T>, Error> {
         let get_stat = self.require("get_stat", 6, api_fn!(self, get_stat))?;
         let none = HfValue { type_: 0, number: 0.0, u64_: 0 };
@@ -190,6 +191,7 @@ impl Mod<Game> {
     /// mod's next change of the same stat replaces it.
     ///
     /// Needs mod SDK 9.
+    #[crate::since(9)]
     pub fn set_stat<T: StatValue>(&self, stat: Stat<T>, value: T) -> Result<Applies, Error> {
         self.change_stat(stat, Some(value.to_raw()))
     }
@@ -197,6 +199,7 @@ impl Mod<Game> {
     /// Undoes this mod's change of a [stat](crate::stats), if it has made one.
     ///
     /// Needs mod SDK 9.
+    #[crate::since(9)]
     pub fn undo_stat<T: StatValue>(&self, stat: Stat<T>) -> Result<Applies, Error> {
         self.change_stat(stat, None)
     }
@@ -215,6 +218,7 @@ impl Mod<Game> {
     /// tables, this is the one that HellForge can copy another over (`copy_row` in its SDK).
     ///
     /// Needs mod SDK 9.
+    #[crate::since(9)]
     pub fn set_urchin_pulse(&self, pulse: UrchinPulse) -> Result<Applies, Error> {
         // Past the row's id, which stays.
         const FROM: u32 = size_of::<u32>() as u32;

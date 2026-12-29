@@ -40,8 +40,8 @@
 //!
 //! It can see who [plays](player), where their Helldivers are and what they wear on their back.
 //!
-//! A mod can also open [screens](ui) in the game's own UI, and with `nightly` change what the player has on a weapon in
-//! the [`armory`].
+//! A mod can also open [screens](ui) in the game's own UI, and change what the player has on a weapon in the
+//! [`armory`].
 //!
 //! Several mods can use what one of them adds: see [`provided`].
 //!
@@ -64,15 +64,27 @@
 //! crashes or quits by itself are lost. That is the last few at most, unless the mod logs faster than the disk writes.
 //! [`Mod::log`] writes at once.
 //!
-//! For a smaller DLL with only the `log` macros, use `default-features = false, features = ["log"]`. A mod that installs a
+//! For a smaller DLL with only the `log` macros, use `default-features = false, features = ["log", "sdk-20"]`. A mod that installs a
 //! logger or subscriber of its own uses neither feature, since a program has one of each. That is one for each mod: every
 //! DLL has its own.
 //!
-//! # The nightly builds of HellForge
+//! # The SDK version
 //!
-//! The feature `nightly` has what only the nightly builds of HellForge 0.6.0 have, such as boosters, entities near a point and
-//! the [`armory`]. HellForge can still change it. A mod with it can still load in HellForge 0.5.0, where each of those calls is an
-//! [`Error::Unsupported`]: use `#[register(optional)]` for such content, and no `#[on(animation)]`.
+//! Each HellForge has a version of its mod SDK, and a later one has all of the earlier. This crate has a feature for each,
+//! `sdk-1` to `sdk-23`, which turns on the one before it. What says here that it needs mod SDK 17, such as an
+//! [`EnemyDef`](content::EnemyDef), is there with `sdk-17` and later. So a mod that builds with a version calls nothing that a
+//! HellForge of that version does not have.
+//!
+//! The default is `sdk-20`, that of the released HellForge 0.5.0. `nightly` is the latest that this crate knows, now 23. The
+//! nightly builds of HellForge 0.6.0 have that one, and HellForge can still change it.
+//!
+//! - For something newer than 20, add its feature: `features = ["sdk-22"]`.
+//! - For players with an older HellForge, turn the default off: `default-features = false, features = ["sdk-16", "tracing"]`.
+//!   0.3.0 has 15 and 0.4.0 has 16.
+//!
+//! `cargo hellforge` writes the version into the mod's manifest, and an older HellForge then does not load the mod. A mod that
+//! can do without its newest parts names a lower `sdk` in its `[package.metadata.hellforge]`. Where HellForge is older than
+//! what the mod calls, the call is an [`Error::Unsupported`]: handle it, and use `#[register(optional)]` for such content.
 //!
 //! # What is not covered
 //!
@@ -85,14 +97,18 @@
 //! HellForge only compiles C and C++ itself, so a Rust mod ships its DLL and says `"prebuilt": true` in its manifest.
 //! `examples/hello-world` in the repository is a whole mod.
 #![warn(missing_docs)]
-#![cfg_attr(not(feature = "nightly"), allow(rustdoc::broken_intra_doc_links))]
+// With an earlier SDK, the docs still name what a later one has, and the code behind that is not used.
+#![cfg_attr(not(feature = "nightly"), allow(rustdoc::broken_intra_doc_links, dead_code, unused_imports, unused_macros))]
 
 mod act;
-#[cfg(feature = "nightly")]
+#[cfg(feature = "sdk-22")]
 pub mod armory;
 mod color;
 pub mod content;
 mod context;
+#[cfg(not(feature = "sdk-16"))]
+mod coop; // for `Error`
+#[cfg(feature = "sdk-16")]
 pub mod coop;
 mod discover;
 pub mod entity;
@@ -115,8 +131,10 @@ pub mod player;
 pub mod provided;
 mod queue;
 pub mod session;
+#[cfg(feature = "sdk-11")]
 pub mod shots;
 pub mod stats;
+#[cfg(feature = "sdk-19")]
 pub mod ui;
 #[rustfmt::skip]
 pub mod vanilla;
@@ -125,6 +143,7 @@ pub mod world;
 pub use color::Color;
 pub use context::{Context, Game, Init, Loader, Session};
 pub use error::Error;
+pub(crate) use hellforge_macros::since;
 pub use hellforge_macros::{define, mod_entry, on, register, resources, xaml};
 pub use init_cell::InitCell;
 pub use module::Mod;

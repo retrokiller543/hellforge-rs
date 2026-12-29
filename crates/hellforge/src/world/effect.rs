@@ -71,7 +71,7 @@ pub struct PlayingEffect(NonZeroU32);
 impl PlayingEffect {
     /// Lets it run out: it makes no new particles, and those that are there stay for their time.
     ///
-    /// It stops on every machine that plays it. HellForge refuses one that has ended. Needs mod SDK 22 and the `nightly` feature.
+    /// It stops on every machine that plays it. HellForge refuses one that has ended. Needs mod SDK 22.
     pub fn stop(self, hf: &Mod<Game>) -> Result<(), Error> {
         self.end(hf, sys::HF_EFFECT_STOP)
     }
@@ -109,7 +109,7 @@ impl Mod<Game> {
     /// ```
     ///
     /// HellForge refuses it when the effect is not loaded, or the entity or its node does not exist. It keeps 256 effects at a
-    /// time, and shares 64 a second. Needs mod SDK 22 and the `nightly` feature.
+    /// time, and shares 64 a second. Needs mod SDK 22.
     pub fn play_effect(&self, effect: Effect<'_>) -> Result<PlayingEffect, Error> {
         let play_effect = self.require("play_effect", 22, api_fn!(self, play_effect))?;
         let (entity, node, position) = match effect.at {

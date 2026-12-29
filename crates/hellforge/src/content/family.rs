@@ -2,16 +2,15 @@
 
 use std::fmt::Debug;
 
-use super::kinds::{EntityBuilderOf, StratagemBuilderOf, WeaponBuilderOf};
-use super::{
-    ArcWeapon, BeamWeapon, Gun, MeleeWeapon, NoBase, Pelican, PelicanStratagem, PelicanTurret, Sentry, SentryStratagem,
-    Silo, SiloMissile, SiloRemote, SiloStratagem, SprayWeapon, Throwable,
+use super::NoBase;
+use super::kinds::{
+    ArcWeapon, BeamWeapon, EntityBuilderOf, Gun, MeleeWeapon, Pelican, PelicanStratagem, PelicanTurret, Sentry,
+    SentryStratagem, Silo, SiloMissile, SiloRemote, SiloStratagem, SprayWeapon, StratagemBuilderOf, Throwable,
+    WeaponBuilderOf,
 };
 use crate::id::*;
 
-/// What a definition is: `type Kind = kind::Sentry;`.
-///
-/// Each kind has a trait with the settings that only it has, which the type must implement too.
+/// Every kind. The [public module](super::kind) has those that the SDK version has.
 pub mod kind {
     /// Anything. It has no settings but those that all have.
     #[derive(Debug, Clone, Copy)]
@@ -79,7 +78,7 @@ pub mod kind {
     pub enum Melee {}
 }
 
-/// A kind of weapon, from [`kind`].
+/// A kind of weapon, from [`kind`](super::kind).
 pub trait WeaponKind: Sized + 'static {
     /// The type of its base's id.
     type Base: Copy + Into<ItemId>;
@@ -116,7 +115,7 @@ pub enum WeaponView<'a> {
     Melee(&'a dyn MeleeWeapon),
 }
 
-/// A kind of entity, from [`kind`].
+/// A kind of entity, from [`kind`](super::kind).
 pub trait EntityKind: Sized + 'static {
     /// The type of its base's id, or [`NoBase`].
     type Base: Copy + Into<Option<ResourceId>>;
@@ -178,7 +177,7 @@ pub enum EntityView<'a> {
     SiloRemote(&'a dyn SiloRemote),
 }
 
-/// A kind of stratagem, from [`kind`].
+/// A kind of stratagem, from [`kind`](super::kind).
 pub trait StratagemKind: Sized + 'static {
     /// The type of its base's id.
     type Base: Copy + Into<StratagemId>;

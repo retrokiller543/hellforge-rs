@@ -122,7 +122,7 @@ picks!(AttachmentId PaintId);
 impl<C: Context> Mod<C> {
     /// What the armory shows now, or `None` when the player is not in it.
     ///
-    /// Needs mod SDK 22 and the `nightly` feature.
+    /// Needs mod SDK 22.
     pub fn armory(&self) -> Result<Option<ArmoryView>, Error> {
         let armory_weapon = self.require("armory_weapon", 22, api_fn!(self, armory_weapon))?;
         let mut menu = 0;
@@ -139,7 +139,8 @@ impl<C: Context> Mod<C> {
     /// What the player has in a [`slot`] of an item. `None` when that is nothing, or before the game has the player's
     /// customizations.
     ///
-    /// Needs mod SDK 23 and the `nightly` feature.
+    /// Needs mod SDK 23.
+    #[crate::since(23)]
     pub fn item_pick<Id: Pick>(&self, item: ItemId, slot: Slot<Id>) -> Result<Option<Id>, Error> {
         let item_pick = self.require("item_pick", 23, api_fn!(self, item_pick))?;
         // SAFETY: the loader's function, with this mod. It takes any numbers.
@@ -163,7 +164,8 @@ impl<C: Context> Mod<C> {
     /// # }
     /// ```
     ///
-    /// Needs mod SDK 23 and the `nightly` feature.
+    /// Needs mod SDK 23.
+    #[crate::since(23)]
     pub fn set_item_pick<Id: Pick>(&self, item: ItemId, slot: Slot<Id>, pick: Id) -> Result<(), Error> {
         let set_item_pick = self.require("set_item_pick", 23, api_fn!(self, set_item_pick))?;
         // SAFETY: the loader's function, with this mod. It checks each number.

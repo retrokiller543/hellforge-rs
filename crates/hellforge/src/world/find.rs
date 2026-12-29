@@ -157,7 +157,7 @@ impl<C: Context> Mod<C> {
     /// ```
     ///
     /// Any thread can call it, on every machine. It reads the health of all there is, so a few times a second is enough.
-    /// HellForge finds at most 2048. Needs mod SDK 22 and the `nightly` feature.
+    /// HellForge finds at most 2048. Needs mod SDK 22.
     pub fn find_entities(&self, query: EntityQuery, limit: usize) -> Result<Vec<FoundEntity>, Error> {
         let find_entities = self.require("find_entities", 22, api_fn!(self, find_entities))?;
         // HellForge would take these for a mistake, and answer that there are none.

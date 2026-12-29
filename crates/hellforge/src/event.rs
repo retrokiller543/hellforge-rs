@@ -8,7 +8,6 @@ use std::ops::Deref;
 use hellforge_sys::{self as sys, HfEventInfo};
 
 use self::stat::StatType;
-#[cfg(feature = "nightly")]
 use crate::id::AnimationId;
 use crate::id::{EntityId, ExplosionId, NetworkId, PeerId, ResourceId, StratagemId};
 
@@ -766,7 +765,6 @@ impl GameEvent for BugholeClosed {
     }
 }
 
-#[cfg(feature = "nightly")]
 /// The game sent an entity's animations an event, such as to start one.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
@@ -781,7 +779,6 @@ pub struct Animation {
     pub reaches_behaviour: bool,
 }
 
-#[cfg(feature = "nightly")]
 impl GameEvent for Animation {
     type Raw = sys::HfAnimationEvent;
     const KIND: u32 = sys::HF_ON_ANIMATION;

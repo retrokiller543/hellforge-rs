@@ -103,6 +103,7 @@ impl Memory<'_> {
     /// [`HfHealthManager`](sys::HfHealthManager). `None` while the game has not made it, as it does some only in a mission.
     ///
     /// The game can make it again, so ask each time. Needs mod SDK 16.
+    #[crate::since(16)]
     pub fn global(&self, name: &CStr) -> Result<Option<usize>, Error> {
         let global = self.hf.require("global", 16, api_fn!(self.hf, global))?;
         self.check_build()?;
@@ -114,6 +115,7 @@ impl Memory<'_> {
     /// The address of one of the game's functions, by its name in HellForge's `hellforge_functions.h`.
     ///
     /// To call one, use [`game_fn!`](crate::game_fn), which has its type too. Needs mod SDK 16.
+    #[crate::since(16)]
     pub fn function(&self, name: &CStr) -> Result<usize, Error> {
         let function = self.hf.require("function", 16, api_fn!(self.hf, function))?;
         self.check_build()?;
@@ -190,7 +192,7 @@ impl Mod<Game> {
 /// ```
 ///
 /// Needs mod SDK 16. The errors are those of [`Memory::function`](crate::memory::Memory::function).
-#[macro_export]
+#[cfg_attr(feature = "sdk-16", macro_export)]
 macro_rules! game_fn {
     ($hf:expr, $function:ident) => {{
         const NAME: &::std::ffi::CStr =
@@ -205,6 +207,9 @@ macro_rules! game_fn {
         })
     }};
 }
+
+#[cfg(not(feature = "sdk-16"))]
+pub(crate) use game_fn;
 
 /// `UnitFromHandle` for `HfFn_UnitFromHandle`, with their NUL.
 #[doc(hidden)]

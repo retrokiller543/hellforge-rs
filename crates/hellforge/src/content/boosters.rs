@@ -50,7 +50,7 @@ content! {
     /// # fn main() {}
     /// ```
     ///
-    /// All mods together can add 10. Needs mod SDK 21 and the `nightly` feature.
+    /// All mods together can add 10. Needs mod SDK 21.
     def BoosterDef;
     /// A [`Booster`] whose settings are worked out in the init function: `BoosterBuilder::new(name, base)`.
     builder BoosterBuilder(base: BoosterId);
@@ -118,7 +118,7 @@ impl Mod<Game> {
     /// Whether the mission has this booster, one of [`vanilla::booster`](crate::vanilla::booster) or a
     /// [mod's](crate::content::BoosterDef): a player brought it, or the war grants it. Every machine has the same answer.
     ///
-    /// Needs mod SDK 21 and the `nightly` feature.
+    /// Needs mod SDK 21.
     pub fn booster_active(&self, booster: BoosterId) -> Result<bool, Error> {
         let booster_active = self.require("booster_active", 21, api_fn!(self, booster_active))?;
         // SAFETY: the loader's function, with this mod, on the game thread. It takes any number for the booster.
