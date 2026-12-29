@@ -21,7 +21,7 @@ toml = { version = "1", default-features = false, features = ["parse", "serde", 
 
 [dev-dependencies]
 # For the examples in the docs.
-hellforge.workspace = true
+hellforge = { workspace = true, default-features = true }
 
 [lints]
 workspace = true

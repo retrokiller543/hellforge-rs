@@ -9,13 +9,12 @@ publish.workspace = true
 [package.metadata.hellforge]
 author = "retrokiller543"
 name = "Tiger Stripe (Rust)"
-sdk = 18
 
 [lib]
 crate-type = ["cdylib"]
 
 [dependencies]
-hellforge.workspace = true
+hellforge = { workspace = true, features = ["sdk-18", "tracing"] }
 
 [lints]
 workspace = true

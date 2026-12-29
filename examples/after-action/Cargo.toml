@@ -10,13 +10,12 @@ publish.workspace = true
 author = "retrokiller543"
 name = "After Action (Rust)"
 gameplay = false
-sdk = 19
 
 [lib]
 crate-type = ["cdylib"]
 
 [dependencies]
-hellforge.workspace = true
+hellforge = { workspace = true, features = ["sdk-19", "tracing"] }
 
 [lints]
 workspace = true

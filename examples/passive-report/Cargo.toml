@@ -10,13 +10,12 @@ publish.workspace = true
 author = "retrokiller543"
 name = "Passive Report (Rust)"
 gameplay = false
-sdk = 16
 
 [lib]
 crate-type = ["cdylib"]
 
 [dependencies]
-hellforge.workspace = true
+hellforge = { workspace = true, features = ["sdk-16", "tracing"] }
 
 [lints]
 workspace = true
