@@ -1,21 +1,26 @@
 //! Writes how every player's Helldiver is, where it is and what it wears on its back to the mod's log, and again when its health or
 //! its backpack changes. It changes nothing.
 
+mod names;
+
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-use hellforge::entity::HealthState;
-use hellforge::id::{PeerId, ResourceId};
+use hellforge::entity::{Entity, HealthState};
+use hellforge::id::{EntityId, PeerId, ResourceId};
 use hellforge::{Error, Game, Init, Mod, Result, on, tracing};
+use names::Name;
 
 /// Seconds between two looks.
 const EVERY: f32 = 0.5;
 
-/// What the log has of a player.
+/// What the log has of a player. Something that cannot be read is an `Err`, and why does not matter here: a message that differs
+/// each time would fill the log.
 #[derive(Clone, Copy, PartialEq)]
 struct Seen {
-    health: Option<HealthState>,
-    backpack: Option<ResourceId>,
+    helldiver: Option<EntityId>,
+    health: Result<Option<HealthState>, ()>,
+    backpack: Result<Option<ResourceId>, ()>,
 }
 
 struct Report {
@@ -57,23 +62,50 @@ fn look(hf: &Mod<Game>, seen: &mut HashMap<PeerId, Seen>) -> Result<(), Error> {
     for player in players {
         // The end of the peer id tells players apart, and all of it does not belong in a log that is shared.
         let who = if player.is_local { "you".to_owned() } else { format!("player {:04x}", player.peer.0 & 0xFFFF) };
-        let (mut now, mut position) = (Seen { health: None, backpack: None }, None);
-        if let Some(helldiver) = player.helldiver.map(|helldiver| hf.entity(helldiver)) {
-            now.health = helldiver.health()?;
-            position = helldiver.position()?;
-            if let Some(backpack) = helldiver.backpack()? {
-                now.backpack = hf.entity(backpack).kind()?;
+        let Some(id) = player.helldiver else {
+            let none = Seen { helldiver: None, health: Ok(None), backpack: Ok(None) };
+            if seen.insert(player.peer, none) != Some(none) {
+                tracing::info!("{who}: no Helldiver");
             }
-        }
+            continue;
+        };
+        // What cannot be read of one player does not keep the others out of the log.
+        let helldiver = hf.entity(id);
+        let (health, backpack) = (helldiver.health(), backpack(hf, helldiver));
+        let now = Seen {
+            helldiver: Some(id),
+            health: health.clone().map_err(drop),
+            backpack: backpack.clone().map_err(drop),
+        };
         if seen.insert(player.peer, now) == Some(now) {
             continue;
         }
-        let Some(HealthState { health, max_health, life, .. }) = now.health else {
-            tracing::info!("{who}: no Helldiver");
-            continue;
+        let health = match health {
+            Ok(Some(HealthState { health, max_health, life, .. })) => {
+                format!("{life:?}, {health} of {max_health} health")
+            }
+            Ok(None) => "no health known".to_owned(),
+            Err(error) => format!("health not read ({error})"),
         };
-        let backpack = now.backpack.map_or("no backpack".to_owned(), |kind| format!("backpack {kind}"));
-        tracing::info!("{who}: {life:?}, {health} of {max_health} health, at {position:.1?}, {backpack}");
+        let position = match helldiver.position() {
+            Ok(Some(position)) => format!("at {position:.1?}"),
+            Ok(None) => "no position known".to_owned(),
+            Err(error) => format!("position not read ({error})"),
+        };
+        let backpack = match backpack {
+            Ok(Some(kind)) => format!("backpack {}", Name(kind)),
+            Ok(None) => "no backpack".to_owned(),
+            Err(error) => format!("backpack not read ({error})"),
+        };
+        tracing::info!("{who}: {health}, {position}, {backpack}");
     }
     Ok(())
+}
+
+/// What the backpack is that this Helldiver wears.
+fn backpack(hf: &Mod<Game>, helldiver: Entity) -> Result<Option<ResourceId>, Error> {
+    match helldiver.backpack()? {
+        Some(backpack) => hf.entity(backpack).kind(),
+        None => Ok(None),
+    }
 }
