@@ -15,6 +15,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 hellforge = { workspace = true, features = ["sdk-23", "tracing"] }
+serde = { workspace = true, features = ["derive"] }
 
 [lints]
 workspace = true
