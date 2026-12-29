@@ -64,16 +64,16 @@
 //! crashes or quits by itself are lost. That is the last few at most, unless the mod logs faster than the disk writes.
 //! [`Mod::log`] writes at once.
 //!
-//! For a smaller DLL with only the `log` macros, use `default-features = false, features = ["log", "sdk-20"]`. A mod that installs a
-//! logger or subscriber of its own uses neither feature, since a program has one of each. That is one for each mod: every
-//! DLL has its own.
+//! For a smaller DLL with only the `log` macros, use `default-features = false, features = ["log", "sdk-20"]`. A mod that
+//! installs a logger or subscriber of its own uses neither `log` nor `tracing`, since a program has one of each. That is one
+//! for each mod: every DLL has its own.
 //!
 //! # The SDK version
 //!
 //! Each HellForge has a version of its mod SDK, and a later one has all of the earlier. This crate has a feature for each,
 //! `sdk-1` to `sdk-23`, which turns on the one before it. What says here that it needs mod SDK 17, such as an
-//! [`EnemyDef`](content::EnemyDef), is there with `sdk-17` and later. So a mod that builds with a version calls nothing that a
-//! HellForge of that version does not have.
+//! [`EnemyDef`](content::EnemyDef), is there with `sdk-17` and later. The compiler calls a function private
+//! that needs a later one. So a mod that builds with a version calls nothing that a HellForge of that version does not have.
 //!
 //! The default is `sdk-20`, that of the released HellForge 0.5.0. `nightly` is the latest that this crate knows, now 23. The
 //! nightly builds of HellForge 0.6.0 have that one, and HellForge can still change it.

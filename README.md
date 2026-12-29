@@ -427,8 +427,8 @@ turns on the one before it:
 | `sdk-23` | what the nightly builds of 0.6.0 have now |
 | `nightly` | the latest that this crate knows, now `sdk-23`. HellForge can still change it |
 
-There is one for every version from `sdk-1` to `sdk-23`. The docs of a function say which it needs, and without that feature it is
-not there:
+There is one for every version from `sdk-1` to `sdk-23`. The docs of a function say which it needs. Without that feature
+the compiler calls the function private, and content such as an `EnemyDef` "gated behind the `sdk-17` feature":
 
 ```toml
 # For HellForge 0.6.0.
