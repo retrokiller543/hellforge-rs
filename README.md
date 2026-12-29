@@ -505,6 +505,9 @@ cargo hellforge install
 In a workspace, `--package` picks the mod. `install` finds HellForge in `Documents\HellForge`. For another folder, use `--to` or set
 `HELLFORGE_DIR`. It deletes the last build's folder, with whatever the mod wrote into it.
 
+`--features` turns on Cargo features of the mod's, and `--sdk` says which SDK version that build needs, in place of the `sdk` in its
+`Cargo.toml`. So one mod can have a build for the released HellForge and another for the nightlies.
+
 To have the shell complete all that:
 
 | Shell | What to do |

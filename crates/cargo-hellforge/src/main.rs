@@ -64,6 +64,12 @@ struct Selection {
     /// The Cargo profile
     #[arg(long, default_value = "release")]
     profile: String,
+    /// The mod's Cargo features to turn on, with commas between them
+    #[arg(short = 'F', long, value_delimiter = ',')]
+    features: Vec<String>,
+    /// The SDK version that this build needs, in place of the one in its Cargo.toml
+    #[arg(long, value_name = "VERSION")]
+    sdk: Option<u32>,
 }
 
 fn main() -> Result<()> {
@@ -90,8 +96,9 @@ impl Selection {
     /// Builds the mods, and prints where each one went.
     fn build(&self, then: impl Fn(&build::Built) -> Result<PathBuf>) -> Result<()> {
         let project = project::Project::read()?;
+        let options = build::Options { profile: &self.profile, features: &self.features, sdk: self.sdk };
         for package in project.mods(&self.package)? {
-            println!("{}", then(&build::build(&project, package, &self.profile)?)?.display());
+            println!("{}", then(&build::build(&project, package, &options)?)?.display());
         }
         Ok(())
     }

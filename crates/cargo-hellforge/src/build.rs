@@ -22,8 +22,17 @@ pub struct Built {
     pub folder: PathBuf,
 }
 
-pub fn build(project: &Project, package: &Package, profile: &str) -> Result<Built> {
-    let metadata = package.read_metadata()?;
+/// How to build a mod.
+pub struct Options<'a> {
+    pub profile: &'a str,
+    pub features: &'a [String],
+    /// The SDK version that the build needs, when it is not the one that the mod's settings say.
+    pub sdk: Option<u32>,
+}
+
+pub fn build(project: &Project, package: &Package, options: &Options) -> Result<Built> {
+    let mut metadata = package.read_metadata()?;
+    metadata.sdk = options.sdk.or(metadata.sdk);
     let source = package.folder();
     ensure!(
         !source.join(MANIFEST_FILE).exists(),
@@ -34,7 +43,7 @@ pub fn build(project: &Project, package: &Package, profile: &str) -> Result<Buil
     let spec = if spec.exists() { Some(read_json(&spec)?) } else { None };
     let data = metadata.data(source, spec).map_err(anyhow::Error::msg).with_context(|| package.name.clone())?;
 
-    let dll = build_dll(package, profile)?;
+    let dll = build_dll(package, options)?;
     let dll_name = dll.file_name().and_then(OsStr::to_str).context("the DLL has no name")?;
     let manifest = metadata
         .manifest(Described {
@@ -66,7 +75,7 @@ pub fn build(project: &Project, package: &Package, profile: &str) -> Result<Buil
 }
 
 /// Builds the package's `cdylib`, and returns where Cargo put it.
-fn build_dll(package: &Package, profile: &str) -> Result<PathBuf> {
+fn build_dll(package: &Package, options: &Options) -> Result<PathBuf> {
     let is_dll = |types: &[String]| types.iter().any(|kind| kind == "cdylib");
     ensure!(
         package.targets.iter().any(|target| is_dll(&target.crate_types)),
@@ -75,7 +84,8 @@ fn build_dll(package: &Package, profile: &str) -> Result<PathBuf> {
     );
     let output = cargo()
         .args(["build", "--lib", "--message-format", "json-render-diagnostics", "--target", TARGET])
-        .args(["--profile", profile, "--package", &package.id])
+        .args(["--profile", options.profile, "--package", &package.id])
+        .args(options.features.iter().flat_map(|feature| ["--features", feature]))
         .stderr(Stdio::inherit())
         .output()?;
     ensure!(output.status.success(), "{} did not build", package.name);
