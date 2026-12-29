@@ -524,6 +524,9 @@ cargo hellforge install
 | `cargo hellforge package` | builds it and makes `target/hellforge/<package>-<version>.zip`, to share |
 | `cargo hellforge completions <shell>` | prints the completions for a shell |
 
+`build`, `install` and `package` take `--features`, which turns on Cargo features of the mod's. A mod with a feature that turns on
+`hellforge/sdk-23` can so have a build for the nightlies beside the one for the released HellForge.
+
 In a workspace, `--package` picks the mod. `install` finds HellForge in `Documents\HellForge`. For another folder, use `--to` or set
 `HELLFORGE_DIR`. It deletes the last build's folder, with whatever the mod wrote into it.
 

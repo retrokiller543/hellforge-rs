@@ -64,6 +64,9 @@ struct Selection {
     /// The Cargo profile
     #[arg(long, default_value = "release")]
     profile: String,
+    /// The mod's Cargo features to turn on, with commas between them
+    #[arg(short = 'F', long, value_delimiter = ',')]
+    features: Vec<String>,
 }
 
 fn main() -> Result<()> {
@@ -91,7 +94,7 @@ impl Selection {
     fn build(&self, then: impl Fn(&build::Built) -> Result<PathBuf>) -> Result<()> {
         let project = project::Project::read()?;
         for package in project.mods(&self.package)? {
-            println!("{}", then(&build::build(&project, package, &self.profile)?)?.display());
+            println!("{}", then(&build::build(&project, package, &self.profile, &self.features)?)?.display());
         }
         Ok(())
     }
